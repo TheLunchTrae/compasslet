@@ -6,9 +6,9 @@
 	<array>
 		<dict>
 			<key>FooterText</key>
-			<string>Location: coordinates and elevation on iPhone, and travel direction in CarPlay and the Live Activity.
+			<string>Location: Coordinates and elevation on iPhone, and travel direction in CarPlay and the Live Activity.
 
-Motion &amp; Fitness: tells when you’re driving, to help end the Live Activity at the right time.</string>
+Motion &amp; Fitness: Tells when you’re driving, to help end the Live Activity at the right time.</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 		</dict>
