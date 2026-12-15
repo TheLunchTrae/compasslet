@@ -17,7 +17,7 @@ struct CompassActivityWidget: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         // The island's regions have fixed bounds, so its reading is smaller than the Lock
-        // Screen's; it never grows with the text size, and shrinks with smaller ones.
+        // Screen's, and the text size doesn't change it.
         DynamicIslandExpandedRegion(.center) {
           CompassActivityView(state: context.state, isStale: context.isStale)
         }
