@@ -96,51 +96,48 @@ struct AppearanceDetailView: View {
           Text("The Dynamic Island has room for only one. Choose which one shows.")
         }
       }
-      Section {
-        Toggle("Use System Text Size", isOn: binding(\.useSystemTextSize))
-        if !value.useSystemTextSize {
-          VStack(spacing: 8) {
-            Text("Custom Text Size")
-            Slider(
-              value: Binding(
-                get: { Double(value.customTextSize.rawValue) },
-                set: { selection in
-                  binding(\.customTextSize).wrappedValue =
-                    ReadoutTextSize(rawValue: Int(selection.rounded())) ?? .large
-                }),
-              in: 0...Double(ReadoutTextSize.allCases.count - 1), step: 1
-            ) {
+      // The Live Activity reading is always as large as its space allows, so only the in-app
+      // compass has a text size.
+      if surface == .phone {
+        Section {
+          Toggle("Use System Text Size", isOn: binding(\.useSystemTextSize))
+          if !value.useSystemTextSize {
+            VStack(spacing: 8) {
               Text("Custom Text Size")
-            } minimumValueLabel: {
-              Text("A").font(.caption).accessibilityHidden(true)
-            } maximumValueLabel: {
-              Text("A").font(.title2).accessibilityHidden(true)
+              Slider(
+                value: Binding(
+                  get: { Double(value.customTextSize.rawValue) },
+                  set: { selection in
+                    binding(\.customTextSize).wrappedValue =
+                      ReadoutTextSize(rawValue: Int(selection.rounded())) ?? .large
+                  }),
+                in: 0...Double(ReadoutTextSize.allCases.count - 1), step: 1
+              ) {
+                Text("Custom Text Size")
+              } minimumValueLabel: {
+                Text("A").font(.caption).accessibilityHidden(true)
+              } maximumValueLabel: {
+                Text("A").font(.title2).accessibilityHidden(true)
+              }
+              .accessibilityValue(value.customTextSize.title)
+              Text(value.customTextSize.title).font(.caption).foregroundStyle(.secondary)
+              if value.customTextSize.isAccessibilitySize {
+                Text("Accessibility Size")
+                  .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+              }
             }
-            .accessibilityValue(value.customTextSize.title)
-            Text(value.customTextSize.title).font(.caption).foregroundStyle(.secondary)
-            if value.customTextSize.isAccessibilitySize {
-              Text("Accessibility Size")
-                .font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
-            }
+            .frame(maxWidth: .infinity)
           }
-          .frame(maxWidth: .infinity)
-        }
-      } header: {
-        Text("Text Size")
-      } footer: {
-        VStack(alignment: .leading, spacing: 4) {
+        } header: {
+          Text("Text Size")
+        } footer: {
           Text(
             value.hasReadout
               ? "Changes the compass readout only."
               : "Show a readout to change its text size.")
-          if surface == .activity {
-            Text(
-              "Dynamic Island limits larger text sizes; the Lock Screen supports the full range."
-            )
-          }
         }
+        .disabled(!value.hasReadout)
       }
-      .disabled(!value.hasReadout)
       switch surface {
       case .phone:
         Section {

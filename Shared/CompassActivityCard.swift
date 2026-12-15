@@ -137,7 +137,6 @@ struct CompassActivityCard: View {
           maximumSize: readingMaximumSize(diagnosticLines: diagnosticLines))
       }
     }
-    .dynamicTypeSize(presentation.appearance.readoutTextSize(system: systemTextSize))
     .frame(maxWidth: .infinity)
     .contentTransition(.identity)
   }
@@ -186,15 +185,14 @@ struct CompassActivityCard: View {
 
 /// A Live Activity reading on one line at one size for every direction, so it never grows or
 /// shrinks as the travel direction changes: the largest size, up to `maximumSize`, at which the
-/// widest reading the appearance's fields can show fits the line. A text size below the default
-/// makes it proportionally smaller; a larger one can't widen the line, so it keeps that size.
-/// On a line too narrow even for `minimumSize`, the reading drops to a shorter form, the field
-/// the appearance's When Only One Fits setting keeps first.
+/// widest reading the appearance's fields can show fits the line. The text size doesn't change
+/// it, since the reading is already as large as its space allows. On a line too narrow even for
+/// `minimumSize`, the reading drops to a shorter form, the field the appearance's When Only One
+/// Fits setting keeps first.
 struct ActivityReading: View {
   let presentation: CompassActivityReading
   let maximumSize: CGFloat
   var minimumSize: CGFloat = 34
-  @Environment(\.dynamicTypeSize) private var textSize
 
   /// A line's height as a multiple of its font size, with a little margin over the system font's.
   static let lineHeight: CGFloat = 1.22
@@ -213,19 +211,17 @@ struct ActivityReading: View {
   }
 
   var body: some View {
-    let standard = DynamicTypeSize.large.font(for: .largeTitle).pointSize
-    let scale = min(textSize.font(for: .largeTitle).pointSize / standard, 1)
     ViewThatFits(in: .horizontal) {
       ForEach(Self.sizes(minimum: minimumSize, maximum: maximumSize), id: \.self) { size in
         // The widest reading, hidden and flat, sets the line's width at this size, so the size
         // chosen fits every direction, not just the one shown.
         VStack(spacing: 0) {
-          text(presentation.bearing, size: size * scale)
+          text(presentation.bearing, size: size)
           text(presentation.widestBearing, size: size).fixedSize().hidden().frame(height: 0)
         }
       }
       ForEach(Array(presentation.bearingCandidates.dropFirst()), id: \.self) { candidate in
-        text(candidate, size: minimumSize * scale).minimumScaleFactor(0.8)
+        text(candidate, size: minimumSize).minimumScaleFactor(0.8)
       }
     }
     .contentTransition(.identity)
@@ -241,8 +237,8 @@ struct ActivityReading: View {
 /// The CarPlay reading as large as the card's height allows, at one size for every direction,
 /// with its Last Updated line beneath it. When even the smallest reading would leave no room for
 /// the line, as at the largest text sizes, the reading goes alone and fills the height. The
-/// smallest reading is the title size the card has always used, so a larger text size still
-/// enlarges it; on a line too narrow for it, the reading drops to its shorter form.
+/// smallest reading is the Title 2 size the card has always used, never smaller than the
+/// standard size; on a line too narrow for it, the reading drops to its shorter form.
 struct CarPlayReading<Line: View>: View {
   let presentation: CompassActivityReading
   /// The card's size inside its insets.
@@ -258,13 +254,14 @@ struct CarPlayReading<Line: View>: View {
     var showsLine: Bool
   }
 
-  static func sizing(
-    height: CGFloat, readoutSize: DynamicTypeSize, systemTextSize: DynamicTypeSize,
-    showsTimestamp: Bool
-  ) -> Sizing {
+  static func sizing(height: CGFloat, systemTextSize: DynamicTypeSize, showsTimestamp: Bool)
+    -> Sizing
+  {
+    // At larger text sizes the Last Updated line is larger too, and the reading keeps the room
+    // for itself rather than shrinking to fit the line beneath it.
     let minimum = max(
       DynamicTypeSize.large.font(for: .title2).pointSize,
-      readoutSize.font(for: .title2).pointSize)
+      systemTextSize.font(for: .title2).pointSize)
     let lineHeight = showsTimestamp ? systemTextSize.font(for: .caption2).lineHeight + 2 : 0
     let withLine = (height - lineHeight) / ActivityReading.lineHeight
     let showsLine = showsTimestamp && withLine >= minimum
@@ -274,17 +271,14 @@ struct CarPlayReading<Line: View>: View {
   }
 
   var body: some View {
-    let readoutSize = presentation.appearance.readoutTextSize(system: systemTextSize)
     let sizing = Self.sizing(
-      height: size.height, readoutSize: readoutSize, systemTextSize: systemTextSize,
-      showsTimestamp: showsTimestamp)
+      height: size.height, systemTextSize: systemTextSize, showsTimestamp: showsTimestamp)
     VStack(spacing: 2) {
       ActivityReading(
         presentation: presentation,
         maximumSize: sizing.maximum,
         minimumSize: sizing.minimum
       )
-      .dynamicTypeSize(readoutSize)
       if sizing.showsLine {
         line
       }
@@ -367,7 +361,6 @@ struct LockScreenHeight: Layout {
 struct CompassActivityView: View {
   let state: CompassActivityAttributes.ContentState
   var isStale = false
-  @Environment(\.dynamicTypeSize) private var systemTextSize
 
   /// The largest reading in the expanded Dynamic Island, whose regions have fixed bounds.
   static let maximumReadingSize: CGFloat = 44
@@ -397,7 +390,6 @@ struct CompassActivityView: View {
         ActivityReading(
           presentation: presentation, maximumSize: Self.maximumReadingSize, minimumSize: 28
         )
-        .dynamicTypeSize(presentation.appearance.readoutTextSize(system: systemTextSize))
       } else {
         Text("—").font(.largeTitle.bold())
       }

@@ -195,17 +195,6 @@ struct AppearanceStoreTests {
         }
       }
     }
-    // A custom readout size can be larger or smaller than the system size around it.
-    for (system, readout) in [
-      (DynamicTypeSize.xSmall, ReadoutTextSize.accessibility5), (.accessibility5, .xSmall),
-    ] {
-      for status in [TravelStatus.usable, .unavailable] {
-        var appearance = AppearanceValues()
-        appearance.useSystemTextSize = false
-        appearance.customTextSize = readout
-        cases.append(Case(textSize: system, appearance: appearance, status: status))
-      }
-    }
     for status in [TravelStatus.waiting, .unreliable, .unavailable] {
       cases.append(Case(textSize: .accessibility5, status: status))
     }
@@ -367,12 +356,9 @@ struct AppearanceStoreTests {
   }
 
   @Test func carPlayReadingFillsItsCardWithoutOutgrowingIt() {
-    var custom = AppearanceValues()
-    custom.useSystemTextSize = false
-    custom.customTextSize = .accessibility5
     var directionFirst = AppearanceValues()
     directionFirst.shortReadout = .direction
-    for appearance in [AppearanceValues(), custom, directionFirst] {
+    for appearance in [AppearanceValues(), directionFirst] {
       let textSizes: [DynamicTypeSize] = [
         .xSmall, .large, .xxxLarge, .accessibility3, .accessibility5,
       ]
@@ -399,33 +385,29 @@ struct AppearanceStoreTests {
     let height = Self.carPlayContent.height
     let title2 = DynamicTypeSize.large.font(for: .title2).pointSize
     let standard = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .large, systemTextSize: .large, showsTimestamp: true)
+      height: height, systemTextSize: .large, showsTimestamp: true)
     #expect(standard.showsLine)
     #expect(standard.maximum > title2 * 1.5, "\(standard)")
     #expect(standard.minimum == title2)
 
+    // At the largest text size the reading keeps the card to itself.
     let largest = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .accessibility5, systemTextSize: .accessibility5,
-      showsTimestamp: true)
+      height: height, systemTextSize: .accessibility5, showsTimestamp: true)
     #expect(!largest.showsLine)
     #expect(largest.minimum == DynamicTypeSize.accessibility5.font(for: .title2).pointSize)
     #expect(largest.maximum == height / ActivityReading.lineHeight)
 
     let hidden = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .large, systemTextSize: .large, showsTimestamp: false)
+      height: height, systemTextSize: .large, showsTimestamp: false)
     #expect(!hidden.showsLine)
     #expect(hidden.maximum == height / ActivityReading.lineHeight)
 
-    // A large custom readout size leaves no room for the line, whatever the system's size.
-    let custom = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .accessibility5, systemTextSize: .xSmall,
-      showsTimestamp: true)
-    #expect(!custom.showsLine)
-
-    // A small readout size keeps the standard Title 2 size as its floor.
+    // A smaller text size doesn't shrink the reading below the standard Title 2 size.
     let small = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .xSmall, systemTextSize: .xSmall, showsTimestamp: true)
+      height: height, systemTextSize: .xSmall, showsTimestamp: true)
+    #expect(small.showsLine)
     #expect(small.minimum == title2)
+    #expect(small.maximum >= standard.maximum, "\(small) \(standard)")
   }
 
   @Test func activityReadingAlwaysTriesItsMinimumSize() {
@@ -522,18 +504,18 @@ struct AppearanceStoreTests {
     #expect(reading >= title * 1.6, "\(reading) vs \(title)")
   }
 
-  @Test func lockScreenReadingFollowsSmallerTextSizesOnly() {
-    let smaller = [DynamicTypeSize.xSmall, .small, .medium, .large].map {
-      readingHeight(bearing: 47, width: Self.typicalLine, textSize: $0)
-    }
-    #expect(zip(smaller, smaller.dropFirst()).allSatisfy { $0 < $1 }, "\(smaller)")
-    // A larger text size can't widen the line.
-    #expect(
-      readingHeight(bearing: 47, width: Self.typicalLine, textSize: .accessibility5)
-        == smaller.last)
+  /// The reading is always as large as its line allows: a smaller text size doesn't shrink it,
+  /// and a larger one can't widen the line.
+  @Test func lockScreenReadingIgnoresTheTextSize() {
+    let heights = Set(
+      [DynamicTypeSize.xSmall, .small, .large, .xxxLarge, .accessibility5].map {
+        readingHeight(bearing: 47, width: Self.typicalLine, textSize: $0)
+      })
+    #expect(heights.count == 1, "\(heights)")
   }
 
-  @Test func lockScreenCardFollowsASmallerCustomTextSize() {
+  /// A custom text size saved for the Live Activity before it was removed changes nothing.
+  @Test func lockScreenCardIgnoresASavedCustomTextSize() {
     func height(_ appearance: AppearanceValues) -> CGFloat {
       var appearance = appearance
       appearance.lastUpdated = .hidden
@@ -543,10 +525,12 @@ struct AppearanceStoreTests {
         rootView: CompassActivityCard(state: state).environment(\.dynamicTypeSize, .large))
       return host.sizeThatFits(in: CGSize(width: Self.typicalLine + 28, height: 1000)).height
     }
-    var custom = AppearanceValues()
-    custom.useSystemTextSize = false
-    custom.customTextSize = .xSmall
-    #expect(height(custom) < height(AppearanceValues()))
+    for size in [ReadoutTextSize.xSmall, .accessibility5] {
+      var custom = AppearanceValues()
+      custom.useSystemTextSize = false
+      custom.customTextSize = size
+      #expect(height(custom) == height(AppearanceValues()), "\(size)")
+    }
   }
 
   private func idealWidth(_ view: some View) -> CGFloat {

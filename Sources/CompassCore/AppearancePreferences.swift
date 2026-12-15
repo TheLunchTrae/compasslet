@@ -69,7 +69,8 @@ public enum ActivityTimestampMode: String, CaseIterable, Codable, Sendable {
 public struct AppearanceValues: Codable, Hashable, Sendable {
   public var showDirection = true
   public var showDegrees = true
-  /// Follows the presentation environment's Dynamic Type category when enabled.
+  /// Follows the presentation environment's Dynamic Type category when enabled. Only the in-app
+  /// compass uses the text size: a Live Activity reading is always as large as fits.
   public var useSystemTextSize = true
   /// Readout-only category used when system sizing is disabled.
   public var customTextSize: ReadoutTextSize = .large

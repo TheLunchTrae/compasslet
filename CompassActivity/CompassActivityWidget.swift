@@ -54,16 +54,13 @@ private struct ActivityCard: View {
 
 private struct ActivityCompactReadout: View {
   let context: ActivityViewContext<CompassActivityAttributes>
-  @Environment(\.dynamicTypeSize) private var systemTextSize
 
   var body: some View {
     let presentation = CompassActivityReading(state: context.state, isStale: context.isStale)
     Text(presentation.compactBearing)
       .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
       // The compact island has fixed bounds, so the readout stops at the largest standard size.
-      .dynamicTypeSize(
-        min(presentation.appearance.readoutTextSize(system: systemTextSize), .xxxLarge)
-      )
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       .accessibilityLabel(
         CompassActivityView.accessibilitySummary(state: context.state, isStale: context.isStale))
   }
