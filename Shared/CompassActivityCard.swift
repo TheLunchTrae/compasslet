@@ -133,7 +133,7 @@ struct CompassActivityCard: View {
   /// A Lock Screen reading is as large as fits, at one size for every direction (see
   /// `ActivityReading`); a CarPlay reading is laid out by `CarPlayReading` instead. Status text
   /// wraps to a second line before it shrinks: in CarPlay to no less than half size, so two
-  /// lines still fit its card, and on the Lock Screen, where it also uses a smaller style, to no
+  /// lines still fit its card, and on the Lock Screen, where it uses the largest text size, to no
   /// less than 80%.
   private func readout(diagnosticLines: Int = 0) -> some View {
     Group {
