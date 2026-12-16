@@ -17,17 +17,20 @@ struct CompassActivityWidget: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         // The island's regions have fixed bounds, so its reading is smaller than the Lock
-        // Screen's, and the text size doesn't change it.
+        // Screen's. Like all of the Live Activity, it doesn't follow the system text size.
         DynamicIslandExpandedRegion(.center) {
           CompassActivityView(state: context.state, isStale: context.isStale)
         }
       } compactLeading: {
         // The trailing readout speaks the whole state; the icon is decorative.
-        Image(systemName: "location.north").accessibilityHidden(true)
+        Image(systemName: "location.north")
+          .dynamicTypeSize(LiveActivityTextSize.standard)
+          .accessibilityHidden(true)
       } compactTrailing: {
         ActivityCompactReadout(context: context)
       } minimal: {
         Image(systemName: "location.north")
+          .dynamicTypeSize(LiveActivityTextSize.standard)
           .accessibilityLabel(
             CompassActivityView.accessibilitySummary(state: context.state, isStale: context.isStale)
           )
@@ -59,9 +62,9 @@ private struct ActivityCompactReadout: View {
     let presentation = CompassActivityReading(state: context.state, isStale: context.isStale)
     Text(presentation.compactBearing)
       .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
-      // Always the largest standard size, like the Live Activity's other readings: the compact
-      // island has fixed bounds, and an accessibility size wouldn't fit them.
-      .dynamicTypeSize(.xxxLarge)
+      // The compact island has fixed bounds, which the largest standard size fits and an
+      // accessibility size wouldn't.
+      .dynamicTypeSize(LiveActivityTextSize.standard)
       .accessibilityLabel(
         CompassActivityView.accessibilitySummary(state: context.state, isStale: context.isStale))
   }

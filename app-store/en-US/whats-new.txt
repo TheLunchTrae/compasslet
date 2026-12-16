@@ -17,4 +17,4 @@ Start Live Activity shortcut fixes: it no longer ends a Live Activity that's wor
 
 If location stops while Compasslet is open on CarPlay, the Live Activity now ends shortly after you switch to another CarPlay app or disconnect, instead of staying on without new directions.
 
-Appearance settings are now grouped by where they show. In-App Compass and Live Activity each have their own page with only the settings they use. Global Appearance is gone, and your choices carry over. Last Updated is now one setting for the Lock Screen and CarPlay, and keeps your Lock Screen choice. The Live Activity no longer has a Text Size setting: its reading is always as large as fits.
+Appearance settings are now grouped by where they show. In-App Compass and Live Activity each have their own page with only the settings they use. Global Appearance is gone, and your choices carry over. Last Updated is now one setting for the Lock Screen and CarPlay, and keeps your Lock Screen choice. The Live Activity no longer has a Text Size setting and no longer follows the system text size: everything in it is sized for its space, with the reading always as large as fits.

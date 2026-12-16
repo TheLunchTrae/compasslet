@@ -223,12 +223,11 @@ struct AppearanceStoreTests {
   }
 
   /// A status shrinks to fit its two lines rather than growing its card, so the height tests
-  /// can't show one that's cut off. At the largest text size with Bold Text, each must fit its
-  /// two lines, and its card's height, at the smallest size its card allows, and never break a
-  /// word across its lines at full size instead of shrinking.
-  @Test func activityStatusesFitAtTheLargestTextSize() {
-    let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
-    let pointSize = UIFont.preferredFont(forTextStyle: .title2, compatibleWith: traits).pointSize
+  /// can't show one that's cut off. At the Live Activity's text size with Bold Text, each must
+  /// fit its two lines, and its card's height, at the smallest size its card allows, and never
+  /// break a word across its lines at full size instead of shrinking.
+  @Test func activityStatusesFitTheirCards() {
+    let pointSize = LiveActivityTextSize.standard.font(for: .title2).pointSize
     let states = [TravelStatus.waiting, .slow, .unreliable, .unavailable].map {
       CompassActivityAttributes.ContentState(bearing: nil, status: $0, sampleTime: nil, expiry: nil)
     }
@@ -305,7 +304,7 @@ struct AppearanceStoreTests {
     }
   }
 
-  @Test func carPlayCardStaysWithinItsSizeAtTheLargestTextSize() {
+  @Test func carPlayCardStaysWithinItsSize() {
     let sample = Date(timeIntervalSince1970: 100)
     let host = UIHostingController(rootView: AnyView(EmptyView()))
     for weight in [LegibilityWeight.regular, .bold] {
@@ -320,7 +319,6 @@ struct AppearanceStoreTests {
             appearance: appearance)
           host.rootView = AnyView(
             CompassActivityCard(state: state, isSmall: true)
-              .environment(\.dynamicTypeSize, .accessibility5)
               .environment(\.legibilityWeight, weight))
           // One of CarPlay Dashboard's Live Activity sizes. The card reports its full height
           // when its content is taller, so an overflow shows here.
@@ -384,30 +382,62 @@ struct AppearanceStoreTests {
   @Test func carPlayReadingShowsItsLineOnlyWhenItFits() {
     let height = Self.carPlayContent.height
     let title2 = DynamicTypeSize.large.font(for: .title2).pointSize
-    let standard = CarPlayReading<EmptyView>.sizing(
-      height: height, systemTextSize: .large, showsTimestamp: true)
+    let standard = CarPlayReading<EmptyView>.sizing(height: height, showsTimestamp: true)
     #expect(standard.showsLine)
     #expect(standard.maximum > title2 * 1.5, "\(standard)")
     #expect(standard.minimum == title2)
 
-    // At the largest text size the reading keeps the card to itself.
-    let largest = CarPlayReading<EmptyView>.sizing(
-      height: height, systemTextSize: .accessibility5, showsTimestamp: true)
-    #expect(!largest.showsLine)
-    #expect(largest.minimum == DynamicTypeSize.accessibility5.font(for: .title2).pointSize)
-    #expect(largest.maximum == height / ActivityReading.lineHeight)
-
-    let hidden = CarPlayReading<EmptyView>.sizing(
-      height: height, systemTextSize: .large, showsTimestamp: false)
+    let hidden = CarPlayReading<EmptyView>.sizing(height: height, showsTimestamp: false)
     #expect(!hidden.showsLine)
     #expect(hidden.maximum == height / ActivityReading.lineHeight)
 
-    // A smaller text size doesn't shrink the reading below the standard Title 2 size.
-    let small = CarPlayReading<EmptyView>.sizing(
-      height: height, systemTextSize: .xSmall, showsTimestamp: true)
-    #expect(small.showsLine)
-    #expect(small.minimum == title2)
-    #expect(small.maximum >= standard.maximum, "\(small) \(standard)")
+    // A card too short for the smallest reading and its line keeps the reading alone.
+    let short = CarPlayReading<EmptyView>.sizing(height: 40, showsTimestamp: true)
+    #expect(!short.showsLine)
+    #expect(short.maximum == 40 / ActivityReading.lineHeight)
+  }
+
+  /// The Live Activity is laid out for its space alone: the system text size changes nothing in
+  /// it, on the Lock Screen, in CarPlay or in the expanded Dynamic Island.
+  @Test func liveActivityIgnoresTheSystemTextSize() throws {
+    let sample = Date(timeIntervalSince1970: 100)
+    var appearance = AppearanceValues()
+    appearance.lastUpdated = .time
+    let reading = CompassActivityAttributes.ContentState(
+      bearing: 315, status: .usable, sampleTime: sample, expiry: nil, appearance: appearance)
+    let status = CompassActivityAttributes.ContentState(
+      bearing: nil, status: .waiting, sampleTime: nil, expiry: nil, appearance: appearance)
+    func render(_ view: some View, textSize: DynamicTypeSize) throws -> RenderedPixels {
+      let renderer = ImageRenderer(
+        content:
+          view
+          .environment(\.locale, Locale(identifier: "en_US"))
+          .environment(\.dynamicTypeSize, textSize)
+          .environment(\.colorScheme, .light))
+      return try #require(renderer.renderedPixels)
+    }
+    for state in [reading, status] {
+      let views: [(String, AnyView)] = [
+        ("Lock Screen", AnyView(CompassActivityCard(state: state).frame(width: 380))),
+        (
+          "CarPlay",
+          AnyView(CompassActivityCard(state: state, isSmall: true).frame(width: 240, height: 78))
+        ),
+        (
+          "Dynamic Island",
+          AnyView(CompassActivityView(state: state).frame(width: 300, height: 120))
+        ),
+      ]
+      for (name, view) in views {
+        let standard = try render(view, textSize: .large)
+        for textSize in [DynamicTypeSize.xSmall, .xxxLarge, .accessibility5] {
+          let pixels = try render(view, textSize: textSize)
+          #expect(
+            pixels == standard,
+            "\(name) \(state.status) \(textSize): \(pixels.difference(from: standard))")
+        }
+      }
+    }
   }
 
   @Test func activityReadingAlwaysTriesItsMinimumSize() {
