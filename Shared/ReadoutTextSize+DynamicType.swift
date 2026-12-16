@@ -1,7 +1,7 @@
 import CompassCore
 import SwiftUI
 
-// Compiled into the Live Activity extension too, which sizes its readouts from these.
+// The in-app compass sizes its readout from these; the Live Activity has no text size.
 extension AppearanceValues {
   func readoutTextSize(system: DynamicTypeSize) -> DynamicTypeSize {
     useSystemTextSize ? system : customTextSize.dynamicTypeSize

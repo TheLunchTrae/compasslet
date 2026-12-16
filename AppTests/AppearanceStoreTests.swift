@@ -195,17 +195,6 @@ struct AppearanceStoreTests {
         }
       }
     }
-    // A custom readout size can be larger or smaller than the system size around it.
-    for (system, readout) in [
-      (DynamicTypeSize.xSmall, ReadoutTextSize.accessibility5), (.accessibility5, .xSmall),
-    ] {
-      for status in [TravelStatus.usable, .unavailable] {
-        var appearance = AppearanceValues()
-        appearance.useSystemTextSize = false
-        appearance.customTextSize = readout
-        cases.append(Case(textSize: system, appearance: appearance, status: status))
-      }
-    }
     for status in [TravelStatus.waiting, .unreliable, .unavailable] {
       cases.append(Case(textSize: .accessibility5, status: status))
     }
@@ -234,12 +223,10 @@ struct AppearanceStoreTests {
   }
 
   /// A status shrinks to fit its two lines rather than growing its card, so the height tests
-  /// can't show one that's cut off. At the largest text size with Bold Text, each must fit its
+  /// can't show one that's cut off. At its card's text size with Bold Text, each must fit its
   /// two lines, and its card's height, at the smallest size its card allows, and never break a
   /// word across its lines at full size instead of shrinking.
-  @Test func activityStatusesFitAtTheLargestTextSize() {
-    let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
-    let pointSize = UIFont.preferredFont(forTextStyle: .title2, compatibleWith: traits).pointSize
+  @Test func activityStatusesFitTheirCards() {
     let states = [TravelStatus.waiting, .slow, .unreliable, .unavailable].map {
       CompassActivityAttributes.ContentState(bearing: nil, status: $0, sampleTime: nil, expiry: nil)
     }
@@ -258,15 +245,20 @@ struct AppearanceStoreTests {
     // CarPlay's card less its insets, at half size, and the Lock Screen card less its insets, at
     // 80%, where the height tests already hold the card to 160 points.
     let insets = CompassActivityCard.lockScreenInsets
-    var cards: [(width: CGFloat, height: CGFloat, scale: CGFloat)] = [(224, 70, 0.5)]
+    let carPlaySize = LiveActivityTextSize.standard.font(for: .title2).pointSize
+    let lockScreenSize = LiveActivityTextSize.lockScreenStatus.font(for: .title2).pointSize
+    var cards: [(width: CGFloat, height: CGFloat, scale: CGFloat, pointSize: CGFloat)] = [
+      (224, 70, 0.5, carPlaySize)
+    ]
     for width: CGFloat in [298, 380, 418] {
-      cards.append((width - insets.leading - insets.trailing, .greatestFiniteMagnitude, 0.8))
+      cards.append(
+        (width - insets.leading - insets.trailing, .greatestFiniteMagnitude, 0.8, lockScreenSize))
     }
     // Bold Text makes semibold at least bold; heavy leaves margin.
     for weight in [UIFont.Weight.semibold, .bold, .heavy] {
-      let fullSize = UIFont.systemFont(ofSize: pointSize, weight: weight)
       for card in cards {
-        let font = UIFont.systemFont(ofSize: pointSize * card.scale, weight: weight)
+        let fullSize = UIFont.systemFont(ofSize: card.pointSize, weight: weight)
+        let font = UIFont.systemFont(ofSize: card.pointSize * card.scale, weight: weight)
         for status in statuses {
           let words = status.split(separator: " ")
           for word in words {
@@ -316,7 +308,7 @@ struct AppearanceStoreTests {
     }
   }
 
-  @Test func carPlayCardStaysWithinItsSizeAtTheLargestTextSize() {
+  @Test func carPlayCardStaysWithinItsSize() {
     let sample = Date(timeIntervalSince1970: 100)
     let host = UIHostingController(rootView: AnyView(EmptyView()))
     for weight in [LegibilityWeight.regular, .bold] {
@@ -331,7 +323,6 @@ struct AppearanceStoreTests {
             appearance: appearance)
           host.rootView = AnyView(
             CompassActivityCard(state: state, isSmall: true)
-              .environment(\.dynamicTypeSize, .accessibility5)
               .environment(\.legibilityWeight, weight))
           // One of CarPlay Dashboard's Live Activity sizes. The card reports its full height
           // when its content is taller, so an overflow shows here.
@@ -367,12 +358,9 @@ struct AppearanceStoreTests {
   }
 
   @Test func carPlayReadingFillsItsCardWithoutOutgrowingIt() {
-    var custom = AppearanceValues()
-    custom.useSystemTextSize = false
-    custom.customTextSize = .accessibility5
     var directionFirst = AppearanceValues()
     directionFirst.shortReadout = .direction
-    for appearance in [AppearanceValues(), custom, directionFirst] {
+    for appearance in [AppearanceValues(), directionFirst] {
       let textSizes: [DynamicTypeSize] = [
         .xSmall, .large, .xxxLarge, .accessibility3, .accessibility5,
       ]
@@ -398,34 +386,62 @@ struct AppearanceStoreTests {
   @Test func carPlayReadingShowsItsLineOnlyWhenItFits() {
     let height = Self.carPlayContent.height
     let title2 = DynamicTypeSize.large.font(for: .title2).pointSize
-    let standard = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .large, systemTextSize: .large, showsTimestamp: true)
+    let standard = CarPlayReading<EmptyView>.sizing(height: height, showsTimestamp: true)
     #expect(standard.showsLine)
     #expect(standard.maximum > title2 * 1.5, "\(standard)")
     #expect(standard.minimum == title2)
 
-    let largest = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .accessibility5, systemTextSize: .accessibility5,
-      showsTimestamp: true)
-    #expect(!largest.showsLine)
-    #expect(largest.minimum == DynamicTypeSize.accessibility5.font(for: .title2).pointSize)
-    #expect(largest.maximum == height / ActivityReading.lineHeight)
-
-    let hidden = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .large, systemTextSize: .large, showsTimestamp: false)
+    let hidden = CarPlayReading<EmptyView>.sizing(height: height, showsTimestamp: false)
     #expect(!hidden.showsLine)
     #expect(hidden.maximum == height / ActivityReading.lineHeight)
 
-    // A large custom readout size leaves no room for the line, whatever the system's size.
-    let custom = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .accessibility5, systemTextSize: .xSmall,
-      showsTimestamp: true)
-    #expect(!custom.showsLine)
+    // A card too short for the smallest reading and its line keeps the reading alone.
+    let short = CarPlayReading<EmptyView>.sizing(height: 40, showsTimestamp: true)
+    #expect(!short.showsLine)
+    #expect(short.maximum == 40 / ActivityReading.lineHeight)
+  }
 
-    // A small readout size keeps the standard Title 2 size as its floor.
-    let small = CarPlayReading<EmptyView>.sizing(
-      height: height, readoutSize: .xSmall, systemTextSize: .xSmall, showsTimestamp: true)
-    #expect(small.minimum == title2)
+  /// The Live Activity is laid out for its space alone: the system text size changes nothing in
+  /// it, on the Lock Screen, in CarPlay or in the expanded Dynamic Island.
+  @Test func liveActivityIgnoresTheSystemTextSize() throws {
+    let sample = Date(timeIntervalSince1970: 100)
+    var appearance = AppearanceValues()
+    appearance.lastUpdated = .time
+    let reading = CompassActivityAttributes.ContentState(
+      bearing: 315, status: .usable, sampleTime: sample, expiry: nil, appearance: appearance)
+    let status = CompassActivityAttributes.ContentState(
+      bearing: nil, status: .waiting, sampleTime: nil, expiry: nil, appearance: appearance)
+    func render(_ view: some View, textSize: DynamicTypeSize) throws -> RenderedPixels {
+      let renderer = ImageRenderer(
+        content:
+          view
+          .environment(\.locale, Locale(identifier: "en_US"))
+          .environment(\.dynamicTypeSize, textSize)
+          .environment(\.colorScheme, .light))
+      return try #require(renderer.renderedPixels)
+    }
+    for state in [reading, status] {
+      let views: [(String, AnyView)] = [
+        ("Lock Screen", AnyView(CompassActivityCard(state: state).frame(width: 380))),
+        (
+          "CarPlay",
+          AnyView(CompassActivityCard(state: state, isSmall: true).frame(width: 240, height: 78))
+        ),
+        (
+          "Dynamic Island",
+          AnyView(CompassActivityView(state: state).frame(width: 300, height: 120))
+        ),
+      ]
+      for (name, view) in views {
+        let standard = try render(view, textSize: .large)
+        for textSize in [DynamicTypeSize.xSmall, .xxxLarge, .accessibility5] {
+          let pixels = try render(view, textSize: textSize)
+          #expect(
+            pixels == standard,
+            "\(name) \(state.status) \(textSize): \(pixels.difference(from: standard))")
+        }
+      }
+    }
   }
 
   @Test func activityReadingAlwaysTriesItsMinimumSize() {
@@ -522,18 +538,18 @@ struct AppearanceStoreTests {
     #expect(reading >= title * 1.6, "\(reading) vs \(title)")
   }
 
-  @Test func lockScreenReadingFollowsSmallerTextSizesOnly() {
-    let smaller = [DynamicTypeSize.xSmall, .small, .medium, .large].map {
-      readingHeight(bearing: 47, width: Self.typicalLine, textSize: $0)
-    }
-    #expect(zip(smaller, smaller.dropFirst()).allSatisfy { $0 < $1 }, "\(smaller)")
-    // A larger text size can't widen the line.
-    #expect(
-      readingHeight(bearing: 47, width: Self.typicalLine, textSize: .accessibility5)
-        == smaller.last)
+  /// The reading is always as large as its line allows: a smaller text size doesn't shrink it,
+  /// and a larger one can't widen the line.
+  @Test func lockScreenReadingIgnoresTheTextSize() {
+    let heights = Set(
+      [DynamicTypeSize.xSmall, .small, .large, .xxxLarge, .accessibility5].map {
+        readingHeight(bearing: 47, width: Self.typicalLine, textSize: $0)
+      })
+    #expect(heights.count == 1, "\(heights)")
   }
 
-  @Test func lockScreenCardFollowsASmallerCustomTextSize() {
+  /// A custom text size saved for the Live Activity before it was removed changes nothing.
+  @Test func lockScreenCardIgnoresASavedCustomTextSize() {
     func height(_ appearance: AppearanceValues) -> CGFloat {
       var appearance = appearance
       appearance.lastUpdated = .hidden
@@ -543,16 +559,18 @@ struct AppearanceStoreTests {
         rootView: CompassActivityCard(state: state).environment(\.dynamicTypeSize, .large))
       return host.sizeThatFits(in: CGSize(width: Self.typicalLine + 28, height: 1000)).height
     }
-    var custom = AppearanceValues()
-    custom.useSystemTextSize = false
-    custom.customTextSize = .xSmall
-    #expect(height(custom) < height(AppearanceValues()))
+    for size in [ReadoutTextSize.xSmall, .accessibility5] {
+      var custom = AppearanceValues()
+      custom.useSystemTextSize = false
+      custom.customTextSize = size
+      #expect(height(custom) == height(AppearanceValues()), "\(size)")
+    }
   }
 
   private func idealWidth(_ view: some View) -> CGFloat {
     let styled = view.font(.caption2).monospacedDigit()
       .environment(\.locale, Locale(identifier: "en_US"))
-      .environment(\.dynamicTypeSize, .accessibility5)
+      .environment(\.dynamicTypeSize, LiveActivityTextSize.standard)
       .environment(\.legibilityWeight, .bold)
     let host = UIHostingController(rootView: styled)
     let unbounded = CGFloat.greatestFiniteMagnitude
