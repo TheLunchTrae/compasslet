@@ -2,12 +2,16 @@ import CompassCore
 import SwiftUI
 import UIKit
 
-/// The Live Activity's text size, used in place of the system's everywhere it shows, so its
-/// layout depends only on the space it has. Its readings are as large as that space allows; its
-/// other text uses the largest standard size, which leaves the Lock Screen and Dynamic Island
-/// readings their full size.
+/// The Live Activity's text sizes, used in place of the system's everywhere it shows, so its
+/// layout depends only on the space it has. Its readings are as large as that space allows, and
+/// its other text as large as it can be without taking room from them.
 enum LiveActivityTextSize {
+  /// The largest standard size: Last Updated at this size still leaves the Lock Screen reading
+  /// its full size, and the Dynamic Island's fixed bounds fit it.
   static let standard = DynamicTypeSize.xxxLarge
+  /// A Lock Screen status has the card to itself, so it uses the largest size there is, which
+  /// fits the narrowest card in two lines with Bold Text.
+  static let lockScreenStatus = DynamicTypeSize.accessibility5
   /// CarPlay's card shares its height between the reading and its Last Updated line, so the line
   /// keeps the default size there, which leaves the reading as large as possible.
   static let carPlayLine = DynamicTypeSize.large
@@ -141,6 +145,7 @@ struct CompassActivityCard: View {
             .font(.title2.weight(.semibold))
             .multilineTextAlignment(.center)
             .lineLimit(2).minimumScaleFactor(0.8)
+            .dynamicTypeSize(LiveActivityTextSize.lockScreenStatus)
         }
       } else {
         ActivityReading(
@@ -446,8 +451,8 @@ struct ActivityTimestamp: View {
     case .hidden:
       EmptyView()
     case .time:
-      // With Display Zoom a 375-point iPhone's card is only 270 points wide, too narrow for the
-      // full line at the largest text sizes even at its smallest scale.
+      // With Display Zoom a 375-point iPhone's card is only 270 points wide, which can be too
+      // narrow for the full line even at its smallest scale.
       ViewThatFits(in: .horizontal) {
         Text("Last Updated \(sample, style: .time)")
         Text("Updated \(sample, style: .time)")

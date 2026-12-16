@@ -223,11 +223,10 @@ struct AppearanceStoreTests {
   }
 
   /// A status shrinks to fit its two lines rather than growing its card, so the height tests
-  /// can't show one that's cut off. At the Live Activity's text size with Bold Text, each must
-  /// fit its two lines, and its card's height, at the smallest size its card allows, and never
-  /// break a word across its lines at full size instead of shrinking.
+  /// can't show one that's cut off. At its card's text size with Bold Text, each must fit its
+  /// two lines, and its card's height, at the smallest size its card allows, and never break a
+  /// word across its lines at full size instead of shrinking.
   @Test func activityStatusesFitTheirCards() {
-    let pointSize = LiveActivityTextSize.standard.font(for: .title2).pointSize
     let states = [TravelStatus.waiting, .slow, .unreliable, .unavailable].map {
       CompassActivityAttributes.ContentState(bearing: nil, status: $0, sampleTime: nil, expiry: nil)
     }
@@ -246,15 +245,20 @@ struct AppearanceStoreTests {
     // CarPlay's card less its insets, at half size, and the Lock Screen card less its insets, at
     // 80%, where the height tests already hold the card to 160 points.
     let insets = CompassActivityCard.lockScreenInsets
-    var cards: [(width: CGFloat, height: CGFloat, scale: CGFloat)] = [(224, 70, 0.5)]
+    let carPlaySize = LiveActivityTextSize.standard.font(for: .title2).pointSize
+    let lockScreenSize = LiveActivityTextSize.lockScreenStatus.font(for: .title2).pointSize
+    var cards: [(width: CGFloat, height: CGFloat, scale: CGFloat, pointSize: CGFloat)] = [
+      (224, 70, 0.5, carPlaySize)
+    ]
     for width: CGFloat in [298, 380, 418] {
-      cards.append((width - insets.leading - insets.trailing, .greatestFiniteMagnitude, 0.8))
+      cards.append(
+        (width - insets.leading - insets.trailing, .greatestFiniteMagnitude, 0.8, lockScreenSize))
     }
     // Bold Text makes semibold at least bold; heavy leaves margin.
     for weight in [UIFont.Weight.semibold, .bold, .heavy] {
-      let fullSize = UIFont.systemFont(ofSize: pointSize, weight: weight)
       for card in cards {
-        let font = UIFont.systemFont(ofSize: pointSize * card.scale, weight: weight)
+        let fullSize = UIFont.systemFont(ofSize: card.pointSize, weight: weight)
+        let font = UIFont.systemFont(ofSize: card.pointSize * card.scale, weight: weight)
         for status in statuses {
           let words = status.split(separator: " ")
           for word in words {
@@ -566,7 +570,7 @@ struct AppearanceStoreTests {
   private func idealWidth(_ view: some View) -> CGFloat {
     let styled = view.font(.caption2).monospacedDigit()
       .environment(\.locale, Locale(identifier: "en_US"))
-      .environment(\.dynamicTypeSize, .accessibility5)
+      .environment(\.dynamicTypeSize, LiveActivityTextSize.standard)
       .environment(\.legibilityWeight, .bold)
     let host = UIHostingController(rootView: styled)
     let unbounded = CGFloat.greatestFiniteMagnitude
