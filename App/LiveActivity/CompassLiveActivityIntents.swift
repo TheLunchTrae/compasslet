@@ -10,7 +10,7 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   static var title: LocalizedStringResource { "Start Live Activity" }
   static var description: IntentDescription? {
     IntentDescription(
-      "Starts the Compasslet Live Activity for CarPlay. If CarPlay doesn’t connect, it ends once you haven’t driven for the Wait Time you choose here, 15 minutes by default. Once CarPlay disconnects, it ends once you haven’t driven for the Auto-Stop time in Compasslet’s Settings, a minute by default."
+      "Starts the Compasslet Live Activity for CarPlay. Unless you open Compasslet on CarPlay, it ends once you haven’t driven for the Wait Time you choose here, 15 minutes by default. Once CarPlay disconnects, it ends once you haven’t driven for the Auto-Stop time in Compasslet’s Settings, a minute by default."
     )
   }
   static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
@@ -212,16 +212,16 @@ extension LiveActivityShortcut.StartOutcome {
     case .startedWithoutCarPlay(let wait):
       switch ShortcutCarWait.allCases.first(where: { $0.delay == wait }) {
       case .oneMinute:
-        "Live Activity started. It ends after a minute without driving unless CarPlay connects."
+        "Live Activity started. It ends after a minute without driving unless you open Compasslet on CarPlay."
       case .fiveMinutes:
-        "Live Activity started. It ends after 5 minutes without driving unless CarPlay connects."
+        "Live Activity started. It ends after 5 minutes without driving unless you open Compasslet on CarPlay."
       case .fifteenMinutes:
-        "Live Activity started. It ends after 15 minutes without driving unless CarPlay connects."
+        "Live Activity started. It ends after 15 minutes without driving unless you open Compasslet on CarPlay."
       case nil:
-        "Live Activity started. It ends soon after you stop driving unless CarPlay connects."
+        "Live Activity started. It ends soon after you stop driving unless you open Compasslet on CarPlay."
       }
     case .startedWithoutCarPlayReadingMotion:
-      "Live Activity started. Unless CarPlay connects, it ends after a minute without driving, or 5 minutes if you’re stopped in a vehicle."
+      "Live Activity started. Unless you open Compasslet on CarPlay, it ends after a minute without driving, or 5 minutes if you’re stopped in a vehicle."
     case .started: "Live Activity started."
     }
   }
