@@ -19,10 +19,9 @@ are not included.
 
 While parked, open Compasslet on iPhone and allow While Using location access with Precise
 Location. Use Settings to repair permissions if needed; Always access is not required. Open
-Compasslet from the CarPlay launcher to start automatically. Connecting a cable alone may not
-launch the app. If the Live Activity doesn't start when you connect to CarPlay, Settings › Help
-› Live Activity Shortcuts opens the website's page of shortcuts that start it when CarPlay
-connects and end it when CarPlay disconnects.
+Compasslet from the CarPlay launcher to start the Live Activity; connecting to CarPlay alone
+doesn't start it. Settings › Help › Live Activity Shortcuts opens the website's page of
+shortcuts that start it when CarPlay connects and end it when CarPlay disconnects.
 
 Switching to Maps keeps the Live Activity running with the background location indicator. If
 Compasslet can't keep reading location after you switch, the Live Activity ends about 15 seconds

@@ -9,7 +9,7 @@ The Live Activity now keeps running while you drive, even when Compasslet can't 
 
 Compasslet now asks for Motion & Fitness access once you've allowed location. With it, Compasslet can tell a stop at a light from walking away from the car, so the Live Activity keeps running through stops of a few minutes in the car, and never ends sooner than your Auto-Stop time or Wait Time. Settings › Permissions shows it with location.
 
-Settings now links to the Live Activity Shortcuts guide, which helps if the Live Activity doesn't start on its own when you connect to CarPlay.
+Settings › Help now links to the Live Activity Shortcuts, which start the Live Activity when CarPlay connects and end it when CarPlay disconnects.
 
 The CarPlay dial now switches between light and dark with your car, even while the direction isn't changing.
 

@@ -43,13 +43,12 @@ find CarPlay and you aren't driving. You can change the Wait Time on the action 
 Shortcuts app. Travelling faster than about 10 mph (16 km/h) by other means, such as a train or
 bus, also keeps it running. Tap the stop button or run End Live Activity to end it.
 
-## Trouble with CarPlay?
+## Start the Live Activity
 
-If the Live Activity doesn't start when you connect to CarPlay, add the
-[Live Activity Shortcuts](shortcuts.md). They start the Live Activity when CarPlay
-connects and end it when CarPlay disconnects, without unlocking your iPhone or opening
-Compasslet. You can also open that page from Compasslet's Settings › Help › Live Activity
-Shortcuts.
+Open Compasslet on CarPlay to start the Live Activity. To start it whenever CarPlay connects and
+end it when CarPlay disconnects, add the [Live Activity Shortcuts](shortcuts.md). They usually
+run without unlocking your iPhone or opening Compasslet. You can also open that page from
+Compasslet's Settings › Help › Live Activity Shortcuts.
 
 ## Diagnostics
 
