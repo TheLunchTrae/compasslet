@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated December 2, 2026_
+_Last updated December 17, 2026_
 
 The Compasslet app does not collect personal information. It has no account,
 advertising, analytics or tracking, and the app sends no data to Lunchbox Labs. Lunchbox

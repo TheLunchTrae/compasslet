@@ -21,12 +21,12 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   @Parameter(
     title: "Wait Time",
     description:
-      "How long the Live Activity keeps running without CarPlay or driving before it ends.",
+      "How long the Live Activity keeps running without driving before it ends, unless you open Compasslet on CarPlay.",
     default: .fifteenMinutes)
   var carWait: ShortcutCarWait
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Start Live Activity and wait up to \(\.$carWait) for CarPlay")
+    Summary("Start Live Activity and wait up to \(\.$carWait) for Compasslet on CarPlay")
   }
 
   /// How long a background start waits for location before starting in the foreground.
