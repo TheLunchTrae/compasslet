@@ -1992,7 +1992,7 @@ struct CarWaitTests {
   }
 
   /// A CarPlay automation's start with nothing playing never sees the car
-  /// ([#374](https://github.com/lunchbox-labs/compasslet/issues/374)), so driving keeps the drive:
+  /// ([#374](https://github.com/TheLunchTrae/compasslet/issues/374)), so driving keeps the drive:
   /// its wait counts from the last reading at driving speed, and it still awaits the car.
   @Test func drivingStartsTheWaitForTheCarAgain() async {
     let start = clock.now
@@ -2391,7 +2391,7 @@ struct CarWaitTests {
 }
 
 /// A drive that reads motion activity, which tells a vehicle, moving or stopped, from walking away,
-/// while the car doesn't show ([#391](https://github.com/lunchbox-labs/compasslet/issues/391)).
+/// while the car doesn't show ([#391](https://github.com/TheLunchTrae/compasslet/issues/391)).
 @Suite @MainActor
 struct MotionDetectionTests {
   @MainActor final class Choices {

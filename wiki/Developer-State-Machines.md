@@ -4,13 +4,13 @@ Compasslet has no explicit state machine type. Its behaviour comes from flags, e
 optionals, tasks and timers spread across a few controllers. This page maps each of those
 implicit machines from the code on `main`, so changes can be checked against every state and
 transition they touch. File and line references are to commit
-[`e9cc6ee`](https://github.com/lunchbox-labs/compasslet/tree/e9cc6ee); search for the named
+[`e9cc6ee`](https://github.com/TheLunchTrae/compasslet/tree/e9cc6ee); search for the named
 symbol if lines have moved. [Development](Developer-Development#reading-policies) gives the
 reading policies these machines enforce.
 
 Open failure states are listed here and under their machine, each tracked as an issue:
 
-- [#374](https://github.com/lunchbox-labs/compasslet/issues/374): a drive started from a
+- [#374](https://github.com/TheLunchTrae/compasslet/issues/374): a drive started from a
   CarPlay automation, without Compasslet's CarPlay scene, can end while CarPlay is connected,
   because the audio route that shows the car isn't reported while nothing plays. Driving
   keeps such a drive, so it ends only once it has stood still, or moved slower than driving
@@ -22,39 +22,39 @@ Open failure states are listed here and under their machine, each tracked as an 
 
 These are fixed:
 
-- [#370](https://github.com/lunchbox-labs/compasslet/issues/370), fixed by
-  [#371](https://github.com/lunchbox-labs/compasslet/pull/371):
+- [#370](https://github.com/TheLunchTrae/compasslet/issues/370), fixed by
+  [#371](https://github.com/TheLunchTrae/compasslet/pull/371):
   repeated input without a bearing rewrote identical Live Activity content at sensor frequency,
   and an interruption wrote the same cleared state twice.
-- [#247](https://github.com/lunchbox-labs/compasslet/issues/247), fixed by
-  [#250](https://github.com/lunchbox-labs/compasslet/pull/250):
+- [#247](https://github.com/TheLunchTrae/compasslet/issues/247), fixed by
+  [#250](https://github.com/TheLunchTrae/compasslet/pull/250):
   the location prompt was never shown again in the same process.
-- [#248](https://github.com/lunchbox-labs/compasslet/issues/248), fixed by
-  [#251](https://github.com/lunchbox-labs/compasslet/pull/251):
+- [#248](https://github.com/TheLunchTrae/compasslet/issues/248), fixed by
+  [#251](https://github.com/TheLunchTrae/compasslet/pull/251):
   a Live Activity outlived a terminated process.
-- [#249](https://github.com/lunchbox-labs/compasslet/issues/249), fixed by
-  [#252](https://github.com/lunchbox-labs/compasslet/pull/252):
+- [#249](https://github.com/TheLunchTrae/compasslet/issues/249), fixed by
+  [#252](https://github.com/TheLunchTrae/compasslet/pull/252):
   a background start that lost location after its start window could keep running.
-- [#336](https://github.com/lunchbox-labs/compasslet/issues/336), fixed by
-  [#353](https://github.com/lunchbox-labs/compasslet/pull/353):
+- [#336](https://github.com/TheLunchTrae/compasslet/issues/336), fixed by
+  [#353](https://github.com/TheLunchTrae/compasslet/pull/353):
   the CarPlay dial could keep the wrong light or dark style on an idle scene.
-- [#343](https://github.com/lunchbox-labs/compasslet/issues/343), fixed by
-  [#355](https://github.com/lunchbox-labs/compasslet/pull/355):
+- [#343](https://github.com/TheLunchTrae/compasslet/issues/343), fixed by
+  [#355](https://github.com/TheLunchTrae/compasslet/pull/355):
   diagnostics could split one Live Activity session in two when a beat woke late.
-- [#346](https://github.com/lunchbox-labs/compasslet/issues/346), fixed by
-  [#345](https://github.com/lunchbox-labs/compasslet/pull/345):
+- [#346](https://github.com/TheLunchTrae/compasslet/issues/346), fixed by
+  [#345](https://github.com/TheLunchTrae/compasslet/pull/345):
   the phone said nothing when the Live Activity couldn't start without Compasslet on CarPlay.
-- [#347](https://github.com/lunchbox-labs/compasslet/issues/347), fixed by
-  [#345](https://github.com/lunchbox-labs/compasslet/pull/345):
+- [#347](https://github.com/TheLunchTrae/compasslet/issues/347), fixed by
+  [#345](https://github.com/TheLunchTrae/compasslet/pull/345):
   a clock set back during a drive held back direction updates for as long as it went back.
-- [#348](https://github.com/lunchbox-labs/compasslet/issues/348), fixed by
-  [#354](https://github.com/lunchbox-labs/compasslet/pull/354):
+- [#348](https://github.com/TheLunchTrae/compasslet/issues/348), fixed by
+  [#354](https://github.com/TheLunchTrae/compasslet/pull/354):
   the Start shortcut could end a working drive after an earlier not-in-use report.
-- [#356](https://github.com/lunchbox-labs/compasslet/issues/356), fixed by
-  [#359](https://github.com/lunchbox-labs/compasslet/pull/359):
+- [#356](https://github.com/TheLunchTrae/compasslet/issues/356), fixed by
+  [#359](https://github.com/TheLunchTrae/compasslet/pull/359):
   a not-in-use report while the CarPlay scene was active never ended the drive after it resigned.
-- [#357](https://github.com/lunchbox-labs/compasslet/issues/357), fixed by
-  [#358](https://github.com/lunchbox-labs/compasslet/pull/358):
+- [#357](https://github.com/TheLunchTrae/compasslet/issues/357), fixed by
+  [#358](https://github.com/TheLunchTrae/compasslet/pull/358):
   the Start shortcut could announce the wrong end time when it started a kept drive's Live
   Activity again.
 
@@ -371,10 +371,10 @@ connected but before Compasslet's CarPlay scene does, and without the scene the 
 car only through the audio route, which iOS often doesn't report to a background app while
 nothing plays. The drive then counts as away from the car though it isn't, and the longer wait
 gives a parked start time for the car to show. That is an open failure state
-([#374](https://github.com/lunchbox-labs/compasslet/issues/374)): a parked wait past the shortcut's
+([#374](https://github.com/TheLunchTrae/compasslet/issues/374)): a parked wait past the shortcut's
 Wait Time still ends the drive. No choice is unlimited, so a start away from the car doesn't
 keep using location without CarPlay or driving for long, which
-[#334](https://github.com/lunchbox-labs/compasslet/issues/334) holds back. The wait counts from
+[#334](https://github.com/TheLunchTrae/compasslet/issues/334) holds back. The wait counts from
 `startedAt` until driving starts it again, so a background start's location wait of up to 5 s
 comes out of it. An awaited
 drive always has a running Live Activity, since without CarPlay a dismissal or failed start ends
@@ -388,8 +388,8 @@ to. Starting its Live Activity again during that minute with neither CarPlay nor
 from Shortcuts, moves it to `awaited` from that moment (`awaitCarIfAway`, after reading the
 audio route), with the wait that start asks for, so it gets the same wait as a new drive from
 there and what the Start shortcut says holds; once the car shows and leaves again, the auto-stop
-delay applies ([#357](https://github.com/lunchbox-labs/compasslet/issues/357), fixed by
-[#358](https://github.com/lunchbox-labs/compasslet/pull/358)). The standard choice, 1 minute, is
+delay applies ([#357](https://github.com/TheLunchTrae/compasslet/issues/357), fixed by
+[#358](https://github.com/TheLunchTrae/compasslet/pull/358)). The standard choice, 1 minute, is
 the same 60 s as before the setting existed. With Never and a running Live Activity, nothing
 ends the drive for the car's absence: it runs until it is ended, its Live Activity is dismissed
 (which ends a drive without CarPlay at once), setup leaves `ready` or the eight-hour
@@ -448,7 +448,7 @@ and `LiveActivitySettingsStore.init` saves the choices again without it when
 
 With Motion & Fitness access, a drive reads the iPhone's motion activity to tell a vehicle,
 moving or stopped, from walking away, which speed and the audio route can't
-([#391](https://github.com/lunchbox-labs/compasslet/issues/391)). Two machines meet here:
+([#391](https://github.com/TheLunchTrae/compasslet/issues/391)). Two machines meet here:
 whether a drive reads motion, and what motion shows. How access is asked for is the
 [Motion & Fitness access request](#motion--fitness-access-request).
 
@@ -728,8 +728,8 @@ background start to the foreground, `recovered` included, because a reading righ
 report doesn't show that location carries on; Core Location doesn't document whether readings
 keep coming after `insufficientlyInUse` for a When In Use session started in the background. So
 a Start shortcut run later in a drive that got `notInUse` and then carried on starts only its
-Live Activity again ([#348](https://github.com/lunchbox-labs/compasslet/issues/348), fixed by
-[#354](https://github.com/lunchbox-labs/compasslet/pull/354)). `StartShortcutAfterNotInUseTests`
+Live Activity again ([#348](https://github.com/TheLunchTrae/compasslet/issues/348), fixed by
+[#354](https://github.com/TheLunchTrae/compasslet/pull/354)). `StartShortcutAfterNotInUseTests`
 in `DriveSessionControllerTests.swift` runs the shortcut on the real controller for each case.
 
 ```mermaid
@@ -760,8 +760,8 @@ taken after it comes while the scene isn't active. Readings while it is active d
 because they don't show that location keeps running without the scene. When the scene resigns
 (`carPlayResignedActive`, which `carPlayDisconnected` also calls) while it is set and no wait
 runs, the wait starts then, as it does in `receive`
-([#356](https://github.com/lunchbox-labs/compasslet/issues/356), fixed by
-[#359](https://github.com/lunchbox-labs/compasslet/pull/359)). So after such a report, every
+([#356](https://github.com/TheLunchTrae/compasslet/issues/356), fixed by
+[#359](https://github.com/TheLunchTrae/compasslet/pull/359)). So after such a report, every
 resignation waits, and the first reading taken after it clears the wait and the report; a
 disconnect then ends the drive 15 s later without one, whatever the auto-stop choice. Activation
 clears the wait but not the report, so the next resignation waits again. A reading taken before
@@ -796,8 +796,8 @@ than from the connection flags, since the car can come or go during the run. A n
 away from the car starts `awaited`, and a kept drive whose Live Activity the intent starts again
 away from the car moves to `awaited` from then (see [Car
 presence](#car-presence-and-the-absence-limit)), so the stated wait holds either way, whatever
-Auto-Stop is set to ([#357](https://github.com/lunchbox-labs/compasslet/issues/357), fixed by
-[#358](https://github.com/lunchbox-labs/compasslet/pull/358)). A drive that is `present`, or
+Auto-Stop is set to ([#357](https://github.com/TheLunchTrae/compasslet/issues/357), fixed by
+[#358](https://github.com/TheLunchTrae/compasslet/pull/358)). A drive that is `present`, or
 `left` because CarPlay disconnected or car audio dropped during the run, answers `started`
 ("Live Activity started."): it ends on Auto-Stop, which no dialog states.
 `StartShortcutAwayFromTheCarTests` in `LiveActivityShortcutTests.swift` runs the shortcut on the
@@ -1020,5 +1020,5 @@ repeat keeps the session, as when the first heartbeat after a Live Activity requ
 seen, or 3 s of wall time. A repeat counts only while the clock holds the call it repeats
 (`State.lastSeen`), so repeats of a call whose write failed can't bridge a gap. Measuring the gap
 from the last call written split such a session in two
-([#343](https://github.com/lunchbox-labs/compasslet/issues/343), fixed by
-[#355](https://github.com/lunchbox-labs/compasslet/pull/355)).
+([#343](https://github.com/TheLunchTrae/compasslet/issues/343), fixed by
+[#355](https://github.com/TheLunchTrae/compasslet/pull/355)).

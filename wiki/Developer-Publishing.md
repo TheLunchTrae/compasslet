@@ -1,6 +1,6 @@
 # Publishing
 
-For maintainers preparing App Store and TestFlight builds. [Publish](https://github.com/lunchbox-labs/compasslet/blob/main/.github/workflows/publish.yml)
+For maintainers preparing App Store and TestFlight builds. [Publish](https://github.com/TheLunchTrae/compasslet/blob/main/.github/workflows/publish.yml)
 runs only manually from `main`. Publishing a GitHub Release or merging a PR does
 not run it. Configure both environments to allow only `main`, with the required
 approvals, before running Publish; release tags do not need access. The workflow
@@ -40,7 +40,7 @@ uploaded after the submitted one moves the draft.
 
 To include screenshots:
 
-1. Run the [Screenshots workflow](https://github.com/lunchbox-labs/compasslet/actions/workflows/screenshots.yml)
+1. Run the [Screenshots workflow](https://github.com/TheLunchTrae/compasslet/actions/workflows/screenshots.yml)
    manually with its `ref` input set to the draft's commit, which its build line
    shows as a short SHA. The version tag doesn't exist until the draft is published.
 2. Download the images from the run's `screenshots-run-<run number>` artifact.
@@ -56,7 +56,7 @@ while the release is still a draft.
 
 ## App Store listing screenshots
 
-Run the [Screenshots workflow](https://github.com/lunchbox-labs/compasslet/actions/workflows/screenshots.yml)
+Run the [Screenshots workflow](https://github.com/TheLunchTrae/compasslet/actions/workflows/screenshots.yml)
 manually with `set` set to `listing` and `ref` set to the commit being submitted.
 It captures the compass in light and dark on iPhone 17. Download
 `iphone-17-light-compass.png` and `iphone-17-dark-compass.png` from the run's
@@ -67,9 +67,9 @@ in App Store Connect.
 Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 list one required iPhone size, iPhone with Dynamic Island (medium display), which
 iPhone 17 is. The app is iPhone only, so no iPad screenshots are needed
-([#309](https://github.com/lunchbox-labs/compasslet/issues/309)). Apple Watch
-([#304](https://github.com/lunchbox-labs/compasslet/issues/304)) and iPhone Duo
-([#305](https://github.com/lunchbox-labs/compasslet/issues/305)) screenshots are
+([#309](https://github.com/TheLunchTrae/compasslet/issues/309)). Apple Watch
+([#304](https://github.com/TheLunchTrae/compasslet/issues/304)) and iPhone Duo
+([#305](https://github.com/TheLunchTrae/compasslet/issues/305)) screenshots are
 left out of the first release. Apple says iPhone Duo screenshots become required
 from April 2027 for apps built with the iOS 27.1 SDK or later.
 
