@@ -1,11 +1,11 @@
 # Privacy Policy
 
-_Last updated December 2, 2026_
+_Last updated December 23, 2026_
 
 The Compasslet app does not collect personal information. It has no account,
-advertising, analytics or tracking, and the app sends no data to Lunchbox Labs. Lunchbox
-Labs receives personal information only if you send it through the support form, as
-described under [Support Requests](#support-requests).
+advertising, analytics or tracking, and the app sends no data to its developer, Trae
+Stevens. Trae Stevens receives personal information only if you send it through the support
+form, as described under [Support Requests](#support-requests).
 
 ## Location
 
@@ -56,7 +56,7 @@ Settings app under Privacy & Security › Motion & Fitness.
 
 To show the nearest city, Compasslet asks Apple's map service for the place name at your
 current location. Apple handles that request under
-[Apple's Privacy Policy](https://www.apple.com/legal/privacy/). Lunchbox Labs does not
+[Apple's Privacy Policy](https://www.apple.com/legal/privacy/). Trae Stevens does not
 receive it.
 
 ## Settings and Diagnostics
@@ -77,8 +77,8 @@ device only if you export them and choose where to share them.
 The [support page](support.md) shows a support form hosted by Google Forms. When you
 open that page, your browser loads the form from Google, and Google handles it under
 [Google's Privacy Policy](https://policies.google.com/privacy). If you send the form,
-Lunchbox Labs receives what you submit, including any contact details you choose to
-give, and uses it only to answer your request. Lunchbox Labs keeps a request only as
+Trae Stevens receives what you submit, including any contact details you choose to
+give, and uses it only to answer your request. Trae Stevens keeps a request only as
 long as needed to answer it. To have your request deleted, ask through the support form.
 If you open an issue on GitHub instead, it is public and handled under GitHub's terms.
 
