@@ -9,11 +9,11 @@ To report a problem or ask a question, use the form below. Include your iPhone m
 iOS version and the steps that cause the problem. Don't include your location, and add
 contact details only if you want a reply.
 
-<iframe src="https://docs.google.com/forms/d/e/1FAIpQLSdm_-ezEnesViGFDT-tKzeOgBHUKvJyT9bpWGR2u5wkBNRYbw/viewform?embedded=true" title="Compasslet support form" width="640" height="1076" loading="lazy" style="display: block; width: 100%; max-width: 640px; border: 0;">Loading…</iframe>
+<iframe src="https://docs.google.com/forms/d/e/1FAIpQLSd8dvQVngBTSC7XOndH6JI4uzHme1XR95hCu_PJRfu_T0MOxA/viewform?embedded=true" title="Compasslet support form" width="640" height="1076" loading="lazy" style="display: block; width: 100%; max-width: 640px; border: 0;">Loading…</iframe>
 
 If the form doesn't load, open the
-[support form on Google Forms](https://forms.gle/sMXcbVbQs6vn1XZj7). If you have a
-GitHub account, you can also
+[support form on Google Forms](https://docs.google.com/forms/d/e/1FAIpQLSd8dvQVngBTSC7XOndH6JI4uzHme1XR95hCu_PJRfu_T0MOxA/viewform).
+If you have a GitHub account, you can also
 [open an issue on GitHub](https://github.com/TheLunchTrae/compasslet/issues/new).
 GitHub issues are public, so don't include your location or other personal details there.
 
