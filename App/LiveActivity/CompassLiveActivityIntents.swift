@@ -26,7 +26,8 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   var carWait: ShortcutCarWait
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Start Live Activity and wait up to \(\.$carWait) for you to open Compasslet on CarPlay")
+    Summary(
+      "Start Live Activity and wait up to \(\.$carWait) for you to open Compasslet on CarPlay")
   }
 
   /// How long a background start waits for location before starting in the foreground.
