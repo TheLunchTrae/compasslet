@@ -21,13 +21,13 @@ jobs:
       # Lets the job token push to the wiki, which is its own Git repository.
       contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Always publish the newest main, so re-running an older run can't roll pages back.
           ref: main
           sparse-checkout: wiki
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ github.repository }}.wiki
           path: .wiki

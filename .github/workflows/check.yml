@@ -18,7 +18,7 @@ jobs:
     container: swift:6.4
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Trust the mounted checkout in this ephemeral container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: bash scripts/swift-style check
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Test the helper scripts, including metadata sync, without Apple credentials or API access
         run: python3 -m unittest discover -s scripts/tests -v
       - name: Test the workflow event conditions
@@ -41,7 +41,7 @@ jobs:
     outputs:
       simulators: ${{ steps.scope.outputs.simulators }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The pull request merge commit and both of its parents, so the diff against
           # the base branch needs no further fetch.
@@ -61,7 +61,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The step times out before the job does, so a hung run still counts as a test failure
       # and keeps its result bundle.
       - name: Build and test on an available iPhone simulator
