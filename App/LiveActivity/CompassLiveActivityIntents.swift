@@ -10,7 +10,7 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   static var title: LocalizedStringResource { "Start Live Activity" }
   static var description: IntentDescription? {
     IntentDescription(
-      "Starts the Compasslet Live Activity for CarPlay. Unless you open Compasslet on CarPlay, it ends once you haven’t driven for the Wait Time you choose here, 15 minutes by default. Once CarPlay disconnects, it ends once you haven’t driven for the Auto-Stop time in Compasslet’s Settings, a minute by default."
+      "Starts the Compasslet Live Activity for CarPlay. It ends once you haven’t driven for the Wait Time you choose here, 15 minutes by default. If you open Compasslet on CarPlay, it instead ends after CarPlay disconnects, once you haven’t driven for the Auto-Stop time in Compasslet’s Settings, a minute by default."
     )
   }
   static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
@@ -26,7 +26,7 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   var carWait: ShortcutCarWait
 
   static var parameterSummary: some ParameterSummary {
-    Summary("Start Live Activity and wait up to \(\.$carWait) for Compasslet on CarPlay")
+    Summary("Start Live Activity and wait up to \(\.$carWait) for you to open Compasslet on CarPlay")
   }
 
   /// How long a background start waits for location before starting in the foreground.

@@ -50,9 +50,9 @@ downloading them:
 - **End:** when CarPlay **Is Disconnected**, run Compasslet's **End Live Activity**.
 
 Match the settings in these samples. Start Live Activity also shows its Wait Time, as in
-"Start Live Activity and wait up to 15 minutes for Compasslet on CarPlay", which the sample
-leaves out. Keep **Open When Run** on for Start Live Activity, so Compasslet can ask you to
-unlock your iPhone if it needs to.
+"Start Live Activity and wait up to 15 minutes for you to open Compasslet on CarPlay", which
+the sample leaves out. Keep **Open When Run** on for Start Live Activity, so Compasslet can ask
+you to unlock your iPhone if it needs to.
 
 <div class="compasslet-samples" markdown>
 
