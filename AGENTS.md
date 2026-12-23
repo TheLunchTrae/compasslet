@@ -16,8 +16,9 @@ When you report results, name the Xcode version and simulator used and list what
 still needs a device.
 
 The `native` job, which runs the app's tests, isn't a required check, so a pull request can be
-mergeable before they have run. Look at that job and report its result. `check`, `scripts` and
-`scope` are required by name: renaming one of those jobs blocks every pull request.
+mergeable before they have run. Look at that job and report its result; it's skipped when only
+documentation, the website or App Store copy changes. `check`, `scripts` and `scope` are required
+by name: renaming one leaves pull requests waiting for a check that never reports.
 
 ## Code
 
@@ -40,16 +41,18 @@ mergeable before they have run. Look at that job and report its result. `check`,
 ## Documentation
 
 - Keep the README a short introduction. Put user, developer and maintainer documentation in
-  `wiki/`, with every page directly in that folder.
-- Give each topic one home and link to it. Put plans, progress and test evidence in the issue.
+  `wiki/`, with every page directly in that folder. The website keeps its own shortcuts, support
+  and privacy pages.
+- Give each topic one home and link to it. Put plans and progress in the issue, not in
+  documentation.
 
 ## Issues and pull requests
 
 - Link every pull request to an issue, opening one if none covers the work. Use a closing keyword
   only when the pull request finishes the issue; otherwise say what remains.
-- Open pull requests as drafts. Mark one ready once an agent that didn't write the change has
-  reviewed it, including any fixes, and has nothing significant left to raise. Name any check that
-  failed or couldn't run.
+- Open pull requests as drafts. Mark one ready once `check`, `scripts` and `scope` pass and an
+  agent that didn't write the change has reviewed it, including any fixes, and has nothing
+  significant left to raise. If `native` failed, fix that first; if it hasn't run, say so.
 - Keep the description to the purpose, the final changes, how they were checked and what is still
   open. The title and description become the commit message on `main`.
 - Leave private conversations, work logs and links to agent sessions out of commits, issues and
@@ -62,8 +65,8 @@ mergeable before they have run. Look at that job and report its result. `check`,
 Run these only when the maintainer asks for that step. Marking a pull request ready isn't a request
 to merge it.
 
-- Merging or approving a pull request, such as `gh pr merge` or `gh pr review --approve`.
+- Merging, auto-merging or approving a pull request, such as `gh pr merge` or `gh pr review --approve`.
 - Starting or re-running Publish, such as `gh workflow run publish.yml`. It uploads a build to App
   Store Connect.
-- Creating, editing or publishing a release or tag, such as `gh release create`, `gh release edit`
-  or `git push --tags`. Published releases and pushed tags can't be changed.
+- Creating, editing, publishing or deleting a release or tag, such as `gh release create`,
+  `gh release edit` or `git push --tags`. Published releases and pushed tags can't be changed.
