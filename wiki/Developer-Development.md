@@ -127,6 +127,6 @@ reading policies above. Release maintainers use [Publishing](Developer-Publishin
 ## Editing this wiki
 
 These pages live in the repository's
-[`wiki` folder](https://github.com/lunchbox-labs/compasslet/tree/main/wiki). Change them there
+[`wiki` folder](https://github.com/TheLunchTrae/compasslet/tree/main/wiki). Change them there
 in a pull request; the Wiki workflow publishes the folder when the change merges to `main`, and
 replaces any edit made directly on the wiki.

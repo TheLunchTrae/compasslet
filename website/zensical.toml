@@ -1,9 +1,9 @@
 [project]
 site_name = "Compasslet"
 site_description = "Compass for iPhone and CarPlay."
-site_url = "https://compasslet.lunchbox-labs.dev/"
-repo_url = "https://github.com/lunchbox-labs/compasslet"
-repo_name = "lunchbox-labs/compasslet"
+site_url = "https://compasslet.traejks.dev/"
+repo_url = "https://github.com/TheLunchTrae/compasslet"
+repo_name = "TheLunchTrae/compasslet"
 docs_dir = "docs"
 site_dir = "site"
 nav = [

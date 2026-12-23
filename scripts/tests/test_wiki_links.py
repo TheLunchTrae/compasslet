@@ -61,7 +61,7 @@ class RepositoryWikiTests(unittest.TestCase):
 
     def test_links_into_the_published_wiki_name_a_page_in_the_folder(self):
         files = [ROOT / 'README.md', ROOT / 'AGENTS.md', *sorted((ROOT / 'website').rglob('*.md'))]
-        pattern = r'github\.com/lunchbox-labs/compasslet/wiki/([A-Za-z0-9_-]+)(?:#([\w-]+))?'
+        pattern = r'github\.com/TheLunchTrae/compasslet/wiki/([A-Za-z0-9_-]+)(?:#([\w-]+))?'
         found = 0
         for path in files:
             for page, anchor in re.findall(pattern, path.read_text(), flags=re.IGNORECASE):

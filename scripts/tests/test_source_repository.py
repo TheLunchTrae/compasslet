@@ -8,7 +8,7 @@ SOURCE_DIRECTORIES = ('App', 'CompassActivity', 'Shared', 'Sources')
 HOME = 'Sources/CompassCore/SourceRepository.swift'
 
 # The repository's address; comments that link an issue are fine.
-ADDRESS = re.compile(r'github\.com/lunchbox-labs/compasslet\b')
+ADDRESS = re.compile(r'github\.com/TheLunchTrae/compasslet\b', re.IGNORECASE)
 # String literals, which are kept, and comments, which are dropped.
 STRING_OR_COMMENT = re.compile(r'"""(?:[^\\]|\\.)*?"""|"(?:[^"\\\n]|\\.)*"|/\*.*?\*/|//[^\n]*',
                                re.DOTALL)
@@ -41,10 +41,10 @@ class SourceRepositoryTests(unittest.TestCase):
 
     def test_reads_strings_and_comments(self):
         source = '\n'.join((
-            '// https://github.com/lunchbox-labs/compasslet/issues/1',
-            '/* github.com/lunchbox-labs/compasslet */ let a = 1',
-            'let b = "https://github.com/lunchbox-labs/compasslet" // a link',
-            'let c = """', '  https://github.com/lunchbox-labs/compasslet', '  """'))
+            '// https://github.com/TheLunchTrae/compasslet/issues/1',
+            '/* github.com/TheLunchTrae/compasslet */ let a = 1',
+            'let b = "https://github.com/TheLunchTrae/compasslet" // a link',
+            'let c = """', '  https://github.com/TheLunchTrae/compasslet', '  """'))
         self.assertEqual(len(ADDRESS.findall(code(source))), 2)
 
 
