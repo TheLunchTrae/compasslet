@@ -238,7 +238,7 @@ final class DriveSessionController {
   /// nothing plays. So the drive allows for a parked start before it treats the car as gone, and
   /// driving starts the wait again (`countCarAbsenceFromNow`). No choice is unlimited, so a start
   /// away from the car doesn't keep using location for long without CarPlay or driving
-  /// ([#334](https://github.com/lunchbox-labs/compasslet/issues/334)).
+  /// ([#334](https://github.com/TheLunchTrae/compasslet/issues/334)).
   static let shortcutCarWait = ShortcutCarWait.standard.delay
   /// How long a drive waits for a reading after location reports that the app isn't in use
   /// before it ends, since the report can arrive while readings still flow and readings can be
@@ -904,7 +904,7 @@ final class DriveSessionController {
   /// Usable readings at driving speed, `drivingReadingsToShowDriving` in a row, show that the
   /// drive goes on though the car doesn't show. Without Compasslet's CarPlay scene the car shows
   /// only through the audio route, which iOS often doesn't report while nothing plays
-  /// ([#374](https://github.com/lunchbox-labs/compasslet/issues/374)). So the car's absence counts
+  /// ([#374](https://github.com/TheLunchTrae/compasslet/issues/374)). So the car's absence counts
   /// from each reading that shows driving, and the drive ends once its limit passes with neither
   /// the car nor driving. A drive whose Live Activity isn't running shows no travel, so its limit
   /// runs on.

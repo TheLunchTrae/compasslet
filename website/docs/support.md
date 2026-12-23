@@ -2,7 +2,7 @@
 
 ## Get Help
 
-Read the [User Guide](https://github.com/lunchbox-labs/compasslet/wiki/User-Guide) for
+Read the [User Guide](https://github.com/TheLunchTrae/compasslet/wiki/User-Guide) for
 how Compasslet works on iPhone, with CarPlay and in the Live Activity.
 
 To report a problem or ask a question, use the form below. Include your iPhone model,
@@ -14,7 +14,7 @@ contact details only if you want a reply.
 If the form doesn't load, open the
 [support form on Google Forms](https://forms.gle/sMXcbVbQs6vn1XZj7). If you have a
 GitHub account, you can also
-[open an issue on GitHub](https://github.com/lunchbox-labs/compasslet/issues/new).
+[open an issue on GitHub](https://github.com/TheLunchTrae/compasslet/issues/new).
 GitHub issues are public, so don't include your location or other personal details there.
 
 ## Common Questions
@@ -53,6 +53,6 @@ Compasslet's Settings › Help › Live Activity Shortcuts.
 ## Diagnostics
 
 If you are asked for diagnostics, follow
-[Collect Diagnostics for Support](https://github.com/lunchbox-labs/compasslet/wiki/User-Diagnostics).
+[Collect Diagnostics for Support](https://github.com/TheLunchTrae/compasslet/wiki/User-Diagnostics).
 Diagnostics contain timing events with dates and times, not your location. See the
 [Privacy Policy](privacy.md).

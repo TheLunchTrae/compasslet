@@ -17,9 +17,9 @@ are not included.
 
 ## Documentation
 
-- [User guide and CarPlay setup](https://github.com/lunchbox-labs/Compasslet/wiki/User-Guide)
-- [Support diagnostics](https://github.com/lunchbox-labs/Compasslet/wiki/User-Diagnostics)
-- [Developer documentation](https://github.com/lunchbox-labs/Compasslet/wiki/Developer-Development)
+- [User guide and CarPlay setup](https://github.com/TheLunchTrae/compasslet/wiki/User-Guide)
+- [Support diagnostics](https://github.com/TheLunchTrae/compasslet/wiki/User-Diagnostics)
+- [Developer documentation](https://github.com/TheLunchTrae/compasslet/wiki/Developer-Development)
 
 ## License
 

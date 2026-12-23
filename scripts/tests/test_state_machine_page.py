@@ -6,9 +6,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / 'wiki/Developer-State-Machines.md'
 SWIFT_DIRECTORIES = ('App', 'Shared', 'CompassActivity', 'Sources', 'AppTests', 'Tests')
-ISSUE = r'\[#(?P<issue>\d+)\]\(https://github\.com/lunchbox-labs/compasslet/issues/(?P=issue)\)'
+ISSUE = r'\[#(?P<issue>\d+)\]\(https://github\.com/TheLunchTrae/compasslet/issues/(?P=issue)\)'
 PULL_REQUEST = (r'\[#(?P<pull>\d+)\]'
-                r'\(https://github\.com/lunchbox-labs/compasslet/pull/(?P=pull)\)')
+                r'\(https://github\.com/TheLunchTrae/compasslet/pull/(?P=pull)\)')
 # A symbol, a member path, or a call with its argument labels, such as `wait(until:)`.
 SYMBOL = re.compile(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\((?:\w+:)*\))?')
 # Platform API the page names, which this repository's code doesn't declare.
