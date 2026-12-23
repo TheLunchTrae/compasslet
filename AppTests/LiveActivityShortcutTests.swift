@@ -303,7 +303,7 @@ private final class CarAudioRoute { var connected = false }
 /// without driving unless you open Compasslet on CarPlay, that wait runs from the shortcut, or
 /// from the last driving after it, whatever Auto-Stop is set to, and where the drive ends on
 /// Auto-Stop instead, it doesn't say so
-/// ([#357](https://github.com/lunchbox-labs/compasslet/issues/357)).
+/// ([#357](https://github.com/TheLunchTrae/compasslet/issues/357)).
 @Suite(.timeLimit(.minutes(1))) @MainActor
 struct StartShortcutAwayFromTheCarTests {
   private let shortcutWait = DriveSessionController.shortcutCarWait
