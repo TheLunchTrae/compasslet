@@ -100,8 +100,7 @@ defaults suite. They hold the theme and one set of values each for the In-App Co
 the Live Activity. Earlier versions saved shared values under `global`, which a surface followed
 until it saved its own; `AppearancePreferences` reads those for a surface with no values of its
 own, and the next change saves the settings without them. Only the app reads and writes it; the Live Activity gets its appearance from the
-activity's content state, and diagnostics live in the app's Application Support
-([State Machines](Developer-State-Machines#diagnostics)). The first time
+activity's content state, and diagnostics live in the app's Application Support. The first time
 the app opens its diagnostics store, it also deletes an older diagnostics folder from the group's
 container. The suite stays because moving to standard defaults would need a one-time migration of
 saved settings. The extension's App Group entitlement is unused but kept, since dropping it is a
@@ -121,8 +120,7 @@ Invalid input or a stale gap must not be presented as a new reading. See the pub
 API documentation and behavioral tests in `Sources` and `Tests` when changing these
 contracts.
 
-[State Machines](Developer-State-Machines) maps the states and transitions that enforce the
-reading policies above. Release maintainers use [Publishing](Developer-Publishing).
+Release maintainers use [Publishing](Developer-Publishing).
 
 ## Editing this wiki
 

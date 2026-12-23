@@ -9,4 +9,3 @@
 
 - [Development](Developer-Development)
 - [Publishing](Developer-Publishing)
-- [State Machines](Developer-State-Machines)
