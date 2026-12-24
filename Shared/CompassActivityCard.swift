@@ -156,12 +156,9 @@ struct CompassActivityCard: View {
   /// The height a Lock Screen reading may take, which leaves room in 160 points for the caption
   /// lines shown beneath it: Last Updated, and any diagnostic times.
   private func readingMaximumHeight(diagnosticLines: Int) -> CGFloat {
-    func height(of textSize: DynamicTypeSize) -> CGFloat {
-      textSize.font(for: .caption2).lineHeight + 2
-    }
     let insets = Self.lockScreenInsets.top + Self.lockScreenInsets.bottom
-    let line = timestampMode == .hidden ? 0 : height(of: LiveActivityTextSize.lockScreenLine)
-    let diagnostics = CGFloat(diagnosticLines) * height(of: LiveActivityTextSize.standard)
+    let line = timestampMode == .hidden ? 0 : LiveActivityTextSize.lockScreenLine.captionHeight
+    let diagnostics = CGFloat(diagnosticLines) * LiveActivityTextSize.standard.captionHeight
     return LockScreenHeight.heights.upperBound - insets - line - diagnostics
   }
 
@@ -278,8 +275,7 @@ struct CarPlayReading<Line: View>: View {
   static var minimumSize: CGFloat { DynamicTypeSize.large.font(for: .title2).pointSize }
 
   static func sizing(height: CGFloat, showsTimestamp: Bool) -> Sizing {
-    let lineHeight = LiveActivityTextSize.standard.font(for: .caption2).lineHeight + 2
-    let withLine = height - lineHeight
+    let withLine = height - LiveActivityTextSize.standard.captionHeight
     let showsLine = showsTimestamp && withLine >= minimumSize * ActivityReading.lineHeight
     return Sizing(readingHeight: showsLine ? withLine : height, showsLine: showsLine)
   }
@@ -320,6 +316,11 @@ extension DynamicTypeSize {
       forTextStyle: style,
       compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(self)))
   }
+
+  /// The height a caption line takes beneath a reading at this text size, with the space above
+  /// it. Rounded up, since text is laid out to whole pixels, which can be taller than its font's
+  /// line height.
+  fileprivate var captionHeight: CGFloat { font(for: .caption2).lineHeight.rounded(.up) + 2 }
 }
 
 extension View {

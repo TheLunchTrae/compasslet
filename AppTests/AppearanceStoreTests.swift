@@ -317,6 +317,27 @@ struct AppearanceStoreTests {
     }
   }
 
+  @Test func lockScreenReadingLeavesRoomForDiagnosticTimes() throws {
+    let sample = Date(timeIntervalSince1970: 100)
+    func render(update: Date, width: CGFloat) throws -> RenderedPixels {
+      let state = CompassActivityAttributes.ContentState(
+        bearing: 315, status: .usable, sampleTime: sample, expiry: nil, debugUpdateTime: update)
+      let renderer = ImageRenderer(
+        content: CompassActivityCard(state: state)
+          .frame(width: width)
+          .environment(\.dynamicTypeSize, .large)
+          .environment(\.colorScheme, .light))
+      renderer.scale = 3
+      return try #require(renderer.renderedPixels)
+    }
+    for width in [298.0, 380, 418] {
+      // A card without its diagnostic times would look the same whichever time they show.
+      #expect(
+        try render(update: sample, width: width)
+          != render(update: sample.addingTimeInterval(1), width: width), "\(width)")
+    }
+  }
+
   @Test func carPlayCardStaysWithinItsSize() {
     let sample = Date(timeIntervalSince1970: 100)
     let host = UIHostingController(rootView: AnyView(EmptyView()))
