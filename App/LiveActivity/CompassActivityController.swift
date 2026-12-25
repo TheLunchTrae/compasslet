@@ -215,6 +215,9 @@ final class CompassActivityController: CompassActivityPresenting {
   /// changed readings remain rate-limited, to this standard interval unless a lower update
   /// frequency is chosen.
   static let changedReadingInterval = LiveActivityUpdateFrequency.everySecond.interval
+  /// The longest a changed reading waits for the standard interval to end, so the longest the
+  /// card can run behind the readings because of the wait.
+  static let earlyReadingHold: TimeInterval = 0.25
 
   func show(_ presentation: TravelPresentation) {
     pendingPresentation = presentation
@@ -267,6 +270,15 @@ final class CompassActivityController: CompassActivityPresenting {
   private func refreshIntervalHasPassed(at date: Date) -> Bool {
     guard let lastUsableWrite else { return true }
     return Self.hasPassed(refreshInterval(), since: lastUsableWrite, at: date)
+  }
+
+  /// Whether a changed reading that came at `date`, before the refresh interval ended, waits for
+  /// its end. At the standard rate one that came longer before it than the hold is passed over,
+  /// because the readings after it would then each be written as much later than they came.
+  private func holdsEarlyReading(at date: Date) -> Bool {
+    let interval = refreshInterval()
+    guard interval <= Self.changedReadingInterval, let lastUsableWrite else { return true }
+    return Self.hasPassed(interval - Self.earlyReadingHold, since: lastUsableWrite, at: date)
   }
 
   /// Whether `interval` has passed since `earlier`, or the clock is now before it, as after the
@@ -323,7 +335,7 @@ final class CompassActivityController: CompassActivityPresenting {
       // the interval; the standard rate keeps its limit, as before the setting existed.
       let limited = retainedBearing != nil || interval <= Self.changedReadingInterval
       if limited, !refreshIntervalHasPassed(at: date) {
-        heldReading = content
+        if holdsEarlyReading(at: date) { heldReading = content }
         return
       }
     }
