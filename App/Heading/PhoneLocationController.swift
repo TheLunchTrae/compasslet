@@ -41,8 +41,6 @@ final class DevicePhoneLocationSensor: NSObject, PhoneLocationSensor,
     guard manager == nil, authorized else { return }
     let manager = CLLocationManager()
     manager.delegate = self
-    manager.desiredAccuracy = kCLLocationAccuracyBest
-    manager.distanceFilter = kCLDistanceFilterNone
     self.manager = manager
     manager.startUpdatingLocation()
   }

@@ -2,7 +2,7 @@ import Foundation
 
 /// Publish records the commit only in test builds, so release candidates, App Store downloads and
 /// local builds have no identity.
-public struct TestBuildIdentity: Hashable, Sendable {
+public struct TestBuildIdentity: Sendable {
   /// The Info.plist key Publish writes a test build's full commit SHA under.
   public static let commitKey = "CompassletTestBuildCommit"
 

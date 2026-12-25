@@ -6,20 +6,14 @@ import Foundation
 /// knows the car is still connected. The drive also reads `isConnected` itself, because a
 /// suspended app can miss a notification. Reading the route doesn't activate an audio session.
 @MainActor
-final class CarAudioRouteMonitor {
-  private var observer: NSObjectProtocol?
-
-  init(onChange: @escaping @MainActor @Sendable (Bool) -> Void) {
-    onChange(Self.isConnected)
-    observer = NotificationCenter.default.addObserver(
+enum CarAudioRouteMonitor {
+  static func observe(_ onChange: @escaping @MainActor @Sendable (Bool) -> Void) {
+    onChange(isConnected)
+    _ = NotificationCenter.default.addObserver(
       forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
     ) { _ in
       MainActor.assumeIsolated { onChange(CarAudioRouteMonitor.isConnected) }
     }
-  }
-
-  isolated deinit {
-    if let observer { NotificationCenter.default.removeObserver(observer) }
   }
 
   static var isConnected: Bool {

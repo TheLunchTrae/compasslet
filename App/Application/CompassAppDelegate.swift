@@ -9,7 +9,7 @@ final class CompassAppDelegate: NSObject, UIApplicationDelegate {
     let activity = CompassActivityController(
       refreshInterval: { settings.preferences.updateFrequency.interval },
       voiceOverRunning: { UIAccessibility.isVoiceOverRunning })
-    voiceOverObserver = NotificationCenter.default.addObserver(
+    _ = NotificationCenter.default.addObserver(
       forName: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil, queue: .main
     ) { _ in
       MainActor.assumeIsolated { activity.voiceOverChanged() }
@@ -20,14 +20,12 @@ final class CompassAppDelegate: NSObject, UIApplicationDelegate {
       carAudioRoute: { CarAudioRouteMonitor.isConnected },
       backgroundTime: { holdBackgroundTime() },
       autoStop: { settings.preferences.autoStop },
-      motionSensor: DeviceMotionActivitySensor.shared)
-    carAudio = CarAudioRouteMonitor { [weak drive] connected in
+      motionSensor: DeviceMotionActivitySensor())
+    CarAudioRouteMonitor.observe { [weak drive] connected in
       drive?.carAudioChanged(connected: connected)
     }
     return drive
   }()
-  private static var carAudio: CarAudioRouteMonitor?
-  private static var voiceOverObserver: (any NSObjectProtocol)?
 
   private static func holdBackgroundTime() -> @MainActor () -> Void {
     let time = BackgroundTime()
@@ -45,8 +43,6 @@ final class CompassAppDelegate: NSObject, UIApplicationDelegate {
       identifier = .invalid
     }
   }
-
-  var drive: DriveSessionController { Self.sharedDrive }
 
   func application(
     _ application: UIApplication,

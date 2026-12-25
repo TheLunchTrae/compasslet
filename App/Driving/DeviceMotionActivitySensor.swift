@@ -3,8 +3,6 @@ import CoreMotion
 
 @MainActor
 final class DeviceMotionActivitySensor: MotionActivitySensor {
-  static let shared = DeviceMotionActivitySensor()
-
   private let manager = CMMotionActivityManager()
   private var isRunning = false
   /// Counts the starts, so a reading on its way when the updates stopped doesn't reach whoever
@@ -65,6 +63,6 @@ extension MotionActivityReading {
       }
     self.init(
       stationary: activity.stationary, walking: activity.walking, running: activity.running,
-      cycling: activity.cycling, automotive: activity.automotive, confidence: confidence)
+      automotive: activity.automotive, confidence: confidence)
   }
 }

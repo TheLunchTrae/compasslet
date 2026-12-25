@@ -26,19 +26,16 @@
 		5E77B6D1A0C24F1E9B3A7C01 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 5E77B6D1A0C24F1E9B3A7C02 /* Settings.bundle */; };
 		149B12D598F3154DC78CA28F /* CompassDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 014D8AD2FF2B324887AF606C /* CompassDial.swift */; };
 		C51B637F5AF0FDFD2E498D3D /* ReadoutTextSize+DynamicType.swift in Sources */ = {isa = PBXBuildFile; fileRef = E444BD4051C64FCD9D2B2876 /* ReadoutTextSize+DynamicType.swift */; };
-		E66074E662AD7D0A92FB1EF3 /* ReadoutTextSize+DynamicType.swift in Sources */ = {isa = PBXBuildFile; fileRef = E444BD4051C64FCD9D2B2876 /* ReadoutTextSize+DynamicType.swift */; };
 		14E89346F4BEB1206AB95142 /* HeadingStatus+Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82701719F862789BAC0BE6A0 /* HeadingStatus+Phone.swift */; };
 		63D7FB97F397C8CEA8BC4A80 /* SetupStatus+Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54A8E436D4971946E9651A85 /* SetupStatus+Phone.swift */; };
 		14F6505531FA7B7C727EC52A /* PhoneLocationControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44134007C500393E3DB2F22 /* PhoneLocationControllerTests.swift */; };
 		1C93D8F6DE7D02826C2F75D5 /* AppearanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 517E687B4D6CA25B3C156124 /* AppearanceStore.swift */; };
-		23618A1923A31DB6A89C3DB2 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C4A9F4F65AD120DB8AF53BA7 /* Foundation.framework */; };
 		29D6B7B8A0067DFD42EA7CB5 /* CompassActivityControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F96CE477553A99C1F0F39D /* CompassActivityControllerTests.swift */; };
 		2ADCF5F1540DE262C8F3A1E5 /* CompassDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 220B49D5093197C84DE6C5D3 /* CompassDiagnostics.swift */; };
 		3280C1EBE391B58BE077EC39 /* CompassCore in Frameworks */ = {isa = PBXBuildFile; productRef = ADC322CBBFADDB05596FFE57 /* CompassCore */; };
 		35807C85FCA4AFD3E7A5EE80 /* CompassActivityPresenting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30824FB5698A3169AA134E40 /* CompassActivityPresenting.swift */; };
 		4C4C18A842B6F0419CBD4102 /* CompassAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DCA6A3149843FD54FCEC16B /* CompassAppDelegate.swift */; };
 		579778A1A4E3CF711F1D2023 /* HeadingControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 610060C3F3A54EBB9B3CFE8E /* HeadingControllerTests.swift */; };
-		6769CA462DD49C1BDF6E1E09 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C4A9F4F65AD120DB8AF53BA7 /* Foundation.framework */; };
 		6CDD9E0873AD960278BA7DA7 /* AppearanceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34543F74FCA9F2BB0A0BB32E /* AppearanceSettingsView.swift */; };
 		CEA035473B23389211293856 /* LiveActivitySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2AB743B3BDE851424E4D36 /* LiveActivitySettingsView.swift */; };
 		6E8EB0A54357DC19BEBD7DC8 /* CompassCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7706EB0E2104646E568CD71F /* CompassCore */; };
@@ -57,7 +54,6 @@
 		FBB587E3EFCEA4D18B5EA312 /* CompassActivityReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0F9AFACC772E161A0077E8 /* CompassActivityReading.swift */; };
 		58B464B62BE180D76365D4B6 /* CompassActivityReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0F9AFACC772E161A0077E8 /* CompassActivityReading.swift */; };
 		A2E9E28E8B17D7E977664AEE /* CompassActivity.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 2D622E267E018877158D2019 /* CompassActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		B1F547E16C5F05867526333C /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C4A9F4F65AD120DB8AF53BA7 /* Foundation.framework */; };
 		B37CF85048BCC053467427CB /* DriveSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3323475E7B406064067E6C2 /* DriveSessionController.swift */; };
 		CA4D10A0000000000000B004 /* MotionActivitySensor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4D10A0000000000000B003 /* MotionActivitySensor.swift */; };
 		BDA9B299C2EB6FF52080780E /* AppearanceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477ECA488466B5E09ABBE0F2 /* AppearanceStoreTests.swift */; };
@@ -168,7 +164,6 @@
 		B1164CC266C944D46C5EAD7D /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B44134007C500393E3DB2F22 /* PhoneLocationControllerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneLocationControllerTests.swift; sourceTree = "<group>"; };
 		C0A000000000000000000002 /* CarPlayCompassTemplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayCompassTemplate.swift; sourceTree = "<group>"; };
-		C4A9F4F65AD120DB8AF53BA7 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		DB938C90D20A4B90A9A33001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		DB938C90D20A4B90A9A33003 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		DE2F63BB5C501FDD96214F95 /* CompassActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CompassActivityAttributes.swift; sourceTree = "<group>"; };
@@ -191,7 +186,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				6769CA462DD49C1BDF6E1E09 /* Foundation.framework in Frameworks */,
 				6E8EB0A54357DC19BEBD7DC8 /* CompassCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -200,7 +194,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B1F547E16C5F05867526333C /* Foundation.framework in Frameworks */,
 				D907B3FB0760FE2EB99FEEC1 /* CompassCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -209,7 +202,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				23618A1923A31DB6A89C3DB2 /* Foundation.framework in Frameworks */,
 				3280C1EBE391B58BE077EC39 /* CompassCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -223,7 +215,6 @@
 				DE2F63BB5C501FDD96214F95 /* CompassActivityAttributes.swift */,
 				1E0F9AFACC772E161A0077E8 /* CompassActivityReading.swift */,
 				AB1310000000000000000003 /* CompassActivityCard.swift */,
-				E444BD4051C64FCD9D2B2876 /* ReadoutTextSize+DynamicType.swift */,
 			);
 			name = Shared;
 			path = Shared;
@@ -254,7 +245,6 @@
 			isa = PBXGroup;
 			children = (
 				9AD94DCF24BBE3B7AAED79EF /* Products */,
-				612AE15568F0139089AB189F /* Frameworks */,
 				B5518889D94CFC520A2DC420 /* App */,
 				E487DE66B8434EB992777500 /* AppTests */,
 				27073E1FFFF847E6BA90B14D /* CompassActivity */,
@@ -276,14 +266,6 @@
 			path = Driving;
 			sourceTree = "<group>";
 		};
-		612AE15568F0139089AB189F /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				A4684D239F06EE1D7DBDE1DE /* iOS */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
 		651EB86926D5F6CA5BCA9EA8 /* CarPlay */ = {
 			isa = PBXGroup;
 			children = (
@@ -299,6 +281,7 @@
 			children = (
 				517E687B4D6CA25B3C156124 /* AppearanceStore.swift */,
 				34543F74FCA9F2BB0A0BB32E /* AppearanceSettingsView.swift */,
+				E444BD4051C64FCD9D2B2876 /* ReadoutTextSize+DynamicType.swift */,
 			);
 			path = Appearance;
 			sourceTree = "<group>";
@@ -326,14 +309,6 @@
 				54A8E436D4971946E9651A85 /* SetupStatus+Phone.swift */,
 			);
 			path = Heading;
-			sourceTree = "<group>";
-		};
-		A4684D239F06EE1D7DBDE1DE /* iOS */ = {
-			isa = PBXGroup;
-			children = (
-				C4A9F4F65AD120DB8AF53BA7 /* Foundation.framework */,
-			);
-			name = iOS;
 			sourceTree = "<group>";
 		};
 		B291BEB8793F4F3308C46395 /* Application */ = {
@@ -434,7 +409,6 @@
 			buildPhases = (
 				3AB3FB5338F2ED805B84BBE7 /* Sources */,
 				AF0A001DD44A7F05F0814FF2 /* Frameworks */,
-				C4110CF0A0358BF2815EC19D /* Resources */,
 			);
 			buildRules = (
 			);
@@ -536,13 +510,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		C4110CF0A0358BF2815EC19D /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		E489614FD040E7DB22C51590 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -592,7 +559,6 @@
 				7AA75085FC60695A12D26713 /* CompassActivityAttributes.swift in Sources */,
 				58B464B62BE180D76365D4B6 /* CompassActivityReading.swift in Sources */,
 				AB1310000000000000000001 /* CompassActivityCard.swift in Sources */,
-				E66074E662AD7D0A92FB1EF3 /* ReadoutTextSize+DynamicType.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -660,7 +626,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = App/Compass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -676,11 +641,8 @@
 				PRODUCT_MODULE_NAME = Compass;
 				PRODUCT_NAME = Compasslet;
 				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				WRAPPER_NAME = Compass.app;
 			};
@@ -689,8 +651,6 @@
 		4F7742E317FEBC5DA0AE9AC7 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = CompassActivity/CompassActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -703,7 +663,6 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				VALIDATE_PRODUCT = YES;
 			};
@@ -712,8 +671,6 @@
 		9D49DDD463CB61E7111D0A10 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = CompassActivity/CompassActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -726,7 +683,6 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
@@ -735,55 +691,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu11;
-				GCC_DYNAMIC_NO_PIC = NO;
-				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"DEBUG=1",
-					"$(inherited)",
-				);
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -796,52 +707,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
-				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
-				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
-				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
-				CLANG_WARN_STRICT_PROTOTYPES = YES;
-				CLANG_WARN_SUSPICIOUS_MOVE = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_NS_ASSERTIONS = NO;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu11;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
@@ -851,7 +720,6 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = App/Compass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -867,11 +735,8 @@
 				PRODUCT_MODULE_NAME = Compass;
 				PRODUCT_NAME = Compasslet;
 				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				VALIDATE_PRODUCT = YES;
 				WRAPPER_NAME = Compass.app;
@@ -882,7 +747,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -890,11 +754,9 @@
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "dev.lunchbox-labs.carplay-compass.tests";
 				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Compass.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Compass";
 			};
@@ -904,7 +766,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -912,11 +773,9 @@
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "dev.lunchbox-labs.carplay-compass.tests";
 				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Compass.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Compass";
 				VALIDATE_PRODUCT = YES;

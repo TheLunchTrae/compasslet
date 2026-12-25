@@ -25,12 +25,6 @@ public struct LiveActivityPreferences: Codable, Hashable, Sendable {
 
   public init() {}
 
-  /// Keys earlier builds saved that no setting reads any more: test builds of 1.1.0 kept the
-  /// Shortcut Wait Time setting under `shortcutWait`, which is now the Start Live Activity
-  /// shortcut's own Wait Time option, and the Motion Detection choice under `motionDetection`.
-  /// A drive now reads motion whenever Motion & Fitness access allows it.
-  static let withdrawnKeys: Set<String> = ["shortcutWait", "motionDetection"]
-
   /// Decodes saved values, keeping the standard choice for a key that is missing or holds a value
   /// this version doesn't know.
   public init(from decoder: any Decoder) throws {
@@ -49,14 +43,5 @@ public struct LiveActivityPreferences: Codable, Hashable, Sendable {
       return Self()
     }
     return preferences
-  }
-
-  /// Whether saved data holds a key no setting reads any more, so it should be saved again
-  /// without it.
-  public static func holdsWithdrawnKeys(_ data: Data?) -> Bool {
-    guard let data,
-      let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    else { return false }
-    return !withdrawnKeys.isDisjoint(with: saved.keys)
   }
 }

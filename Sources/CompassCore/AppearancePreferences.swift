@@ -5,7 +5,7 @@ public enum AppTheme: String, CaseIterable, Codable, Sendable {
   case system, light, dark
 }
 
-public enum AppearanceSurface: String, CaseIterable, Codable, Sendable {
+public enum AppearanceSurface: CaseIterable, Sendable {
   case phone, activity
 }
 
@@ -44,11 +44,11 @@ public enum ReadoutMode: CaseIterable, Sendable {
 }
 
 /// The one field a Live Activity keeps when its direction and degrees don't fit together.
-public enum ShortReadout: String, CaseIterable, Codable, Sendable {
+public enum ShortReadout: String, Codable, Sendable {
   case degrees, direction
 }
 
-public enum ActivityTimestampMode: String, CaseIterable, Codable, Sendable {
+public enum ActivityTimestampMode: String, Codable, Sendable {
   case hidden, time, elapsed
 }
 
@@ -144,7 +144,6 @@ public struct AppearancePreferences: Codable, Hashable, Sendable {
   /// Earlier versions saved shared values that a surface followed until it stored its own.
   private enum EarlierCodingKeys: String, CodingKey { case global }
 
-  /// An unknown theme follows the system without discarding the rest.
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     let shared =
@@ -155,8 +154,7 @@ public struct AppearancePreferences: Codable, Hashable, Sendable {
     activity =
       (try values.decodeIfPresent(AppearanceValues.self, forKey: .activity) ?? shared)
       .requiringReadout()
-    let storedTheme = try values.decodeIfPresent(String.self, forKey: .theme)
-    theme = storedTheme.flatMap(AppTheme.init(rawValue:)) ?? .system
+    theme = try values.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .system
   }
 
   public func values(for surface: AppearanceSurface) -> AppearanceValues {
@@ -186,7 +184,7 @@ public struct AppearancePreferences: Codable, Hashable, Sendable {
   }
 }
 
-public struct PhoneCompassPresentation: Equatable, Sendable {
+public struct PhoneCompassPresentation: Sendable {
   public let showsDial: Bool
   public let appearance: AppearanceValues
 

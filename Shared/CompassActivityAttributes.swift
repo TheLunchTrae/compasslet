@@ -8,7 +8,7 @@ struct CompassActivityAttributes: ActivityAttributes {
     var status: TravelStatus
     var sampleTime: Date?
     var expiry: Date?
-    var debugUpdateTime: Date? = nil
-    var appearance: AppearanceValues? = nil
+    var debugUpdateTime: Date?
+    var appearance: AppearanceValues?
   }
 }

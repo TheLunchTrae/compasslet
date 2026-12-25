@@ -35,31 +35,3 @@ import Testing
   #expect(LiveActivityPreferences.decode(Data("not json".utf8)) == LiveActivityPreferences())
   #expect(LiveActivityPreferences.decode(Data("[]".utf8)) == LiveActivityPreferences())
 }
-
-/// Test builds of 1.1.0 saved a Shortcut Wait Time, which the Start shortcut's Wait Time option
-/// replaced. The other choices saved beside it keep their meaning, and the data is marked to be
-/// saved again without it.
-@Test func liveActivityPreferencesSpotTheWithdrawnShortcutWaitTime() {
-  let saved = Data(#"{"updateFrequency":5,"autoStop":0,"shortcutWait":60}"#.utf8)
-  let read = LiveActivityPreferences.decode(saved)
-  #expect(read.updateFrequency == .everyFiveSeconds)
-  #expect(read.autoStop == .never)
-  #expect(LiveActivityPreferences.holdsWithdrawnKeys(saved))
-  #expect(LiveActivityPreferences.holdsWithdrawnKeys(Data(#"{"shortcutWait":900}"#.utf8)))
-  #expect(!LiveActivityPreferences.holdsWithdrawnKeys(Data(#"{"updateFrequency":5}"#.utf8)))
-  #expect(!LiveActivityPreferences.holdsWithdrawnKeys(nil))
-  #expect(!LiveActivityPreferences.holdsWithdrawnKeys(Data("not json".utf8)))
-  #expect(!LiveActivityPreferences.holdsWithdrawnKeys(Data("[]".utf8)))
-}
-
-/// Builds before Motion & Fitness became a permission saved a Motion Detection choice. The other
-/// choices saved beside it keep their meaning, and the data is marked to be saved again without
-/// it.
-@Test func liveActivityPreferencesSpotTheWithdrawnMotionDetectionChoice() {
-  let saved = Data(#"{"updateFrequency":15,"autoStop":300,"motionDetection":true}"#.utf8)
-  let read = LiveActivityPreferences.decode(saved)
-  #expect(read.updateFrequency == .everyFifteenSeconds)
-  #expect(read.autoStop == .fiveMinutes)
-  #expect(LiveActivityPreferences.holdsWithdrawnKeys(saved))
-  #expect(LiveActivityPreferences.holdsWithdrawnKeys(Data(#"{"motionDetection":false}"#.utf8)))
-}

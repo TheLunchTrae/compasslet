@@ -639,7 +639,7 @@ final class ScreenshotTests: XCTestCase {
     let headingSensor = TestHeadingSensor(reading: heading)
     let headingController = HeadingController(sensor: headingSensor)
     let locationSensor = TestPhoneLocationSensor(
-      authorized: location == .authorized, fix: .applePark)
+      authorized: location == .authorized, fix: TestPhoneLocationSensor.applePark)
     let locationController = PhoneLocationController(
       sensor: locationSensor, cityLookup: TestCityLookup(city: "Cupertino, CA"))
     if inactive {
@@ -650,7 +650,7 @@ final class ScreenshotTests: XCTestCase {
       }
       headingController.stop(preservingLastReading: true)
       locationController.start()
-      locationSensor.receive?(.location(TestPhoneLocationSensor.Fix.applePark.location(at: .now)))
+      locationSensor.receive?(.location(TestPhoneLocationSensor.applePark(at: .now)))
       locationController.stop(preservingLastReading: true)
     }
     return AnyView(
@@ -723,7 +723,7 @@ final class ScreenshotTests: XCTestCase {
   }
 
   private static func drive(
-    location: TravelAuthorization, motion: TestMotionSensor? = nil
+    location: TravelAuthorization, motion: TestMotionSensor
   ) -> DriveSessionController {
     DriveSessionController(
       sensor: TestTravelSensor(authorization: location, showsSystemPrompt: true),
