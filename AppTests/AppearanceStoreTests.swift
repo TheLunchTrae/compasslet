@@ -1,3 +1,8 @@
+import AVFoundation
+import CoreLocation
+import CoreMotion
+import QuartzCore
+import os
 import CompassCore
 import Foundation
 import SwiftUI
@@ -963,5 +968,372 @@ private struct ThemeProbe: View {
   var body: some View {
     Color.clear.frame(width: 1, height: 1)
       .onChange(of: scheme, initial: true) { _, value in observed(value) }
+  }
+}
+
+// MARK: - Proposed implementation
+
+/// `ActivityReading.lineHeight`, which its own isolation keeps from `ReadingFit`.
+private let readingLineHeight: CGFloat = 1.22
+
+/// Picks a reading's size from its widest text's measured width, so only one size is laid out.
+struct ReadingFit: Sendable {
+  let widest: String
+  let sizes: [CGFloat]
+  /// The reading's font as this environment draws it, Bold Text included.
+  let font: Font.Resolved
+  let pixelLength: CGFloat
+
+  private func font(at size: CGFloat) -> UIFont { (font.ctFont as UIFont).withSize(size) }
+  private func toWholePixels(_ value: CGFloat) -> CGFloat {
+    (value / pixelLength - 0.001).rounded(.up) * pixelLength
+  }
+
+  private struct Measured: Hashable {
+    let text: String
+    let font: Font.Resolved
+    let size: CGFloat
+  }
+  /// Kept for the life of the process: at most three texts, regular and bold, a few sizes each.
+  private static let widths = OSAllocatedUnfairLock(initialState: [Measured: CGFloat]())
+
+  func width(at size: CGFloat) -> CGFloat {
+    let key = Measured(text: widest, font: font, size: size)
+    let known = Self.widths.withLock { $0[key] }
+    if let known { return toWholePixels(known) }
+    let width = (widest as NSString).size(withAttributes: [.font: font(at: size)]).width
+    Self.widths.withLock { $0[key] = width }
+    return toWholePixels(width)
+  }
+
+  func height(at size: CGFloat, maximumHeight: CGFloat) -> CGFloat {
+    size * readingLineHeight > maximumHeight
+      ? maximumHeight : toWholePixels(font(at: size).lineHeight)
+  }
+
+  /// The largest size whose widest reading fits, or nil when even the smallest doesn't. Widths
+  /// grow with size, so a binary search over the sizes gives the first one that fits.
+  func size(fitting available: CGFloat?) -> CGFloat? {
+    guard let available, available.isFinite else { return sizes.first }
+    var low = 0
+    var high = sizes.count
+    while low < high {
+      let middle = (low + high) / 2
+      // Half a pixel absorbs floating-point error; one size step is several points wide.
+      if width(at: sizes[middle]) <= available + pixelLength / 2 {
+        high = middle
+      } else {
+        low = middle + 1
+      }
+    }
+    return low < sizes.count ? sizes[low] : nil
+  }
+}
+
+/// Reports the size of the reading that fits the proposed width, before anything is drawn.
+struct ReadingFitLayout: Layout {
+  let fit: ReadingFit
+  let maximumHeight: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let size = fit.size(fitting: proposal.width) else {
+      let smallest = fit.sizes.last ?? 0
+      return CGSize(
+        width: proposal.width ?? 0, height: fit.height(at: smallest, maximumHeight: .infinity))
+    }
+    return CGSize(
+      width: fit.width(at: size), height: fit.height(at: size, maximumHeight: maximumHeight))
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
+struct DirectActivityReading: View {
+  let presentation: CompassActivityReading
+  let maximumHeight: CGFloat
+  var minimumSize: CGFloat = 34
+  @Environment(\.fontResolutionContext) private var fontContext
+  @Environment(\.pixelLength) private var pixelLength
+
+  private var maximumSize: CGFloat {
+    let size = maximumHeight / ActivityReading.characterHeight
+    return presentation.appearance.readoutMode == .both
+      ? min(size, ActivityReading.largestSizeForBothFields) : size
+  }
+
+  var body: some View {
+    let fit = ReadingFit(
+      widest: presentation.widestBearing,
+      sizes: ActivityReading.sizes(minimum: minimumSize, maximum: maximumSize),
+      font: Font.system(size: minimumSize, weight: .semibold).monospacedDigit()
+        .resolve(in: fontContext),
+      pixelLength: pixelLength)
+    ReadingFitLayout(fit: fit, maximumHeight: maximumHeight) {
+      GeometryReader { geometry in
+        Group {
+          if let size = fit.size(fitting: geometry.size.width) {
+            // The same views as before, at the one size chosen.
+            VStack(spacing: 0) {
+              text(presentation.bearing, size: size)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(
+                  height: size * ActivityReading.lineHeight > maximumHeight ? maximumHeight : nil)
+              text(presentation.widestBearing, size: size).fixedSize().hidden().frame(height: 0)
+            }
+          } else {
+            let shorter = Array(presentation.bearingCandidates.dropFirst())
+            ViewThatFits(in: .horizontal) {
+              ForEach(shorter.isEmpty ? [presentation.bearing] : shorter, id: \.self) { candidate in
+                text(candidate, size: minimumSize).minimumScaleFactor(0.8)
+              }
+            }
+          }
+        }
+        .frame(width: geometry.size.width, height: geometry.size.height)
+      }
+    }
+    .contentTransition(.identity)
+  }
+
+  private func text(_ text: String, size: CGFloat) -> some View {
+    Text(verbatim: text)
+      .font(.system(size: size, weight: .semibold)).monospacedDigit()
+      .lineLimit(1)
+  }
+}
+
+// MARK: - Temporary timing test, removed before review ends
+
+/// Each test ends in a recorded issue so its numbers show in the job's log.
+@Suite(.serialized) @MainActor
+struct TemporaryTimings {
+  private struct Surface {
+    let name: String
+    let width: CGFloat
+    let maximumHeight: CGFloat
+    let minimumSize: CGFloat
+  }
+
+  private static let surfaces: [Surface] = {
+    let line = LiveActivityTextSize.lockScreenLine.font(for: .caption2).lineHeight.rounded(.up) + 2
+    var all = [
+      Surface(name: "Lock 390", width: 340, maximumHeight: 144 - line, minimumSize: 34),
+      Surface(name: "Lock 402", width: 352, maximumHeight: 144 - line, minimumSize: 34),
+    ]
+    for card in [
+      CGSize(width: 240, height: 78), .init(width: 240, height: 100), .init(width: 170, height: 78),
+    ] {
+      let sizing = CarPlayReading<EmptyView>.sizing(height: card.height - 8, showsTimestamp: true)
+      all.append(
+        Surface(
+          name: "CarPlay \(Int(card.width))x\(Int(card.height))", width: card.width - 16,
+          maximumHeight: sizing.readingHeight, minimumSize: CarPlayReading<EmptyView>.minimumSize))
+    }
+    all.append(
+      Surface(
+        name: "Island", width: 331, maximumHeight: CompassActivityView.maximumReadingHeight,
+        minimumSize: 28))
+    return all
+  }()
+
+  private static func state(_ degrees: Double, _ mode: ReadoutMode)
+    -> CompassActivityAttributes.ContentState
+  {
+    var appearance = AppearanceValues()
+    appearance.setReadoutMode(mode)
+    return .init(
+      bearing: degrees, status: .usable, sampleTime: Date(timeIntervalSince1970: 100), expiry: nil,
+      appearance: appearance)
+  }
+
+  private func framed(_ reading: some View, _ surface: Surface, bold: Bool = false) -> some View {
+    VStack(spacing: 2) {
+      reading
+      Text(verbatim: "Last Updated 12:58 PM").font(.caption2).lineLimit(1)
+    }
+    .frame(width: surface.width)
+    .environment(\.locale, Locale(identifier: "en_US"))
+    .environment(\.dynamicTypeSize, .xxxLarge)
+    .environment(\.legibilityWeight, bold ? .bold : .regular)
+    .environment(\.colorScheme, .light)
+  }
+
+  private func today(_ degrees: Double, _ mode: ReadoutMode, _ surface: Surface) -> ActivityReading
+  {
+    ActivityReading(
+      presentation: CompassActivityReading(state: Self.state(degrees, mode), isStale: false),
+      maximumHeight: surface.maximumHeight, minimumSize: surface.minimumSize)
+  }
+
+  private func direct(_ degrees: Double, _ mode: ReadoutMode, _ surface: Surface)
+    -> DirectActivityReading
+  {
+    DirectActivityReading(
+      presentation: CompassActivityReading(state: Self.state(degrees, mode), isStale: false),
+      maximumHeight: surface.maximumHeight, minimumSize: surface.minimumSize)
+  }
+
+  private func pixels(_ view: some View) throws -> RenderedPixels {
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 3
+    return try #require(renderer.renderedPixels)
+  }
+
+  private func milliseconds(_ work: () throws -> Void) rethrows -> Double {
+    let start = CACurrentMediaTime()
+    try work()
+    return (CACurrentMediaTime() - start) * 1000
+  }
+
+  private func summary(_ values: [Double]) -> String {
+    let sorted = values.sorted()
+    return String(
+      format: "median %.4f p95 %.4f max %.4f ms", sorted[sorted.count / 2],
+      sorted[sorted.count * 95 / 100], sorted[sorted.count - 1])
+  }
+
+  @Test func systemQuestions() {
+    let manager = CLLocationManager()
+    func time(_ name: String, _ work: () -> Void) -> String {
+      work()
+      return "\(name): " + summary((0..<500).map { _ in milliseconds(work) })
+    }
+    let lines = [
+      time("locationServicesEnabled") { _ = CLLocationManager.locationServicesEnabled() },
+      time("authorizationStatus") { _ = manager.authorizationStatus },
+      time("accuracyAuthorization") { _ = manager.accuracyAuthorization },
+      time("audio route") { _ = AVAudioSession.sharedInstance().currentRoute.outputs.count },
+      time("motion status") { _ = CMMotionActivityManager.authorizationStatus() },
+    ]
+    Issue.record("TIMINGS\n\(lines.joined(separator: "\n"))")
+  }
+
+  @Test func liveActivityReading() throws {
+    var lines: [String] = []
+    for surface in Self.surfaces {
+      for mode in [ReadoutMode.both, .degrees] {
+        var old: [Double] = [], new: [Double] = []
+        for index in 0..<70 {
+          let degrees = Double((index * 37) % 360)
+          func measureOld() throws -> Double {
+            try milliseconds { _ = try pixels(framed(today(degrees, mode, surface), surface)) }
+          }
+          func measureNew() throws -> Double {
+            try milliseconds { _ = try pixels(framed(direct(degrees, mode, surface), surface)) }
+          }
+          let oldFirst = index.isMultiple(of: 2)
+          let first = try oldFirst ? measureOld() : measureNew()
+          let second = try oldFirst ? measureNew() : measureOld()
+          guard index >= 10 else { continue }
+          old.append(oldFirst ? first : second)
+          new.append(oldFirst ? second : first)
+        }
+        lines.append("\(surface.name) \(mode) today \(summary(old)) | direct \(summary(new))")
+      }
+    }
+    Issue.record("TIMINGS\n\(lines.joined(separator: "\n"))")
+  }
+
+  @Test func wholeCards() throws {
+    var lines: [String] = []
+    for (name, isSmall, size) in [
+      ("Lock 402", false, CGSize(width: 380, height: 160)),
+      ("CarPlay 240x78", true, CGSize(width: 240, height: 78)),
+    ] {
+      var values: [Double] = []
+      for index in 0..<70 {
+        let card = CompassActivityCard(
+          state: Self.state(Double((index * 37) % 360), .both), isSmall: isSmall
+        )
+        .frame(width: size.width, height: size.height)
+        let time = try milliseconds { _ = try pixels(card) }
+        if index >= 10 { values.append(time) }
+      }
+      lines.append("whole card \(name) \(summary(values))")
+    }
+    var dials: [Double] = []
+    for index in 0..<60 {
+      dials.append(
+        milliseconds {
+          _ = CarPlayCompassTemplate.dialImage(
+            course: Double(index * 6), traits: UITraitCollection(displayScale: 2))
+        })
+    }
+    lines.append("CarPlay dial image \(summary(dials))")
+    Issue.record("TIMINGS\n\(lines.joined(separator: "\n"))")
+  }
+
+  @Test func samePixels() throws {
+    var compared = 0
+    var different: [String] = []
+    for surface in Self.surfaces {
+      for mode in [ReadoutMode.both, .degrees, .direction] {
+        for bold in [false, true] {
+          for degrees in [0.0, 7, 45, 98, 135, 222, 270, 315] {
+            let old = try pixels(framed(today(degrees, mode, surface), surface, bold: bold))
+            let new = try pixels(framed(direct(degrees, mode, surface), surface, bold: bold))
+            compared += 1
+            if old != new {
+              different.append(
+                "\(surface.name) \(mode) bold=\(bold) \(degrees): \(old.difference(from: new))")
+            }
+          }
+        }
+      }
+    }
+    Issue.record(
+      "PIXELS compared \(compared), different \(different.count)\n\(different.prefix(12).joined(separator: "\n"))"
+    )
+  }
+
+  @Test func candidatesBuilt() throws {
+    let counts = CandidateCounts()
+    let view = ViewThatFits(in: .horizontal) {
+      ForEach(0..<32, id: \.self) { index in
+        CountedCandidate(index: index, counts: counts)
+      }
+    }
+    .frame(width: 352)
+    _ = try pixels(view)
+    let (built, measured) = counts.values
+    Issue.record("VIEWTHATFITS built \(built.count) of 32, measured \(measured)")
+  }
+}
+
+private final class CandidateCounts: Sendable {
+  private let state = OSAllocatedUnfairLock(
+    initialState: (built: Set<Int>(), measured: [Int: Int]()))
+  var values: (Set<Int>, [Int: Int]) { state.withLock { ($0.built, $0.measured) } }
+  func built(_ index: Int) { state.withLock { _ = $0.built.insert(index) } }
+  func measured(_ index: Int) { state.withLock { $0.measured[index, default: 0] += 1 } }
+}
+
+private struct CountedCandidate: View {
+  let index: Int
+  let counts: CandidateCounts
+  var body: some View {
+    let _ = counts.built(index)
+    CountedLayout(index: index, counts: counts) {
+      // 366, 364, ... points wide: the eighth, at index 7, is the first within 352.
+      Color.black.frame(width: 366 - CGFloat(index) * 2, height: 20)
+    }
+  }
+}
+
+private struct CountedLayout: Layout {
+  let index: Int
+  let counts: CandidateCounts
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    counts.measured(index)
+    return subviews.first?.sizeThatFits(proposal) ?? .zero
+  }
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
   }
 }
