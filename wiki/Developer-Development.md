@@ -13,9 +13,6 @@ to `xcodebuild`) need macOS with Xcode 27.1. Formatting and the CompassCore pack
 patch release, so update to it if CI's formatting check disagrees with a local run.
 
 `bash scripts/swift-style format` applies formatting; run `check` again afterwards.
-The formatter includes tracked and nonignored untracked Swift files, excluding
-symlinks. Generated and vendored output should remain ignored. Apple SDK integration still
-requires native checks.
 
 When the simulator tests fail in Check, the `native` job keeps their result bundle for 7 days
 as the `check-test-results-run-<number>-attempt-<attempt>` artifact. To check whether a
@@ -64,61 +61,22 @@ returning asks again without putting up a second prompt over the first. Then, wi
 that the Live Activity survives a stop of a few
 minutes after audio stops, that after walking away from the parked car it ends once
 Auto-Stop's time has passed, or about a minute after walking if the stop had already run
-past it, and not while walking to the car, and note how long iOS takes to report
-each change, whether it reports walking or cycling at any time in the moving car,
-whether it reports standing still once parked before you get out, how soon it reports
-the vehicle moving again when traffic creeps on, what confidence its walking readings
-carry as you walk away, and what it reports with Fitness Tracking off for the whole
-iPhone. Check whether iOS ends
-the app when Motion & Fitness access changes in the Settings app during a drive, and
-how far apart the CarPlay scene's disconnect and the car audio stopping arrive.
+past it, and not while walking to the car.
 With Last Updated set to Elapsed (Settings › Appearance › Live Activity), confirm that the Lock
-Screen,
-Dynamic Island and CarPlay Live Activity each show the reading with its timer
-counting, centered beneath it as the Time line is, and still whole and centered in the
-seconds after it turns from 9:59 to 10:00 during a stop with the drive running (the
-card is redrawn about once a minute, which would hide a fault soon after); the system
-draws that timer, so simulator tests can't show how it lays out there.
+Screen, Dynamic Island and CarPlay Live Activity each show the reading with its timer counting,
+centered beneath it, and that it's still whole and centered when it turns from 9:59 to 10:00
+during a stop with the drive running. Look within a few seconds: the card is redrawn about once
+a minute, which would hide a fault, and simulator tests can't show how the system lays it out.
 Confirm that
 retained activity samples preserve their time and clear on interruption or teardown.
 iOS controls rendering; simulator success cannot establish in-car update cadence.
 
-## Reading policies
-
-Phone magnetic headings expire after five seconds and acquisition pauses outside
-the foreground. Full-screen CarPlay samples update at most every ten seconds;
-invalid or older-than-five-second input clears the bearing. Reverse travel is
-travel direction, not vehicle orientation.
-
-The Live Activity retains the last valid travel sample through stops within the
-same drive. Explicit interruption clears it; permission/service loss or the
-eight-hour limit clears and ends it. After a disconnect, Auto-Stop decides when it
-ends. Dismissal also ends the drive unless Compasslet's CarPlay scene is connected.
-A changed reading replaces the one showing no more often than Update Frequency allows;
-after a minute without a write, the activity is renewed so it doesn't go stale.
-When the card hides the degrees and doesn't show the time since the reading, readings that
-change only the degrees aren't sent. iOS can drop an update, so a new direction is sent again
-after waits that grow from the update frequency to a minute. While VoiceOver, which speaks the
-degrees, is on, readings aren't skipped. No prior-drive reading is restored.
-
 ## Storage
 
-Appearance settings are saved in the `group.dev.lunchbox-labs.carplay-compass` App Group's
-defaults suite. They hold the theme and one set of values each for the In-App Compass and
-the Live Activity. Earlier versions saved shared values under `global`, which a surface followed
-until it saved its own; `AppearancePreferences` reads those for a surface with no values of its
-own, and the next change saves the settings without them. The suite also holds the Live Activity's
-Update Frequency and Auto-Stop choices. Only the app reads and writes it; the Live Activity gets
-its appearance from the activity's content state, and diagnostics live in the app's Application
-Support. The first time the app opens its diagnostics store, it also deletes an older diagnostics
-folder from the group's container. The suite stays because moving to standard defaults would need a
-one-time migration of saved settings. The extension's App Group entitlement is unused but kept,
-since dropping it is a provisioning change best made alongside another entitlements change.
-
-Earlier versions also saved a summary of the car's CarPlay screen that nothing read, in the app's
-standard defaults. The app deletes it when its phone screen appears or its CarPlay scene connects,
-not at launch, because iOS can launch the app before the first unlock after a restart, when saved
-values can't be read or changed.
+Appearance and Live Activity settings are saved in the `group.dev.lunchbox-labs.carplay-compass`
+App Group's defaults suite, which only the app reads and writes. Moving them to standard defaults
+would need a one-time migration. The extension's App Group entitlement is unused but kept, since
+dropping it is a provisioning change best made alongside another entitlements change.
 
 ## CompassCore
 

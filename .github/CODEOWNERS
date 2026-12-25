@@ -1,12 +1,1 @@
-# Core project configuration and automation.
-/Compass.xcodeproj/ @TheLunchTrae
-/Package.swift @TheLunchTrae
-*.plist @TheLunchTrae
-*.entitlements @TheLunchTrae
-*.xcprivacy @TheLunchTrae
-/.github/workflows/ @TheLunchTrae
-/scripts/ @TheLunchTrae
-/.swift-format @TheLunchTrae
-/.gitignore @TheLunchTrae
-/AGENTS.md @TheLunchTrae
-/.github/CODEOWNERS @TheLunchTrae
+* @TheLunchTrae

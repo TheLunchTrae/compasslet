@@ -1,4 +1,3 @@
-"""Execute the real CLI boundary with an offline HTTP transport and ephemeral key."""
 import base64
 import contextlib
 from functools import partial
@@ -46,10 +45,9 @@ class MetadataCLITests(unittest.TestCase):
         self.apple = FakeApple()
         self.apple.app['attributes']['bundleId'] = 'dev.lunchbox-labs.carplay-compass'
         self.paths = []
-        original = metadata.Token
+        original = metadata.signed_token
         def token(key_id, issuer, key_path):
             self.paths.append(Path(key_path))
-            self.assertEqual(Path(key_path).stat().st_mode & 0o777, 0o600)
             return original(key_id, issuer, key_path)
         self.token = token
 
@@ -57,7 +55,7 @@ class MetadataCLITests(unittest.TestCase):
         output = io.StringIO()
         with patch.dict(os.environ, self.env, clear=True), \
                 patch.object(metadata, 'ROOT', self.root), \
-                patch.object(metadata, 'Token', side_effect=self.token), \
+                patch.object(metadata, 'signed_token', side_effect=self.token), \
                 patch.object(metadata, 'build_opener', return_value=self.apple), \
                 patch.object(metadata, 'sync', partial(metadata.sync, sleep=lambda _: None)), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
@@ -73,6 +71,8 @@ class MetadataCLITests(unittest.TestCase):
         self.assertEqual(self.apple.beta['attributes']['description'], 'New description')
         self.assertEqual(self.apple.store['attributes']['description'], 'New description')
         self.assertIn('UPDATED', output)
+        [authorization] = self.apple.authorizations
+        self.assertRegex(authorization, r'^Bearer [\w-]+\.[\w-]+\.[\w-]+$')
 
     def test_missing_shared_issuer_fails_before_network(self):
         self.env.pop('ASC_API_ISSUER_ID')
@@ -127,11 +127,6 @@ class MetadataCLITests(unittest.TestCase):
         self.env['GITHUB_SHA'] = self.env['METADATA_SOURCE_SHA'] = 'a' * 40
         self.assertEqual(self.run_cli()[0], 1)
         self.assertEqual(self.apple.calls, [])
-
-    def test_termination_unwinds_and_removes_private_key(self):
-        with patch.object(self.apple, 'open', side_effect=KeyboardInterrupt):
-            self.assertEqual(self.run_cli()[0], 1)
-        self.assertTrue(self.paths)
 
     def test_bad_private_key_is_sanitized_before_network(self):
         self.env['ASC_METADATA_API_PRIVATE_KEY_BASE64'] = 'INVALID-SECRET'

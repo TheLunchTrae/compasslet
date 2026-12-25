@@ -1,8 +1,8 @@
 """Update only supplied localization copy; never submit, distribute or create resources."""
 import base64
+from http.client import HTTPException
 import json
 import os
-import signal
 import sys
 import tempfile
 from pathlib import Path
@@ -11,7 +11,7 @@ import re
 import subprocess
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import uuid
 
@@ -20,8 +20,6 @@ FIELDS = {
     'appInfoLocalizations': {'name', 'subtitle', 'privacyPolicyUrl', 'privacyChoicesUrl'},
     'appStoreVersionLocalizations': {'description', 'keywords', 'marketingUrl', 'promotionalText',
                                      'supportUrl', 'whatsNew'},
-    'betaAppLocalizations': {'description'},
-    'betaBuildLocalizations': {'whatsNew'},
 }
 FILES = {'description.txt': ('description', 4000),
          'promotional-text.txt': ('promotionalText', 170),
@@ -39,18 +37,12 @@ EDITABLE = {'PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADAT
 
 
 class MetadataError(ValueError):
-    """A fixed diagnostic safe to print; never carries response bodies or credentials."""
+    """A diagnostic safe to print; never carries credentials, submitted values or response bodies."""
 
 
 def require(condition, message):
     if not condition:
         raise MetadataError(message)
-
-
-def identifier(value):
-    require(isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9-]+', value),
-            'Invalid metadata resource identity.')
-    return value
 
 
 def read_copy(root):
@@ -69,14 +61,11 @@ def read_copy(root):
             path = directory / filename
             if not path.exists():
                 continue
-            try:
-                value = path.read_text(encoding='utf-8').strip()
-            except (OSError, UnicodeError):
-                raise MetadataError('Cannot read repository metadata text.') from None
+            value = path.read_text(encoding='utf-8').strip()
             size = len(value.encode('utf-8')) if field == 'keywords' else len(value)
-            require(value and size <= maximum and '\x00' not in value,
+            require(value and size <= maximum,
                     'Empty, invalid or overlong metadata file: ' + locale + '/' + filename)
-            require(field not in URL_FIELDS or listing_url(value),
+            require(field not in URL_FIELDS or re.fullmatch(r'https://\S+', value),
                     'Metadata URL must be a single https URL: ' + locale + '/' + filename)
             fields[field] = value
         if fields:
@@ -84,18 +73,7 @@ def read_copy(root):
     return result
 
 
-def listing_url(value):
-    try:
-        parsed = urlsplit(value)
-        parsed.port
-    except ValueError:
-        return False
-    return (parsed.scheme == 'https' and '.' in (parsed.hostname or '') and not parsed.username
-            and not parsed.password and not re.search(r'\s', value))
-
-
 def uploaded_identity(archive, bundle_id, build_number):
-    """Read the exact archived app rather than the project defaults or a latest-build lookup."""
     paths = list((Path(archive) / 'Products/Applications').glob('*.app/Info.plist'))
     require(len(paths) == 1, 'Expected one archived app for metadata identity.')
     try:
@@ -117,58 +95,50 @@ def b64url(data):
 
 def raw_signature(der):
     # OpenSSL returns ASN.1 SEQUENCE(INTEGER r, INTEGER s); ES256 JWT requires 32-byte r || s.
-    require(len(der) >= 6 and der[0] == 0x30 and der[1] == len(der) - 2,
-            'Invalid metadata signing result.')
     offset, parts = 2, []
     for _ in range(2):
-        require(offset + 2 <= len(der) and der[offset] == 0x02,
-                'Invalid metadata signing result.')
         length = der[offset + 1]
         offset += 2
-        value = der[offset:offset + length]
-        require(0 < length <= 33 and len(value) == length and value[0] < 128,
-                'Invalid metadata signing result.')
-        value = value.lstrip(b'\x00')
+        value = der[offset:offset + length].lstrip(b'\x00')
         require(len(value) <= 32, 'Metadata signing requires a P-256 key.')
         parts.append(value.rjust(32, b'\x00'))
         offset += length
-    require(offset == len(der), 'Invalid metadata signing result.')
     return b''.join(parts)
 
 
-class Token:
-    """Team-key JWT. Credentials are supplied by the caller and never logged."""
-    def __init__(self, key_id, issuer, key_path, now=time.time):
-        require(re.fullmatch(r'[A-Z0-9]+', key_id or ''), 'Metadata API key ID is missing or invalid.')
-        try:
-            uuid.UUID(issuer)
-        except (ValueError, TypeError, AttributeError):
-            raise MetadataError('Metadata API issuer ID is missing or invalid.') from None
-        self.key_id, self.issuer, self.key_path = key_id, issuer, Path(key_path)
-        self.now, self.expires, self.value = now, 0, None
-
-    def __call__(self):
-        now = int(self.now())
-        if self.value and now < self.expires - 60:
-            return self.value
-        header = {'alg': 'ES256', 'kid': self.key_id, 'typ': 'JWT'}
-        claims = {'iss': self.issuer, 'iat': now, 'exp': now + 600, 'aud': 'appstoreconnect-v1'}
-        message = b'.'.join(b64url(json.dumps(v, separators=(',', ':')).encode()) for v in (header, claims))
-        try:
-            signed = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', str(self.key_path)],
-                                    input=message, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    timeout=15, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            raise MetadataError('Metadata token signing could not complete.') from None
-        require(signed.returncode == 0, 'Metadata token signing failed.')
-        self.value = (message + b'.' + b64url(raw_signature(signed.stdout))).decode('ascii')
-        self.expires = now + 600
-        return self.value
+def signed_token(key_id, issuer, key_path):
+    require(re.fullmatch(r'[A-Z0-9]+', key_id or ''), 'Metadata API key ID is missing or invalid.')
+    try:
+        uuid.UUID(issuer)
+    except (ValueError, TypeError, AttributeError):
+        raise MetadataError('Metadata API issuer ID is missing or invalid.') from None
+    now = int(time.time())
+    header = {'alg': 'ES256', 'kid': key_id, 'typ': 'JWT'}
+    # Apple accepts at most 20 minutes, and publish.yml stops the job after 15.
+    claims = {'iss': issuer, 'iat': now, 'exp': now + 17 * 60, 'aud': 'appstoreconnect-v1'}
+    message = b'.'.join(b64url(json.dumps(v, separators=(',', ':')).encode()) for v in (header, claims))
+    try:
+        signed = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', str(key_path)],
+                                input=message, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=15, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise MetadataError('Metadata token signing could not complete.') from None
+    require(signed.returncode == 0, 'Metadata token signing failed.')
+    return (message + b'.' + b64url(raw_signature(signed.stdout))).decode('ascii')
 
 
 class NoRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise MetadataError('Unexpected metadata API redirect; no credentials forwarded.')
+
+
+def apple_errors(response):
+    """Apple's fixed error codes and titles, without `detail`, which can quote a submitted value."""
+    try:
+        errors = json.load(response)['errors']
+        return ''.join(' ' + error['code'] + ' (' + error['title'] + ')' for error in errors)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        return ''
 
 
 class Client:
@@ -177,56 +147,32 @@ class Client:
         self.opener = opener or build_opener(NoRedirects())
 
     def request(self, method, path, params=None, payload=None):
-        url = path if path.startswith('https://') else ORIGIN + path
-        parsed = urlsplit(url)
-        require(parsed.scheme == 'https' and parsed.netloc == 'api.appstoreconnect.apple.com'
-                and parsed.path.startswith('/v1/') and not parsed.fragment,
-                'Unexpected metadata API URL; no credentials forwarded.')
+        url = ORIGIN + path
         if params:
             url += '?' + urlencode(params)
         request = Request(url, method=method,
-                          headers={'Authorization': 'Bearer ' + self.token(),
+                          headers={'Authorization': 'Bearer ' + self.token,
                                    'Content-Type': 'application/json', 'Accept': 'application/json'},
                           data=json.dumps(payload).encode() if payload is not None else None)
         try:
             with self.opener.open(request, timeout=30) as response:
-                data = response.read(2_000_001)
-            require(len(data) <= 2_000_000, 'Metadata API response exceeded the size limit.')
-            value = json.loads(data)
-            require(isinstance(value, dict), 'Invalid metadata API response.')
-            return value
+                return json.load(response)
         except HTTPError as error:
             if error.code in (401, 403):
                 raise MetadataError('Metadata API HTTP ' + str(error.code)
                                     + ': verify the metadata key, App Manager role and app access.') from None
-            raise MetadataError('Metadata API HTTP ' + str(error.code)
+            raise MetadataError('Metadata API HTTP ' + str(error.code) + apple_errors(error)
                                 + '; earlier metadata changes may have succeeded.') from None
-        except (URLError, TimeoutError, OSError, ValueError) as error:
+        except (URLError, TimeoutError, OSError, HTTPException, ValueError) as error:
             if isinstance(error, MetadataError):
                 raise
             raise MetadataError('Metadata API request failed; earlier changes may have succeeded.') from None
 
     def collection(self, path, params=None):
-        records, included, visited = [], [], set()
-        for _ in range(20):
-            require(path not in visited, 'Metadata API pagination repeated a page.')
-            visited.add(path)
-            value = self.request('GET', path, params=params)
-            require(isinstance(value.get('data'), list), 'Invalid metadata collection response.')
-            records.extend(value['data'])
-            included.extend(value.get('included', []))
-            path = value.get('links', {}).get('next')
-            if not path:
-                return records, included
-            require(isinstance(path, str), 'Invalid metadata pagination link.')
-            params = None
-        raise MetadataError('Metadata API pagination exceeded the page limit.')
+        value = self.request('GET', path, params=params)
+        return value['data'], value.get('included', [])
 
     def patch(self, kind, resource_id, attributes):
-        require(kind in FIELDS and attributes and set(attributes) <= FIELDS[kind]
-                and all(isinstance(v, str) and v.strip() for v in attributes.values()),
-                'Refusing an unsupported or empty metadata update.')
-        resource_id = identifier(resource_id)
         return self.request('PATCH', '/v1/' + kind + '/' + resource_id,
                             payload={'data': {'type': kind, 'id': resource_id,
                                               'attributes': attributes}})
@@ -275,7 +221,7 @@ def processed_build(client, app_id, marketing_version, build_number, attempts, s
         if build:
             state = build.get('attributes', {}).get('processingState')
             if state == 'VALID':
-                return identifier(build['id'])
+                return build['id']
             require(state == 'PROCESSING', 'The exact uploaded build failed processing or has an unknown state.')
         if attempt + 1 < attempts:
             sleep(30)
@@ -286,13 +232,10 @@ def sync(client, copy, bundle_id, marketing_version, build_number, *, release_ca
          report=print, attempts=20, sleep=time.sleep):
     """Resolve all read targets before writing; PATCHes are idempotent but not transactional.
     Test builds can't be submitted, so they update only TestFlight copy, never the App Store listing."""
-    if not copy:
-        report('SKIP metadata: no supplied repository fields.')
-        return
     apps, _ = client.collection('/v1/apps', {'filter[bundleId]': bundle_id, 'limit': 200})
     app = exact_one(apps, lambda r: r.get('type') == 'apps'
                     and r.get('attributes', {}).get('bundleId') == bundle_id, 'app bundle ID')
-    app_id = identifier(app['id'])
+    app_id = app['id']
     plans = []
 
     def plan(kind, rows, locale, desired, label, guard=None):
@@ -306,7 +249,7 @@ def sync(client, copy, bundle_id, marketing_version, build_number, *, release_ca
         if not changes:
             report('UNCHANGED ' + label + ' ' + locale)
             return
-        plans.append((kind, identifier(target['id']), changes, label + ' ' + locale, guard))
+        plans.append((kind, target['id'], changes, label + ' ' + locale, guard))
 
     if any('description' in fields for fields in copy.values()):
         rows, _ = client.collection('/v1/apps/' + app_id + '/betaAppLocalizations', {'limit': 200})
@@ -328,7 +271,7 @@ def sync(client, copy, bundle_id, marketing_version, build_number, *, release_ca
         if not version or not editable(version):
             report('SKIP App Store version ' + marketing_version + ': absent or not editable; no live-version fallback.')
         else:
-            version_id = identifier(version['id'])
+            version_id = version['id']
 
             def version_still_editable():
                 current = client.request('GET', '/v1/appStoreVersions/' + version_id).get('data', {})
@@ -362,7 +305,7 @@ def sync(client, copy, bundle_id, marketing_version, build_number, *, release_ca
         if not info:
             report('SKIP app info: no editable app info; name, subtitle and privacy URLs unchanged.')
         else:
-            info_id = identifier(info['id'])
+            info_id = info['id']
             rows, _ = client.collection('/v1/appInfos/' + info_id + '/appInfoLocalizations', {'limit': 200})
 
             def info_still_editable():
@@ -416,11 +359,6 @@ def workflow_identity():
 
 
 def main():
-    # Convert ordinary termination into unwinding so the private tempfile is removed.
-    def interrupted(*_):
-        raise KeyboardInterrupt
-
-    previous = signal.signal(signal.SIGTERM, interrupted)
     try:
         version, build, release_candidate = workflow_identity()
         copy = read_copy(ROOT / 'app-store')
@@ -431,21 +369,18 @@ def main():
         require(private.startswith(b'-----BEGIN PRIVATE KEY-----'), 'Invalid metadata private key encoding.')
         with tempfile.TemporaryDirectory(prefix='compass-metadata-') as temporary:
             path = Path(temporary) / 'AuthKey.p8'
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(descriptor, 'wb') as output:
-                output.write(private)
-            token = Token(os.environ.get('ASC_METADATA_API_KEY_ID'),
-                          os.environ.get('ASC_API_ISSUER_ID'), path)
+            path.write_bytes(private)
+            token = signed_token(os.environ.get('ASC_METADATA_API_KEY_ID'),
+                                 os.environ.get('ASC_API_ISSUER_ID'), path)
             sync(Client(token), copy, 'dev.lunchbox-labs.carplay-compass', version, build,
                  release_candidate=release_candidate)
         return 0
-    except (Exception, KeyboardInterrupt) as error:
-        detail = str(error) if isinstance(error, MetadataError) else 'Check metadata inputs and configuration.'
+    except Exception as error:
+        detail = (str(error) if isinstance(error, MetadataError)
+                  else type(error).__name__ + '. Check metadata inputs and configuration.')
         print('Metadata sync failed: ' + detail
               + ' The build upload remains accepted; earlier metadata updates may have succeeded.', file=sys.stderr)
         return 1
-    finally:
-        signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == '__main__':

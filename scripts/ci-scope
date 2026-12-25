@@ -8,7 +8,7 @@ import sys
 # Xcode builds nor the tests read them. Every other path keeps the jobs, including
 # workflows, scripts, the project file and the Swift package.
 DOCUMENTATION_FILES = ("README.md", "AGENTS.md", ".github/CODEOWNERS")
-DOCUMENTATION_DIRECTORIES = ("docs/", "app-store/", "website/", "wiki/")
+DOCUMENTATION_DIRECTORIES = ("app-store/", "website/", "wiki/")
 
 
 def is_documentation(path):
@@ -41,13 +41,11 @@ def pull_request_changes(head, cwd=None):
 
 
 def main(environment=os.environ, cwd=None, out=sys.stdout):
-    event = environment.get("GITHUB_EVENT_NAME", "local")
+    event = environment["GITHUB_EVENT_NAME"]
     simulators = True
     reason = event + " runs every check"
     if event == "pull_request":
-        head = environment.get("PULL_REQUEST_HEAD")
-        if not head:
-            raise SystemExit("PULL_REQUEST_HEAD must name the pull request head commit")
+        head = environment["PULL_REQUEST_HEAD"]
         changed = pull_request_changes(head, cwd)
         if changed is None:
             print("::warning::HEAD is not the merge of pull request head " + head
@@ -60,9 +58,8 @@ def main(environment=os.environ, cwd=None, out=sys.stdout):
                       else "the pull request changes only documentation")
     value = "true" if simulators else "false"
     print("simulators=" + value + " (" + reason + ")", file=out)
-    if "GITHUB_OUTPUT" in environment:
-        with open(environment["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            output.write("simulators=" + value + "\n")
+    with open(environment["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write("simulators=" + value + "\n")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# Steps that only make sense on a CI runner.
 CI_ONLY = (
     'git config --global --add safe.directory "$GITHUB_WORKSPACE"',
     'python3 scripts/ci-scope',

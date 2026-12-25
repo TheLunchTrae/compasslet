@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
-import { parse } from 'yaml';
+import { concurrencyOf, evaluate, loadWorkflow } from './workflow.mjs';
 
-const workflow = parse(readFileSync(new URL('../../../.github/workflows/screenshots.yml', import.meta.url), 'utf8'));
-const condition = new Parser(new Lexer(workflow.jobs.build.if).lex().tokens, ['github'], []).parse();
+const workflow = loadWorkflow('screenshots');
 
 function requestsCapture(eventName, event = {}) {
   if (!Object.hasOwn(workflow.on, eventName)) return false;
   const types = workflow.on[eventName]?.types;
   if (types && !types.includes(event.action)) return false;
-  const context = JSON.parse(JSON.stringify({ github: { event_name: eventName, event } }), data.reviver);
-  return new Evaluator(condition, context).evaluate().value;
+  return evaluate(workflow.jobs.build.if, { github: { event_name: eventName, event } });
 }
 
 function pullRequest(action, labels, addedLabel) {
@@ -53,28 +49,14 @@ test('manual capture does not need a pull request or label', () => {
   assert.equal(requestsCapture('workflow_dispatch'), true);
 });
 
-// Fills in each ${{ }} of a workflow value, as Actions does for a concurrency setting.
-function render(value, github) {
-  return String(value).replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression) => {
-    const tree = new Parser(new Lexer(expression).lex().tokens, ['github'], []).parse();
-    const context = JSON.parse(JSON.stringify({ github }), data.reviver);
-    return String(new Evaluator(tree, context).evaluate().value);
-  });
-}
-
 let runs = 0;
 function run(eventName, event = {}) {
-  const github = {
+  return concurrencyOf(workflow)({
     event_name: eventName,
     run_id: String(++runs),
     sha: String(runs),
     event: eventName === 'pull_request' ? { pull_request: { number: 7 }, ...event } : event,
-  };
-  const { concurrency } = workflow;
-  return {
-    group: render(concurrency.group, github),
-    cancels: render(concurrency['cancel-in-progress'], github) === 'true',
-  };
+  });
 }
 
 function capture(eventName, number) {

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Usage: bash scripts/test-ios [xcodebuild test options...]
-# Options, such as -test-iterations 20 -run-tests-until-failure, are passed to xcodebuild.
 # ${@+"$@"} keeps an empty option list working under set -u in macOS's bash 3.2.
 set -euo pipefail
-# Pick an installed, available iOS 27+ iPhone; never silently test an older platform.
 destination="$(xcrun simctl list devices available --json | python3 -c '
 import json, re, sys
 payload = json.load(sys.stdin)
@@ -19,8 +17,7 @@ sys.exit("No available iOS 27+ iPhone simulator")
 ')"
 mkdir -p .build
 result_directory="$(mktemp -d .build/test-results.XXXXXX)"
-# Exclude unused simulator slices on ARM hosts, when building and testing the app.
-bash scripts/simulator-xcodebuild -project Compass.xcodeproj -scheme Compass \
+xcodebuild -project Compass.xcodeproj -scheme Compass \
   -destination "platform=iOS Simulator,id=$destination" \
   -derivedDataPath .build/xcode -resultBundlePath "$result_directory/CompassTests.xcresult" \
-  CODE_SIGNING_ALLOWED=NO ${@+"$@"} test
+  CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64 ${@+"$@"} test

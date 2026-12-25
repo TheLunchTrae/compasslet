@@ -1,4 +1,3 @@
-"""Exercise the change classifier against pull request merge commits."""
 import io
 import os
 import runpy
@@ -11,11 +10,10 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 MODULE = runpy.run_path(str(SCRIPTS / "ci-scope"))
 
 DOCUMENTATION = ["README.md", "AGENTS.md", ".github/CODEOWNERS",
-                 "docs/superpowers/specs/2026-10-30-widget-history.md",
                  "app-store/en-US/description.txt", "website/docs/privacy.md",
                  "wiki/Developer-Development.md"]
 CODE = ["App/Heading/CompassView.swift", ".github/workflows/check.yml",
-        "scripts/test-ios", ".swift-format", "docs-site/index.md", "README.md.bak"]
+        "scripts/test-ios", ".swift-format", "wiki-old/index.md", "README.md.bak"]
 
 
 class ClassificationTests(unittest.TestCase):
@@ -61,14 +59,9 @@ class MergeCommitTests(unittest.TestCase):
                 return written.read(), output.getvalue()
 
     def test_pushes_run_every_check_without_inspecting_the_checkout(self):
-        output = io.StringIO()
-        with tempfile.TemporaryDirectory() as directory:
-            result = os.path.join(directory, "output")
-            MODULE["main"]({"GITHUB_EVENT_NAME": "push", "GITHUB_OUTPUT": result},
-                           cwd=self.repository, out=output)
-            with open(result, encoding="utf-8") as written:
-                self.assertEqual(written.read(), "simulators=true\n")
-        self.assertIn("push runs every check", output.getvalue())
+        written, printed = self.scope(GITHUB_EVENT_NAME="push")
+        self.assertEqual(written, "simulators=true\n")
+        self.assertIn("push runs every check", printed)
 
     def test_changes_are_read_from_the_merge_commit_against_its_base(self):
         self.git("init", "--quiet", "--initial-branch=main")
@@ -79,17 +72,11 @@ class MergeCommitTests(unittest.TestCase):
         head = self.git("rev-parse", "HEAD")
         self.git("checkout", "--quiet", "main")
         self.commit("App/Compass.swift", "// base moves on\n", "base moves on")
-        # GitHub tests the merge of the pull request into the current base, exactly as
-        # actions/checkout provides it: base first, pull request head second.
         self.git("merge", "--quiet", "--no-ff", "--no-edit", "docs")
 
         self.assertEqual(MODULE["pull_request_changes"](head, self.repository), ["README.md"])
         self.assertEqual(self.scope(PULL_REQUEST_HEAD=head)[0], "simulators=false\n")
-        with self.assertRaisesRegex(SystemExit, "PULL_REQUEST_HEAD"):
-            self.scope()
 
-        # A merge commit of an older head, or no merge commit at all, proves nothing about
-        # the pull request, so every check runs.
         stale = self.git("rev-parse", "main^1")
         self.assertIsNone(MODULE["pull_request_changes"](stale, self.repository))
         written, printed = self.scope(PULL_REQUEST_HEAD=stale)

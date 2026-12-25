@@ -1,21 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
-import { parse } from 'yaml';
+import { evaluate, loadWorkflow } from './workflow.mjs';
 
-const workflow = parse(readFileSync(new URL('../../../.github/workflows/publish.yml', import.meta.url), 'utf8'));
+const workflow = loadWorkflow('publish');
 const job = workflow.jobs['release-draft'];
 
-function drafts({ releaseCandidate = true }) {
-  const tree = new Parser(new Lexer(job.if).lex().tokens, ['github', 'inputs', 'needs'], []).parse();
-  const context = JSON.parse(JSON.stringify({
-    github: { event_name: 'workflow_dispatch', ref: 'refs/heads/main' },
-    inputs: { release_candidate: releaseCandidate },
-    needs: { publish: { result: 'success' } },
-  }), data.reviver);
-  return new Evaluator(tree, context).evaluate().value;
-}
+const drafts = ({ releaseCandidate = true }) =>
+  evaluate(job.if, { inputs: { release_candidate: releaseCandidate } });
 
 for (const [name, options, expected] of [
   ['an uploaded release candidate from main', {}, true],

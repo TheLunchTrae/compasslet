@@ -1,26 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
-import { parse } from 'yaml';
+import { concurrencyOf, loadWorkflow } from './workflow.mjs';
 
-const workflow = parse(readFileSync(new URL('../../../.github/workflows/check.yml', import.meta.url), 'utf8'));
-
-function evaluate(expression, github) {
-  const tree = new Parser(new Lexer(expression).lex().tokens, ['github'], []).parse();
-  const context = JSON.parse(JSON.stringify({ github }), data.reviver);
-  return new Evaluator(tree, context).evaluate().value;
-}
-
-// Fills in each ${{ }} of a workflow value, as Actions does for a concurrency setting.
-function render(value, github) {
-  return String(value).replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression) => String(evaluate(expression, github)));
-}
-
-const concurrency = github => ({
-  group: render(workflow.concurrency.group, github),
-  cancels: render(workflow.concurrency['cancel-in-progress'], github) === 'true',
-});
+const workflow = loadWorkflow('check');
+const concurrency = concurrencyOf(workflow);
 const sha = 'a'.repeat(40);
 let runs = 0;
 const run = (event_name, ref, commit = sha) => ({ event_name, ref, sha: commit, run_id: String(++runs) });

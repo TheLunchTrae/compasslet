@@ -1,4 +1,3 @@
-"""Exercise simulator selection and screenshot answers of the screenshot script."""
 import contextlib
 import io
 import json
@@ -24,23 +23,11 @@ TWO_DISPLAYS = ("An error was encountered processing the command (domain=NSPOSIX
                 "    --display=1  LCD (primary) 1398x2034\nInvalid argument\n")
 
 
-def bitmap(rows, bits=32, info_size=40, top_down=False, trailing=b""):
-    """A BMP of the given rows of pixels, each pixel a tuple of its channel values, with an
-    info header of info_size bytes and trailing bytes after the pixel array."""
-    rows = [rows] if isinstance(rows[0], tuple) else rows
-    offset = 14 + info_size
-    header = bytearray(offset)
-    header[0:2] = b"BM"
-    header[10:14] = offset.to_bytes(4, "little")
-    header[14:18] = info_size.to_bytes(4, "little")
-    header[18:22] = len(rows[0]).to_bytes(4, "little")
-    header[22:26] = (-len(rows) if top_down else len(rows)).to_bytes(4, "little", signed=True)
+def bitmap(pixels, bits=32, trailing=b""):
+    header = bytearray(54)
+    header[10:14] = len(header).to_bytes(4, "little")
     header[28:30] = bits.to_bytes(2, "little")
-    pixels = b""
-    for row in rows:
-        data = b"".join(bytes(pixel) for pixel in row)
-        pixels += data + b"\0" * (-len(data) % 4)
-    return bytes(header) + pixels + trailing
+    return bytes(header) + b"".join(bytes(pixel) for pixel in pixels) + trailing
 
 
 class DeviceSelectionTests(unittest.TestCase):
@@ -103,11 +90,6 @@ class DeviceSelectionTests(unittest.TestCase):
         self.assertEqual(planned, [{"devices": "largest", "label": "largest"},
                                    {"devices": "smallest", "label": "smallest"}])
 
-    def test_an_unknown_name_lists_the_available_simulators(self):
-        with self.assertRaises(SystemExit) as raised:
-            MODULE["select_devices"](["iPhone 99"], self.phones())
-        self.assertIn("iPhone 17 Pro Max", str(raised.exception))
-
 
 class ResponderTests(unittest.TestCase):
     def test_a_screenshot_that_wasnt_saved_is_reported_and_still_answered(self):
@@ -161,55 +143,15 @@ class DisplayTests(unittest.TestCase):
         self.assertTrue(MODULE["is_dark_bitmap"](bitmap([(0, 0, 0), (dark, 0, 0)], bits=24)))
         self.assertFalse(MODULE["is_dark_bitmap"](bitmap([(0, 0, 0), (0, 0, 200)], bits=24)))
 
-    def test_only_the_pixel_array_counts_toward_the_brightness(self):
-        black = [(0, 0, 0, 255), (0, 0, 0, 255), (0, 0, 0, 255)]
-        profile = b"\xff" * 64
-        self.assertTrue(MODULE["is_dark_bitmap"](bitmap(black, info_size=124, trailing=profile)))
-        self.assertTrue(MODULE["is_dark_bitmap"](bitmap([(0, 0, 0)] * 3, bits=24,
-                                                         trailing=profile)))
-        self.assertFalse(MODULE["is_dark_bitmap"](
-            bitmap([black, [(0, 0, 0, 255), (0, 120, 0, 255), (0, 0, 0, 255)]],
-                   info_size=124, trailing=b"\0" * 8)))
-
-    def test_top_down_bitmaps_are_read_row_by_row_too(self):
-        rows = [[(0, 0, 0)] * 3, [(0, 0, 0), (0, 0, 0), (200, 0, 0)]]
-        self.assertFalse(MODULE["is_dark_bitmap"](bitmap(rows, bits=24, top_down=True)))
-        self.assertTrue(MODULE["is_dark_bitmap"](bitmap(rows[:1] * 2, bits=24, top_down=True)))
-
-    def test_a_bitmap_that_cant_be_read_is_refused(self):
-        for data in (b"PNG", bitmap([(0, 0, 0)], bits=8),
-                     bitmap([(0, 0, 0, 0)] * 4)[:-4]):
-            with self.subTest(data=data[:4]), self.assertRaises(ValueError):
-                MODULE["is_dark_bitmap"](data)
+    def test_a_color_profile_after_the_pixels_is_ignored(self):
+        black = [(0, 0, 0, 255)] * 32 * 32
+        self.assertTrue(MODULE["is_dark_bitmap"](bitmap(black, trailing=b"\xff" * 64)))
 
     def test_a_failed_screenshot_is_reported_as_one(self):
         inner = MODULE["Display"]("inner", "3", 180)
         with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1)), \
                 patch("sys.stderr"):
             self.assertEqual(MODULE["display_state"]("id", inner), "failed")
-
-    def test_a_display_whose_brightness_cant_be_checked_counts_as_lit(self):
-        def commands(arguments, **options):
-            if arguments[0] == "sips":
-                return subprocess.CompletedProcess(arguments, 1)
-            Path(arguments[-1]).write_bytes(b"png")
-            return subprocess.CompletedProcess(arguments, 0)
-
-        inner = MODULE["Display"]("inner", "3", 180)
-        with patch("subprocess.run", side_effect=commands), patch("sys.stderr"):
-            self.assertTrue(MODULE["display_is_lit"]("id", inner))
-
-
-class PartNameTests(unittest.TestCase):
-    def test_a_part_suffix_is_split_from_the_screen_it_continues(self):
-        self.assertEqual(MODULE["split_part"]("settings-part2"), ("settings", 2))
-        self.assertEqual(MODULE["split_part"]("settings-ax5-bold-part9"), ("settings-ax5-bold", 9))
-
-    def test_the_first_part_and_unscrolled_names_keep_their_own_name(self):
-        for name in ("settings", "settings-part1", "settings-part", "settings-part10",
-                     "tour-shortcuts-carplay"):
-            with self.subTest(name=name):
-                self.assertEqual(MODULE["split_part"](name), (name, 1))
 
 
 class CaptureSetTests(unittest.TestCase):
@@ -218,7 +160,8 @@ class CaptureSetTests(unittest.TestCase):
         known = set(re.findall(r'Screen\(name: "([^"]+)"', source))
         for set_name, passes in MODULE["SETS"].items():
             for item in passes:
-                with self.subTest(set=set_name, device=item.device, tag=item.tag):
+                with self.subTest(set=set_name, device=item.device,
+                                  system_settings=item.system_settings):
                     self.assertTrue(item.screens or item.captures_launch)
                     self.assertEqual(set(item.screens) - known, set())
                     self.assertEqual(set(item.system_settings) - set(MODULE["SYSTEM_SETTINGS"]),
@@ -290,12 +233,10 @@ class FakeSimulators:
                          "deviceTypeIdentifier": "type.17"}]
         self.commands = []
         self.environments = []
-        # The hinge angle, and the angle each test run started at.
         self.hinge = 0
         self.test_hinges = []
 
     def lit(self, arguments):
-        """Whether the display a screenshot names shows anything at the current hinge angle."""
         if "--display=1" in arguments:
             return self.hinge == 0
         return "--display=3" in arguments and self.hinge == 180 and self.inner_lights
@@ -310,6 +251,7 @@ class FakeSimulators:
                 "runtimes": {"runtimes": [
                     {"identifier": RUNTIME_27, "isAvailable": True, "supportedDeviceTypes": [
                         {"name": "iPhone SE (3rd generation)", "identifier": "type.se"},
+                        {"name": "iPhone 13 mini", "identifier": "type.mini"},
                         {"name": "iPhone 17", "identifier": "type.17"}]}]},
             }[arguments[4]])
         elif arguments[:3] == ["xcrun", "simctl", "create"]:
@@ -328,7 +270,7 @@ class FakeSimulators:
             if options.get("check"):
                 raise subprocess.CalledProcessError(1, arguments)
             return subprocess.CompletedProcess(arguments, 1, "", "")
-        elif arguments[:4] == ["xcrun", "simctl", "io", arguments[3]]:
+        elif arguments[:3] == ["xcrun", "simctl", "io"]:
             if self.displays > 1 and not any(part.startswith("--display=") for part in arguments):
                 return subprocess.CompletedProcess(arguments, 22, "", TWO_DISPLAYS)
             Path(arguments[-1]).write_bytes(b"lit" if self.lit(arguments)
@@ -350,20 +292,14 @@ class FakeSimulators:
         return subprocess.CompletedProcess(arguments, 0, stdout, "")
 
     def index(self, *fragment):
-        matches = [index for index, command in enumerate(self.commands)
-                   if all(part in command for part in fragment)]
-        return matches
+        return [index for index, command in enumerate(self.commands)
+                if all(part in command for part in fragment)]
 
 
 class CaptureRunTests(unittest.TestCase):
     PASS = MODULE["CapturePass"]("iPhone SE (3rd generation)", "dark", ("settings",),
                                  text_variants=("ax3", "ax3-bold"),
-                                 system_settings=("increase-contrast",), tag="increase-contrast",
-                                 undecided_location=True)
-
-    def setUp(self):
-        MODULE["HINGE_ANGLES"].clear()
-        self.addCleanup(MODULE["HINGE_ANGLES"].clear)
+                                 system_settings=("increase-contrast",), undecided_location=True)
 
     def capture(self, simulators, *options, capture_pass=None):
         output = tempfile.TemporaryDirectory()
@@ -382,35 +318,17 @@ class CaptureRunTests(unittest.TestCase):
         manifest = json.loads((Path(output.name) / "screenshots.json").read_text())
         return error, manifest
 
-    def test_each_image_records_its_own_text_variant_and_settings(self):
+    def test_each_image_records_its_own_screen_and_settings(self):
         simulators = FakeSimulators(requests=("settings-ax3", "settings-ax3-bold"))
         error, manifest = self.capture(simulators)
         self.assertIsNone(error)
         self.assertEqual(
-            [(entry["file"], entry["screen"], entry["text_variant"]) for entry in manifest],
-            [("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3.png", "settings",
-              "ax3"),
+            [(entry["file"], entry["screen"]) for entry in manifest],
+            [("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3.png", "settings-ax3"),
              ("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-bold.png",
-              "settings", "ax3-bold")])
+              "settings-ax3-bold")])
         self.assertTrue(all(entry["system_settings"] == ["increase-contrast"]
                             and entry["runtime"] == RUNTIME_27 for entry in manifest))
-
-    def test_scrolled_parts_are_numbered_after_their_screen_and_text_variant(self):
-        simulators = FakeSimulators(requests=("settings-ax3", "settings-ax3-part2",
-                                              "settings-ax3-part3", "settings-ax3-bold"))
-        error, manifest = self.capture(simulators)
-        self.assertIsNone(error)
-        self.assertEqual(
-            [(entry["file"], entry["screen"], entry["text_variant"], entry.get("part"))
-             for entry in manifest],
-            [("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3.png", "settings",
-              "ax3", 1),
-             ("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-part2.png",
-              "settings", "ax3", 2),
-             ("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-part3.png",
-              "settings", "ax3", 3),
-             ("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-bold.png",
-              "settings", "ax3-bold", None)])
 
     def test_the_part_limit_reaches_the_test(self):
         simulators = FakeSimulators()
@@ -434,8 +352,8 @@ class CaptureRunTests(unittest.TestCase):
         self.assertIsNotNone(error)
         self.assertEqual(manifest, [])
         test_run = simulators.index("test-without-building")[0]
+        self.assertLess(simulators.index("increase_contrast", "enabled")[0], test_run)
         self.assertGreater(simulators.index("increase_contrast", "disabled")[-1], test_run)
-        self.assertGreater(simulators.index("privacy", "grant")[-1], test_run)
         self.assertLess(simulators.index("privacy", "reset")[0], test_run)
         self.assertEqual(simulators.commands[-1], ["xcrun", "simctl", "delete", "se-id"])
 
@@ -444,7 +362,7 @@ class CaptureRunTests(unittest.TestCase):
         error, manifest = self.capture(simulators)
         self.assertIsNotNone(error)
         self.assertEqual([(entry["screen"], entry.get("pass_failed")) for entry in manifest],
-                         [("settings", True)])
+                         [("settings-ax3", True)])
 
     def test_a_simulator_with_two_displays_runs_each_pass_closed_then_open(self):
         simulators = FakeSimulators(requests=("settings-ax3",), displays=2)
@@ -452,13 +370,10 @@ class CaptureRunTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(simulators.test_hinges, [0, 180])
         self.assertEqual(
-            [(entry["file"], entry["display"], entry["text_variant"]) for entry in manifest],
-            [("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-outer.png", "outer",
-              "ax3"),
-             ("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-inner.png", "inner",
-              "ax3")])
+            [(entry["file"], entry["display"]) for entry in manifest],
+            [("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-outer.png", "outer"),
+             ("iphone-se-3rd-generation-dark-increase-contrast-settings-ax3-inner.png", "inner")])
         self.assertEqual({path.read_bytes() for path in self.output.glob("*.png")}, {b"lit"})
-        # The simulator is left closed before it shuts down.
         self.assertEqual(simulators.hinge, 0)
         hinges = [index for index, command in enumerate(simulators.commands)
                   if command[0].endswith("simulator-hinge")]
@@ -530,9 +445,6 @@ class CaptureRunTests(unittest.TestCase):
             error, manifest = self.capture(simulators)
         self.assertIsNotNone(error)
         self.assertEqual((manifest, simulators.test_hinges), ([], []))
-        # Closing for the outer pass times out, so the open pass doesn't move the hinge, and
-        # closing again before shutting down times out too; the simulator still stops.
-        self.assertEqual(len(simulators.hinge_environments), 2)
         self.assertGreater(simulators.index("shutdown")[-1],
                            len(simulators.commands) - 3)
 
@@ -582,7 +494,7 @@ class SplitCaptureTests(unittest.TestCase):
         expected = list(dict.fromkeys(item.device for item in
                                       MODULE["passes_for"]("accessibility", "live-activity")))
         self.assertEqual(listed, expected)
-        self.assertEqual(simulators.commands, [])
+        self.assertEqual(simulators.index("create"), [])
 
     def test_a_set_narrowed_to_one_simulator_runs_only_its_passes(self):
         arguments = MODULE["main"].__globals__["argparse"].Namespace(

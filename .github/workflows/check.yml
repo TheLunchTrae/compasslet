@@ -7,9 +7,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # A newer push to a pull request cancels its older run. Every other run gets a group of its
-  # own, so each push to main and each manual run finishes with a result, including the commit
-  # Publish uses: a shared group would hold only one pending run and drop the rest.
+  # Runs outside a pull request get their own group: a shared one keeps only the newest
+  # waiting run.
   group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
@@ -67,13 +66,9 @@ jobs:
       - name: Build and test on an available iPhone simulator
         id: test
         timeout-minutes: 20
-        # DEVELOPER_DIR pins the toolchain, and the test build compiles the arm64 products
-        # the simulator runs, so neither a toolchain probe nor a separate build is needed.
         run: bash scripts/test-ios
-      # A failed test run keeps its result bundle, with each test's failure details, timings and
-      # attachments, so it can be diagnosed without running the job again. Passing runs upload
-      # nothing. The bundle sits under the hidden .build folder, so hidden files must be included
-      # or nothing is uploaded, and each attempt gets its own name so a re-run can upload too.
+      # The bundle is in the hidden .build folder. The attempt in the name lets a re-run upload
+      # too.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.test.outcome == 'failure'
         with:

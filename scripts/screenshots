@@ -41,11 +41,8 @@ BUNDLE_IDENTIFIER = "dev.lunchbox-labs.carplay-compass"
 MANIFEST = "screenshots.json"
 MINIMUM_IOS = 27
 LAUNCH_SCREEN = "launch-first-frame"
-# Parts of one scrolling screen, counting the first. Nine keeps part numbers to one digit, so
-# they sort in order, and by default a run captures as many as that allows.
+# Nine keeps part numbers to one digit, so the files sort in order.
 MAX_PARTS_LIMIT = 9
-DEFAULT_MAX_PARTS = MAX_PARTS_LIMIT
-PART_SUFFIX = re.compile(r"^(.+)-part([2-9])$")
 
 
 @dataclass(frozen=True)
@@ -64,7 +61,6 @@ class CapturePass:
     system_settings: tuple = ()
     undecided_location: bool = False
     captures_launch: bool = False
-    tag: str = ""
 
 
 SYSTEM_SETTINGS = {
@@ -77,9 +73,7 @@ SYSTEM_SETTINGS = {
 
 TOUR = ("tour-welcome", "tour-live-activity-button", "tour-live-activity-button-carplay",
         "tour-shortcuts", "tour-shortcuts-carplay")
-# The Live Activity button shows only while CarPlay is connected.
 COMPASS_WITH_LIVE_ACTIVITY_BUTTON = "compass-live-activity-start"
-# The button's tip, shown the first time CarPlay connects after the tour.
 LIVE_ACTIVITY_TIP = "compass-live-activity-tip"
 APPEARANCE_PAGES = ("settings-appearance",
                     "settings-appearance-iphone", "settings-appearance-live-activity",
@@ -111,20 +105,15 @@ ACCESSIBILITY_SET = (
     CapturePass(CURRENT_PHONE, "light", ("live-activity", "live-activity-status"),
                 text_variants=("ax5",)),
     CapturePass(CURRENT_PHONE, "light", CONTRAST),
-    *(CapturePass(CURRENT_PHONE, appearance, CONTRAST, system_settings=(setting,), tag=setting)
+    *(CapturePass(CURRENT_PHONE, appearance, CONTRAST, system_settings=(setting,))
       for setting in SYSTEM_SETTINGS for appearance in APPEARANCES),
     CapturePass(CURRENT_PHONE, "dark", DARK_INTERFACE, captures_launch=True),
     # Last on its simulator: the prompt stays up until the run ends.
     CapturePass(CURRENT_PHONE, "dark", ("compass-location-prompt",), undecided_location=True),
 )
-# Apple's screenshot specifications list one required iPhone size, iPhone with Dynamic Island
-# (medium display), which iPhone 17 is, and require iPhone Duo's displays from April 2027 for apps
-# built with the iOS 27.1 SDK (#305). The app is iPhone only (#309) and ships without Apple Watch
-# (#304) screenshots for now. The documented file names use these names.
-LISTING_PHONE = "iPhone 17"
-LISTING_DUO = "iPhone Duo"
+# wiki/Developer-Publishing.md explains which displays Apple asks for and the file names.
 LISTING_SET = tuple(CapturePass(device, appearance, ("compass",))
-                    for device in (LISTING_PHONE, LISTING_DUO) for appearance in APPEARANCES)
+                    for device in ("iPhone 17", "iPhone Duo") for appearance in APPEARANCES)
 SETS = {"accessibility": ACCESSIBILITY_SET, "listing": LISTING_SET}
 
 
@@ -153,11 +142,8 @@ def available_iphones(devices_by_runtime, device_types):
     """Available iPhones on iOS MINIMUM_IOS or later, each name once on its newest runtime."""
     types = {item["identifier"]: item for item in device_types}
     phones = {}
-    for runtime, devices in sorted(devices_by_runtime.items(), key=runtime_order, reverse=True):
-        version = runtime_version(runtime)
-        if version is None or version[0] < MINIMUM_IOS:
-            continue
-        for device in devices:
+    for runtime in supported_runtimes(devices_by_runtime):
+        for device in devices_by_runtime[runtime]:
             if (not device.get("isAvailable") or not device["name"].startswith("iPhone")
                     or device["name"] in phones):
                 continue
@@ -172,8 +158,11 @@ def runtime_version(runtime):
     return (int(match.group(1)), int(match.group(2))) if match else None
 
 
-def runtime_order(item):
-    return runtime_version(item[0]) or (0, 0)
+def supported_runtimes(identifiers):
+    """The runtimes on iOS MINIMUM_IOS or later, newest first."""
+    versions = {identifier: runtime_version(identifier) or (0, 0) for identifier in identifiers}
+    return [identifier for identifier in sorted(versions, key=versions.get, reverse=True)
+            if versions[identifier][0] >= MINIMUM_IOS]
 
 
 def alias_order(phone):
@@ -183,7 +172,6 @@ def alias_order(phone):
 
 
 def select_devices(requested, phones):
-    """Resolve each requested alias or exact simulator name to a device and a file label."""
     selected = []
     for request in requested:
         if request in ALIASES:
@@ -196,11 +184,7 @@ def select_devices(requested, phones):
                 phone = min(sized, key=lambda phone: alias_order(phone)[1:])
             label = request
         else:
-            matches = [phone for phone in phones if phone["name"] == request]
-            if not matches:
-                names = ", ".join(sorted(phone["name"] for phone in phones))
-                raise SystemExit("No available simulator named " + request + "; found " + names)
-            phone = matches[0]
+            phone = next(phone for phone in phones if phone["name"] == request)
             label = device_label(request)
         if any(item["udid"] == phone["udid"] for item in selected):
             continue
@@ -232,9 +216,6 @@ DISPLAY_SETTLE_SECONDS = 2
 DARK_LEVEL = 16
 # The hinge tool waits on the simulator over XPC, so it gets a deadline of its own.
 HINGE_TIMEOUT_SECONDS = 30
-# The hinge angle of each simulator: 0 once booted, as it boots closed, and missing after a move
-# that failed, when the angle isn't known.
-HINGE_ANGLES = {}
 
 
 def displays_from(output):
@@ -255,11 +236,10 @@ def find_displays(udid):
                                 capture_output=True, text=True)
     if result.returncode == 0:
         return []
-    return displays_from((result.stdout or "") + (result.stderr or ""))
+    return displays_from(result.stdout + result.stderr)
 
 
 def take_screenshot(udid, path, display=None):
-    """Saves the simulator's screen, or one display of a simulator with several, at path."""
     arguments = ["xcrun", "simctl", "io", udid, "screenshot"]
     if display:
         arguments.append("--display=" + display.identifier)
@@ -268,63 +248,30 @@ def take_screenshot(udid, path, display=None):
 
 
 def is_dark_bitmap(data):
-    """Whether an uncompressed 24- or 32-bit BMP has no colour brighter than DARK_LEVEL,
-    ignoring alpha. Only the pixel array counts, not a colour profile or anything after it.
-    Raises ValueError for a bitmap it can't read."""
-    def number(start, size, signed=False):
-        return int.from_bytes(data[start:start + size], "little", signed=signed)
-
-    if data[:2] != b"BM" or number(14, 4) < 40:
-        raise ValueError("not a Windows bitmap")
-    offset, width, bits = number(10, 4), number(18, 4, True), number(28, 2)
-    # Bottom-up bitmaps have a positive height and top-down ones a negative height.
-    rows = abs(number(22, 4, True))
-    if bits not in (24, 32) or number(30, 4) not in (0, 3) or width <= 0 or rows == 0:
-        raise ValueError("unsupported bitmap")
-    channels = bits // 8
-    stride = (width * bits + 31) // 32 * 4
-    if offset + rows * stride > len(data):
-        raise ValueError("truncated bitmap")
-    brightest = 0
-    for row in range(rows):
-        start = offset + row * stride
-        pixels = data[start:start + width * channels]
-        if channels == 4:
-            pixels = bytes(value for index, value in enumerate(pixels) if index % 4 != 3)
-        brightest = max(brightest, max(pixels))
-    return brightest < DARK_LEVEL
+    """Whether a 32x32 BMP has no color brighter than DARK_LEVEL, ignoring alpha. A color profile
+    can follow the pixels."""
+    offset = int.from_bytes(data[10:14], "little")
+    channels = int.from_bytes(data[28:30], "little") // 8
+    pixels = data[offset:offset + 32 * 32 * channels]
+    return max(value for index, value in enumerate(pixels)
+               if channels == 3 or index % 4 != 3) < DARK_LEVEL
 
 
 def display_state(udid, display):
-    """Whether the display is lit, dark or unjudged, from a small copy of a screenshot, or
-    failed when no screenshot could be taken."""
+    """Whether the display is lit or dark, from a small copy of a screenshot, or failed when no
+    screenshot could be taken."""
     with tempfile.TemporaryDirectory() as directory:
         image, bitmap = Path(directory) / "probe.png", Path(directory) / "probe.bmp"
         if not take_screenshot(udid, image, display):
             print("Couldn't take a screenshot of the " + display.name + " display",
                   file=sys.stderr)
             return "failed"
-        result = subprocess.run(["sips", "-s", "format", "bmp", "--resampleHeightWidth", "32",
-                                 "32", str(image), "--out", str(bitmap)], check=False,
-                                capture_output=True)
-        try:
-            if result.returncode == 0 and bitmap.exists():
-                return "dark" if is_dark_bitmap(bitmap.read_bytes()) else "lit"
-        except ValueError:
-            pass
-        print("Couldn't check whether the " + display.name + " display is lit",
-              file=sys.stderr)
-        return "unjudged"
-
-
-def display_is_lit(udid, display):
-    """Whether the display shows anything. An image that can't be judged counts as lit, so a
-    missing tool doesn't stop the capture."""
-    return display_state(udid, display) in ("lit", "unjudged")
+        subprocess.run(["sips", "-s", "format", "bmp", "--resampleHeightWidth", "32", "32",
+                        str(image), "--out", str(bitmap)], check=True, capture_output=True)
+        return "dark" if is_dark_bitmap(bitmap.read_bytes()) else "lit"
 
 
 def build_hinge_tool(directory):
-    """Compiles simulator-hinge.m into directory; returns the tool, or None if it won't build."""
     tool = Path(directory) / "simulator-hinge"
     result = subprocess.run(["xcrun", "clang", "-fobjc-arc", "-framework", "Foundation", "-o",
                              str(tool), str(HINGE_SOURCE)], check=False)
@@ -339,8 +286,7 @@ def move_hinge(hinge_tool, udid, degrees):
     if not environment.get("DEVELOPER_DIR"):
         selected = subprocess.run(["xcode-select", "-p"], check=False, capture_output=True,
                                   text=True)
-        environment["DEVELOPER_DIR"] = (selected.stdout or "").strip()
-    HINGE_ANGLES.pop(udid, None)
+        environment["DEVELOPER_DIR"] = selected.stdout.strip()
     print("+ simulator-hinge " + udid + " " + str(degrees), flush=True)
     try:
         result = subprocess.run([str(hinge_tool), udid, str(degrees)], check=False,
@@ -349,26 +295,18 @@ def move_hinge(hinge_tool, udid, degrees):
         print("The hinge tool didn't finish within " + str(HINGE_TIMEOUT_SECONDS) + " seconds",
               file=sys.stderr)
         return False
-    if result.returncode != 0:
-        return False
-    HINGE_ANGLES[udid] = degrees
-    return True
+    return result.returncode == 0
 
 
 def show_display(udid, display, hinge_tool):
     """Folds or opens the simulator so apps show on display; returns whether the display lit.
     Without the hinge tool the simulator stays closed, as it boots. Before opening, a display
     that should be dark while closed must read dark, or its later reading can't be trusted."""
-    if display.hinge != 0:
-        if HINGE_ANGLES.get(udid) != 0:
-            print("The hinge angle isn't known after a failed move, so the " + display.name
-                  + " display can't be checked dark first", file=sys.stderr)
-            return False
-        if display_state(udid, display) != "dark":
-            print("The dark check isn't working: the " + display.name + " display didn't read "
-                  "dark with the simulator closed, so it can't tell when it lights",
-                  file=sys.stderr)
-            return False
+    if display.hinge != 0 and display_state(udid, display) != "dark":
+        print("The " + display.name + " display didn't read dark before the simulator was opened, "
+              "so it can't be told apart from a lit one: the simulator didn't close, or the dark "
+              "check isn't working", file=sys.stderr)
+        return False
     if hinge_tool:
         if not move_hinge(hinge_tool, udid, display.hinge):
             return False
@@ -376,14 +314,10 @@ def show_display(udid, display, hinge_tool):
         print("The hinge tool didn't build, so the simulator can't be opened", file=sys.stderr)
         return False
     deadline = time.monotonic() + DISPLAY_WAIT_SECONDS
-    while (state := display_state(udid, display)) not in ("lit", "unjudged"):
+    while display_state(udid, display) != "lit":
         if time.monotonic() >= deadline:
-            if state == "dark":
-                print("The " + display.name + " display stayed dark after the hinge moved to "
-                      + str(display.hinge) + " degrees", file=sys.stderr)
-            else:
-                print("No screenshot of the " + display.name + " display could be taken to "
-                      "check it lit", file=sys.stderr)
+            print("The " + display.name + " display didn't light within "
+                  + str(DISPLAY_WAIT_SECONDS) + " seconds", file=sys.stderr)
             return False
         time.sleep(2)
     time.sleep(DISPLAY_SETTLE_SECONDS)
@@ -397,20 +331,16 @@ def device_label(name):
 def creatable_iphones(runtimes):
     """iPhone device types each iOS MINIMUM_IOS+ runtime supports, newest runtime first."""
     creatable = {}
-    for runtime in sorted(runtimes, key=lambda runtime: runtime_version(runtime["identifier"])
-                          or (0, 0), reverse=True):
-        version = runtime_version(runtime["identifier"])
-        if not runtime.get("isAvailable") or version is None or version[0] < MINIMUM_IOS:
-            continue
-        for device_type in runtime.get("supportedDeviceTypes", []):
+    available = {runtime["identifier"]: runtime for runtime in runtimes
+                 if runtime.get("isAvailable")}
+    for identifier in supported_runtimes(available):
+        for device_type in available[identifier].get("supportedDeviceTypes", []):
             if device_type["name"].startswith("iPhone"):
-                creatable.setdefault(device_type["name"], (device_type["identifier"],
-                                                           runtime["identifier"]))
+                creatable.setdefault(device_type["name"], (device_type["identifier"], identifier))
     return creatable
 
 
 def passes_for(set_name, screen_filter):
-    """The set's passes, each narrowed to the screens the filter's prefixes match."""
     prefixes = split_list(screen_filter)
 
     def matches_filter(screen):
@@ -425,42 +355,6 @@ def passes_for(set_name, screen_filter):
     if not narrowed:
         raise SystemExit("No screen in the " + set_name + " set starts with " + screen_filter)
     return narrowed
-
-
-def split_part(request):
-    """The screen request and part a capture names, as the test joins them: request-partN.
-    The first part keeps the screen's own name."""
-    match = PART_SUFFIX.match(request)
-    return (match.group(1), int(match.group(2))) if match else (request, 1)
-
-
-def number_first_parts(entries):
-    """Marks the first capture of each screen that has later parts as part 1."""
-    def key(entry):
-        return entry["screen"], entry.get("text_variant")
-
-    scrolled = {key(entry) for entry in entries if "part" in entry}
-    return [dict(entry, part=1) if "part" not in entry and key(entry) in scrolled else entry
-            for entry in entries]
-
-
-def max_parts(value):
-    """Parses --max-parts: a whole number from 1, only the top of each screen, to the limit."""
-    try:
-        parts = int(value)
-    except ValueError:
-        parts = 0
-    if not 1 <= parts <= MAX_PARTS_LIMIT:
-        raise argparse.ArgumentTypeError("use a whole number from 1 to " + str(MAX_PARTS_LIMIT))
-    return parts
-
-
-def split_text_variant(request, text_variants):
-    """The screen and text variant a request names, as the test joins them: screen-variant."""
-    for variant in sorted(text_variants, key=len, reverse=True):
-        if request.endswith("-" + variant):
-            return request[:-len(variant) - 1], variant
-    return request, "standard"
 
 
 class ScreenshotResponder(threading.Thread):
@@ -552,17 +446,13 @@ def prepare_device(udid, app):
     try:
         boot(udid)
     except subprocess.CalledProcessError:
-        # Only when starting fails, any iPhone gets one more boot: the iPhone Duo runtime has
-        # been seen to report itself booted and then shut down before it took the status bar.
+        # The iPhone Duo runtime has been seen to report itself booted and then shut down.
         print("The simulator stopped while starting, so it's booted again", file=sys.stderr)
         quietly(["xcrun", "simctl", "shutdown", udid])
         boot(udid)
     # Granting location first keeps the host app's permission prompt off the screenshots.
     run(["xcrun", "simctl", "install", udid, str(app)])
     run(["xcrun", "simctl", "privacy", udid, "grant", "location", BUNDLE_IDENTIFIER])
-    # The test fails if either setting is on unasked, so a reused simulator starts clean.
-    for setting in SYSTEM_SETTINGS:
-        set_system_setting(udid, setting, False)
 
 
 def capture_launch(device, capture_pass, output, display=None):
@@ -570,8 +460,8 @@ def capture_launch(device, capture_pass, output, display=None):
     of code runs, so the system's generated launch screen stays up until the capture."""
     udid = device["udid"]
     quietly(["xcrun", "simctl", "terminate", udid, BUNDLE_IDENTIFIER])
-    name = image_name(device["label"], capture_pass.appearance, LAUNCH_SCREEN, capture_pass.tag,
-                      display)
+    name = image_name(device["label"], capture_pass.appearance, LAUNCH_SCREEN,
+                      "-".join(capture_pass.system_settings), display)
     try:
         run(["xcrun", "simctl", "launch", "--wait-for-debugger", udid, BUNDLE_IDENTIFIER],
             capture_output=True)
@@ -594,8 +484,8 @@ def run_pass(xcodebuild, device, capture_pass, output, screen_filter, parts, dis
     captured, failed = [], False
     try:
         run(["xcrun", "simctl", "ui", udid, "appearance", capture_pass.appearance])
-        for setting in capture_pass.system_settings:
-            set_system_setting(udid, setting, True)
+        for setting in SYSTEM_SETTINGS:
+            set_system_setting(udid, setting, setting in capture_pass.system_settings)
         if capture_pass.undecided_location:
             run(["xcrun", "simctl", "privacy", udid, "reset", "location", BUNDLE_IDENTIFIER])
         shown = display is None or show_display(udid, display, hinge_tool)
@@ -610,8 +500,8 @@ def run_pass(xcodebuild, device, capture_pass, output, screen_filter, parts, dis
         if shown and (capture_pass.screens or not capture_pass.captures_launch):
             with tempfile.TemporaryDirectory() as requests:
                 responder = ScreenshotResponder(udid, Path(requests), output, device["label"],
-                                                capture_pass.appearance, capture_pass.tag,
-                                                display)
+                                                capture_pass.appearance,
+                                                "-".join(capture_pass.system_settings), display)
                 responder.start()
                 environment = dict(
                     os.environ, TEST_RUNNER_SCREENSHOT_DIRECTORY=requests,
@@ -631,28 +521,15 @@ def run_pass(xcodebuild, device, capture_pass, output, screen_filter, parts, dis
             failed = failed or result.returncode != 0 or bool(responder.failed)
             for name in responder.failed:
                 print("No screenshot was saved for " + name, file=sys.stderr)
-            screens = []
-            for entry in responder.captured:
-                screen, part = split_part(entry["screen"])
-                entry = dict(entry, screen=screen)
-                if part > 1:
-                    entry["part"] = part
-                if capture_pass.text_variants:
-                    screen, variant = split_text_variant(screen, capture_pass.text_variants)
-                    entry = dict(entry, screen=screen, text_variant=variant)
-                screens.append(entry)
-            captured += number_first_parts(screens)
+            captured += responder.captured
     finally:
         for setting in capture_pass.system_settings:
             set_system_setting(udid, setting, False)
         if capture_pass.undecided_location:
             quietly(["xcrun", "simctl", "terminate", udid, BUNDLE_IDENTIFIER])
-            run(["xcrun", "simctl", "privacy", udid, "grant", "location", BUNDLE_IDENTIFIER])
     details = {"device": device["name"], "runtime": device["runtime"], "label": device["label"],
                "appearance": capture_pass.appearance,
                "system_settings": list(capture_pass.system_settings)}
-    if capture_pass.tag:
-        details["tag"] = capture_pass.tag
     if display:
         details["display"] = display.name
     # A failed pass may still have saved images, which can't be trusted to show its settings.
@@ -665,9 +542,10 @@ APP_PRODUCT = "Build/Products/Debug-iphonesimulator/Compass.app"
 
 
 def xcodebuild_command(derived_data):
-    return ["bash", "scripts/simulator-xcodebuild", "-project", "Compass.xcodeproj",
-            "-scheme", "Compass", "-derivedDataPath", str(derived_data),
-            "CODE_SIGNING_ALLOWED=NO"]
+    # The build's generic destination ignores ONLY_ACTIVE_ARCH.
+    return ["xcodebuild", "-project", "Compass.xcodeproj", "-scheme", "Compass",
+            "-derivedDataPath", str(derived_data), "CODE_SIGNING_ALLOWED=NO",
+            "EXCLUDED_ARCHS=x86_64"]
 
 
 def build_for_testing(xcodebuild):
@@ -708,29 +586,17 @@ def plan_devices(requested):
     simulator an earlier one already picks is dropped, as capture drops it."""
     types = simctl_json("devicetypes")["devicetypes"]
     phones = available_iphones(simctl_json("devices", "available")["devices"], types)
-    missing = missing_devices(requested, phones)
-    planned, picked = [], set()
-    for request in requested:
-        if request in missing:
-            key = "create:" + request
-            label = device_label(request)
-        else:
-            device = select_devices([request], phones)[0]
-            key, label = device["udid"], device["label"]
-        if key not in picked:
-            picked.add(key)
-            planned.append({"devices": request, "label": label})
-    return planned
+    phones += [{"udid": "create:" + name, "name": name, "points": None}
+               for name in missing_devices(requested, phones)]
+    return [{"devices": device["label"] if device["label"] in ALIASES else device["name"],
+             "label": device["label"]} for device in select_devices(requested, phones)]
 
 
 def devices(arguments):
     # Only the list goes to stdout, so a workflow can read it whole; simctl's log goes to stderr.
     with contextlib.redirect_stdout(sys.stderr):
-        passes, requested, _, _ = capture_plan(arguments)
-        planned = plan_devices(requested) if passes is None else None
-    if passes is not None:
-        # A set names exact simulators, created on the capture machine when missing there.
-        planned = [{"devices": name, "label": device_label(name)} for name in requested]
+        _, requested, _, _ = capture_plan(arguments)
+        planned = plan_devices(requested)
     if not planned:
         raise SystemExit("No devices requested")
     print(json.dumps(planned))
@@ -772,7 +638,6 @@ def capture(arguments):
             displays = []
             try:
                 prepare_device(device["udid"], app)
-                HINGE_ANGLES[device["udid"]] = 0
                 displays = find_displays(device["udid"])
                 if displays and hinge_tool is None:
                     hinge_tool = build_hinge_tool(derived_data)
@@ -818,11 +683,10 @@ def main(argv=None):
         subparser.add_argument("--appearances", help="light, dark or both; default light,dark")
         subparser.add_argument("--filter", default="",
                                help="comma-separated screen name prefixes; empty for all")
-    capture_parser.add_argument("--max-parts", type=max_parts, default=DEFAULT_MAX_PARTS,
+    capture_parser.add_argument("--max-parts", type=int, default=MAX_PARTS_LIMIT,
+                                choices=range(1, MAX_PARTS_LIMIT + 1),
                                 help="most captures of each screen that scrolls, counting the "
-                                     "first, from 1 (only the top) to "
-                                     + str(MAX_PARTS_LIMIT) + "; default "
-                                     + str(DEFAULT_MAX_PARTS))
+                                     "first, so 1 is only the top; default %(default)s")
     capture_parser.add_argument("--output", default=".build/screenshots")
     capture_parser.add_argument("--derived-data", default=".build/xcode")
     capture_parser.add_argument("--prebuilt", action="store_true",

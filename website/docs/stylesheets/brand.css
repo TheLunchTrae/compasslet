@@ -14,19 +14,11 @@
   --md-default-fg-color--lightest: #2814231a;
   --md-default-bg-color: #fff8fe;
   --md-default-bg-color--light: #fff8feb3;
-  --md-default-bg-color--lighter: #fff8fe4d;
-  --md-default-bg-color--lightest: #fff8fe1f;
 
   --md-primary-fg-color: #992b91;
-  --md-primary-bg-color: #ffffff;
-  --md-primary-bg-color--light: #ffffffb3;
 
   --md-accent-fg-color: #992b91;
   --md-accent-fg-color--transparent: #992b911a;
-  --md-accent-bg-color: #ffffff;
-  --md-accent-bg-color--light: #ffffffb3;
-
-  --md-typeset-a-color: #992b91;
 }
 
 [data-md-color-scheme="slate"] {
@@ -38,28 +30,19 @@
   --md-default-fg-color--lightest: #fff5fd1f;
   --md-default-bg-color: #18111a;
   --md-default-bg-color--light: #18111ab3;
-  --md-default-bg-color--lighter: #18111a4d;
-  --md-default-bg-color--lightest: #18111a12;
 
   --md-primary-fg-color: #f78aee;
   --md-primary-bg-color: #281423;
-  --md-primary-bg-color--light: #281423b3;
 
   --md-accent-fg-color: #f78aee;
   --md-accent-fg-color--transparent: #f78aee1a;
   --md-accent-bg-color: #281423;
-  --md-accent-bg-color--light: #281423b3;
-
-  --md-typeset-a-color: #f78aee;
 }
 
 .md-progress {
   background-color: var(--md-accent-fg-color);
 }
 
-/* Shortcut download buttons: keep them apart when they wrap on narrow screens,
- * give them 44px targets and a visible focus ring, and draw the secondary
- * button as an outlined pill per the org web guide. */
 .md-typeset .compasslet-downloads p {
   display: flex;
   flex-wrap: wrap;
@@ -73,15 +56,12 @@
   border: 1.5px solid var(--md-primary-fg-color);
 }
 
-.md-typeset .compasslet-downloads .md-button.focus-visible,
 .md-typeset .compasslet-downloads .md-button:focus-visible {
   outline: 3px solid var(--md-accent-fg-color);
   outline-offset: 3px;
 }
 
-.md-typeset .compasslet-downloads .md-button:not(.md-button--primary),
-.md-typeset .compasslet-downloads .md-button:not(.md-button--primary):focus,
-.md-typeset .compasslet-downloads .md-button:not(.md-button--primary):hover {
+.md-typeset .compasslet-downloads .md-button:not(.md-button--primary) {
   color: var(--md-default-fg-color);
   background-color: transparent;
 }

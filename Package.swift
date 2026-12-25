@@ -10,6 +10,5 @@ let package = Package(
     .testTarget(
       name: "CompassCoreTests", dependencies: ["CompassCore"],
       swiftSettings: [.treatAllWarnings(as: .error)]),
-  ],
-  swiftLanguageModes: [.v6]
+  ]
 )

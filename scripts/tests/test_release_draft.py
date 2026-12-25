@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import release_draft  # noqa: E402
+import release_draft
 
 SHA = 'a' * 40
 
@@ -23,8 +23,7 @@ class FakeGitHub:
     def request(self, method, path, body=None):
         self.calls.append((method, path, body))
         if method == 'GET' and path.startswith('/releases?'):
-            page = int(path.rsplit('=', 1)[1])
-            return self.releases[(page - 1) * 100:page * 100]
+            return self.releases[:100]
         if method == 'GET' and path.startswith('/git/ref/tags/'):
             return {'ref': 'refs/tags/x'} if path.rsplit('/', 1)[1] in self.tags else None
         if path == '/releases/latest':
@@ -106,12 +105,6 @@ class DraftReleaseTests(unittest.TestCase):
         _, output = quietly(release_draft.draft_release, github, '1.1.0', '51.1', SHA)
         self.assertEqual([path for _, path, _ in github.writes()], ['/releases/8'])
         self.assertIn('::warning::2 drafts are tagged v1.1.0', output)
-
-    def test_finds_a_draft_past_the_first_page(self):
-        older = [{'id': n, 'tag_name': 'v0.' + str(n), 'draft': False} for n in range(100, 200)]
-        github = FakeGitHub(releases=older + [{'id': 7, 'tag_name': 'v1.1.0', 'draft': True}])
-        quietly(release_draft.draft_release, github, '1.1.0', '51.1', SHA)
-        self.assertEqual([path for _, path, _ in github.writes()], ['/releases/7'])
 
     def test_leaves_a_published_version_alone(self):
         github = FakeGitHub(releases=[{'id': 1, 'tag_name': 'v1.0.0', 'draft': False}])

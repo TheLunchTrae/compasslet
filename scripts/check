@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Usage: bash scripts/check
 # Runs the checks the Check workflow runs, as far as this machine can, and names any it skipped.
-# On Linux that is everything except the app build and simulator tests, which need macOS with
-# Xcode 27.1. Formatting needs Swift 6.4's swift-format on PATH, and CompassCore needs Swift 6.4.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,7 +26,6 @@ fi
 step python3 -m unittest discover -s scripts/tests
 
 if command -v npm > /dev/null; then
-  # npm ci needs the npm registry.
   step npm ci --prefix scripts/tests/workflows --ignore-scripts --no-audit --no-fund
   step npm test --prefix scripts/tests/workflows
 else

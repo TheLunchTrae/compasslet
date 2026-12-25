@@ -48,16 +48,10 @@ class GitHub:
 
 
 def releases_for(github, tag):
-    """Drafts aren't returned by releases/tags/{tag}, so search the full list."""
-    found = []
-    page = 1
-    while True:
-        batch = github.request('GET', '/releases?per_page=100&page=' + str(page))
-        require(isinstance(batch, list), 'GitHub returned an unexpected release list.')
-        found += [release for release in batch if release.get('tag_name') == tag]
-        if len(batch) < 100:
-            return found
-        page += 1
+    """Drafts aren't returned by releases/tags/{tag}, so search the list, newest first."""
+    releases = github.request('GET', '/releases?per_page=100')
+    require(isinstance(releases, list), 'GitHub returned an unexpected release list.')
+    return [release for release in releases if release.get('tag_name') == tag]
 
 
 def draft_release(github, version, build, sha, uploaded_now=True):
