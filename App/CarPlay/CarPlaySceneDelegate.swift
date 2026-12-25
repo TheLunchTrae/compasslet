@@ -42,8 +42,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     // Connection itself is not activation; use UISceneDelegate's foreground callback.
   }
 
+  func sceneWillEnterForeground(_ scene: UIScene) { updates?.resume() }
   func sceneDidBecomeActive(_ scene: UIScene) {
     sceneActive = true
+    // Does nothing after sceneWillEnterForeground. If that never came, an active scene would
+    // otherwise keep an old bearing.
+    updates?.resume()
     styleCheck?.activate()
     observeDiagnostics()
     bridge?.activate()
@@ -54,6 +58,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     observeDiagnostics()
     bridge?.resign()
   }
+  /// Pauses only the template, not the drive or its Live Activity. Resigning active isn't enough
+  /// to pause, because a scene can stay visible behind a system alert.
+  func sceneDidEnterBackground(_ scene: UIScene) { updates?.stop() }
   func sceneDidDisconnect(_ scene: UIScene) { disconnect() }
 
   func templateApplicationScene(
