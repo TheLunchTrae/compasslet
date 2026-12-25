@@ -2311,6 +2311,18 @@ struct CarWaitTests {
     await expectEnd(justAfter: setBack + minute)
   }
 
+  /// The wait for a reading after a not-in-use report counts from the clock's new time too.
+  @Test func aClockSetBackAfterANotInUseReportCountsItsWaitFromThen() async {
+    await controller.startLiveActivity(carWait: shortcutWait)
+    clock.run(until: clock.now + 60)
+    sensor.receive?(.notInUse)
+    clock.now -= 5
+    let setBack = clock.now
+    sensor.receive?(reading(speed: 0, speedAccuracy: 0.5))
+    clock.fireDue()
+    await expectEnd(justAfter: setBack + DriveSessionController.notInUseLimit)
+  }
+
   /// Driving doesn't keep a drive whose location has stopped: after a report that the app isn't in
   /// use, only a newer reading does.
   @Test(arguments: [false, true])

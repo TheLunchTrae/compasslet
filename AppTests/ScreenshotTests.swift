@@ -696,7 +696,7 @@ final class ScreenshotTests: XCTestCase {
     defaults.set(Int.random(in: 1...Int(Int32.max)), forKey: OnboardingState.tipGenerationKey)
     let onboarding = OnboardingState(defaults: defaults)
     while let current = onboarding.step, let step, current.rawValue < step.rawValue {
-      onboarding.advance(carPlayConnected: false)
+      onboarding.advance(liveActivityButtonShows: false)
     }
     return onboarding
   }

@@ -24,22 +24,24 @@ final class OnboardingState {
 
   var isTouring: Bool { step != nil }
 
-  func advance(carPlayConnected: Bool) {
+  func advance(liveActivityButtonShows: Bool) {
     guard let step else { return }
     if let next = Step(rawValue: step.rawValue + 1) {
       self.step = next
     } else {
-      finish(carPlayConnected: carPlayConnected)
+      finish(liveActivityButtonShows: liveActivityButtonShows)
     }
   }
 
-  /// A tour finished while CarPlay is connected has already pointed out the button, so its tip
-  /// isn't shown as well.
-  func finish(carPlayConnected: Bool) {
+  /// A tour finished while the button shows has already pointed it out, so its tip isn't shown as
+  /// well.
+  func finish(liveActivityButtonShows: Bool) {
     let showedButton = (step?.rawValue ?? -1) >= Step.liveActivity.rawValue
     step = nil
     defaults.set(true, forKey: Self.tourCompletedKey)
-    if carPlayConnected, showedButton { liveActivityTip.invalidate(reason: .actionPerformed) }
+    if liveActivityButtonShows, showedButton {
+      liveActivityTip.invalidate(reason: .actionPerformed)
+    }
   }
 
   /// TipKit can only reset its whole datastore before it's configured, so a fresh tip identifier

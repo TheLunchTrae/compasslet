@@ -112,19 +112,28 @@ final class ApplePhoneCityLookup: PhoneCityLookup {
 
 @MainActor @Observable
 final class PhoneLocationController {
+  /// How often to ask iOS about location access while good fixes keep coming, in case iOS didn't
+  /// report a change. Each question can block the main thread.
+  static let accessCheckInterval: TimeInterval = 10
+  /// How long after a good fix arrives it still shows that location access holds.
+  static let recentFixLimit: TimeInterval = 2
+
   private(set) var location: CLLocation?
   private(set) var approximate = false
   private(set) var city: String?
   private let cityLookup: any PhoneCityLookup
   @ObservationIgnored private var lastFoundCity: (name: String, place: CLLocation)?
-  @ObservationIgnored private var cityToken: UUID?
   @ObservationIgnored private var cityLookupPlace: CLLocation?
+  @ObservationIgnored private var lastCityLookupFailed = false
   @ObservationIgnored private var lastCityAttempt: Date?
   private let sensor: any PhoneLocationSensor
   private let now: () -> Date
   @ObservationIgnored private var active = false
   @ObservationIgnored private var acquiring = false
   @ObservationIgnored private var session: UUID?
+  @ObservationIgnored private var accessCheckedAt: Date?
+  /// When the fix on screen arrived, which can be well after its own time.
+  @ObservationIgnored private var fixArrivedAt: Date?
 
   init(
     sensor: any PhoneLocationSensor = DevicePhoneLocationSensor(),
@@ -157,7 +166,11 @@ final class PhoneLocationController {
   }
 
   func stop(preservingLastReading: Bool = false) {
-    if preservingLastReading { tick() }
+    if preservingLastReading {
+      // The reading outlasts the checks, so keep it only if access still holds now.
+      accessCheckedAt = nil
+      tick()
+    }
     session = nil
     active = false
     if acquiring { sensor.stop() }
@@ -185,10 +198,16 @@ final class PhoneLocationController {
 
   func tick() {
     guard active else { return }
-    refreshAuthorization()
+    if isAccessCheckDue { refreshAuthorization() }
     if let location, !(0...30).contains(now().timeIntervalSince(location.timestamp)) {
       hideLocation()
     }
+  }
+
+  private var isAccessCheckDue: Bool {
+    guard location != nil, let accessCheckedAt, let fixArrivedAt else { return true }
+    return !(0..<Self.accessCheckInterval).contains(now().timeIntervalSince(accessCheckedAt))
+      || !(0..<Self.recentFixLimit).contains(now().timeIntervalSince(fixArrivedAt))
   }
 
   private func refreshAuthorization() {
@@ -202,6 +221,7 @@ final class PhoneLocationController {
       acquiring = false
       sensor.stop()
     }
+    accessCheckedAt = now()
   }
 
   private func receive(_ event: PhoneLocationEvent) {
@@ -212,7 +232,8 @@ final class PhoneLocationController {
       }
       return
     }
-    refreshAuthorization()
+    let isFix = if case .location = event { true } else { false }
+    if !isFix { refreshAuthorization() }
     switch event {
     case .authorizationChanged: break
     case .unavailable: hideLocation()
@@ -222,6 +243,7 @@ final class PhoneLocationController {
         (0...30).contains(now().timeIntervalSince(fix.timestamp))
       else { hideLocation(); return }
       location = fix
+      fixArrivedAt = now()
       updateCity(for: fix)
     }
   }
@@ -238,35 +260,39 @@ final class PhoneLocationController {
   }
 
   private func cancelCityLookup() {
-    cityToken = nil
     cityLookupPlace = nil
     cityLookup.cancel()
   }
 
   private func updateCity(for fix: CLLocation) {
-    if let lastFoundCity, fix.distance(from: lastFoundCity.place) < 500 {
-      city = lastFoundCity.name
-    } else {
-      city = nil
+    if let cityLookupPlace, fix.distance(from: cityLookupPlace) >= 500 {
+      cancelCityLookup()
+      lastCityLookupFailed = true
     }
-    if let cityLookupPlace, fix.distance(from: cityLookupPlace) >= 500 { cancelCityLookup() }
-    guard cityToken == nil else { return }
+    showCity(at: fix)
+    guard cityLookupPlace == nil else { return }
     let elapsed = lastCityAttempt.map { now().timeIntervalSince($0) } ?? .infinity
-    guard elapsed >= (city == nil ? 60 : 600) else { return }
-    let token = UUID()
-    cityToken = token
+    guard elapsed >= (isNearLastFoundCity(fix) ? 600 : 60) else { return }
     cityLookupPlace = fix
     lastCityAttempt = now()
     cityLookup.lookup(fix) { [weak self] foundCity in
-      guard let self, self.active, self.cityToken == token,
-        let current = self.location, current.distance(from: fix) < 500
-      else { return }
-      self.cityToken = nil
+      guard let self, self.cityLookupPlace === fix, let location = self.location else { return }
       self.cityLookupPlace = nil
-      guard let foundCity else { return }
-      self.lastFoundCity = (foundCity, fix)
-      self.city = foundCity
+      self.lastCityLookupFailed = foundCity == nil
+      if let foundCity { self.lastFoundCity = (foundCity, fix) }
+      self.showCity(at: location)
     }
   }
 
+  private func isNearLastFoundCity(_ place: CLLocation) -> Bool {
+    lastFoundCity.map { place.distance(from: $0.place) < 500 } ?? false
+  }
+
+  private func showCity(at place: CLLocation) {
+    if isNearLastFoundCity(place) {
+      city = lastFoundCity?.name
+    } else if lastCityLookupFailed {
+      city = nil
+    }
+  }
 }

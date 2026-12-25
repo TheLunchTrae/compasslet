@@ -125,7 +125,8 @@ final class DriveSessionController {
     var liveActivity = LiveActivityStatus.starting
     var filter = TravelCourseFilter()
     var lastReading: TravelReading?
-    /// When the latest reading arrived, which can be well after its own time.
+    /// When the latest reading arrived, which can be well after its own time. Nil once location
+    /// has reported anything else since, until the next reading.
     var readingArrivedAt: Date?
     /// When the drive last asked iOS about location access.
     var accessCheckedAt: Date?
@@ -489,7 +490,8 @@ final class DriveSessionController {
   /// With no drive running, it starts one. During a drive whose Live Activity was dismissed or
   /// couldn't start, it starts only the Live Activity again. Either way, started away from the
   /// car, the drive ends once `carWait` passes without driving unless CarPlay connects: the
-  /// absence limit, or the Wait Time from the Start shortcut.
+  /// absence limit, or the Wait Time from the Start shortcut. A Live Activity already running
+  /// away from the car gets that wait from now, unless it already ends later.
   /// Call it from the foreground app or a Live Activity intent, because ActivityKit only starts
   /// activities there.
   func startLiveActivity(carWait: TimeInterval = DriveSessionController.carPlayAbsenceLimit) async {
@@ -507,6 +509,7 @@ final class DriveSessionController {
       return
     }
     guard session.liveActivity == .dismissed || session.liveActivity == .unavailable else {
+      awaitCarLonger(session, carWait: carWait)
       return
     }
     // Location already runs for this drive, so a report it has since recovered from belongs to
@@ -526,6 +529,14 @@ final class DriveSessionController {
     guard !isCarPlayConnected, !isCarAudioConnected else { return }
     session.car = .awaited(since: clock.now, limit: carWait)
     armDeadline(for: session)
+  }
+
+  private func awaitCarLonger(_ session: DriveSession, carWait: TimeInterval) {
+    refreshCarAudio()
+    guard let absence = carAbsence(of: session),
+      absence.since.addingTimeInterval(absence.limit) < clock.now.addingTimeInterval(carWait)
+    else { return }
+    awaitCarIfAway(session, carWait: carWait)
   }
 
   private func beginDrive(carWait: TimeInterval = DriveSessionController.carPlayAbsenceLimit) async
@@ -678,13 +689,13 @@ final class DriveSessionController {
   }
 
   /// Whether the drive should ask iOS about location access again: `accessCheckInterval` after it
-  /// last did, or at once while no recent reading shows that access holds. iOS also reports a
-  /// change to access itself, which always asks.
+  /// last did, or at once while no recent reading shows that access holds or the last answer was
+  /// that location isn't ready.
   private func isAccessCheckDue(for session: DriveSession) -> Bool {
-    guard let checkedAt = session.accessCheckedAt, let arrivedAt = session.readingArrivedAt else {
-      return true
-    }
-    return !(0..<Self.accessCheckInterval).contains(clock.now.timeIntervalSince(checkedAt))
+    guard setupStatus == .ready, let checkedAt = session.accessCheckedAt,
+      let arrivedAt = session.readingArrivedAt
+    else { return true }
+    return clock.now.timeIntervalSince(checkedAt) >= Self.accessCheckInterval
       || !(0..<Self.recentReadingLimit).contains(clock.now.timeIntervalSince(arrivedAt))
   }
 
@@ -695,8 +706,16 @@ final class DriveSessionController {
 
   private func receive(_ event: TravelSensorEvent, for session: DriveSession) {
     guard session === current else { return }
-    let isReading = if case .reading = event { true } else { false }
-    if !isReading || isAccessCheckDue(for: session) { checkAccess(for: session) }
+    if case .reading(let reading) = event {
+      // Without Precise Location, readings are only accurate to kilometers.
+      if !reading.hasUsablePositionAccuracy || isAccessCheckDue(for: session) {
+        checkAccess(for: session)
+      }
+      session.readingArrivedAt = clock.now
+    } else {
+      checkAccess(for: session)
+      session.readingArrivedAt = nil
+    }
     guard setupStatus == .ready else {
       stopDrive()
       return
@@ -735,7 +754,6 @@ final class DriveSessionController {
       }
       let previous = session.lastReading
       session.lastReading = reading
-      session.readingArrivedAt = clock.now
       session.hasReceivedReading = true
       let travel = session.filter.update(reading, now: clock.now)
       publish(travel, for: session)
@@ -865,10 +883,10 @@ final class DriveSessionController {
   }
 
   /// Ends the drive when the car has been away too long, or when location stopped because the
-  /// app isn't in use and no newer reading came, and reports whether it did. A car's absence that
-  /// starts ahead of the clock counts from the clock's time first.
+  /// app isn't in use and no newer reading came, and reports whether it did. A wait that starts
+  /// ahead of the clock counts from the clock's time first.
   private func endsAtLimit(_ session: DriveSession) -> Bool {
-    countCarAbsenceWithinTheClock(of: session)
+    countWaitsWithinTheClock(of: session)
     if let absence = carAbsence(of: session), hasPassed(absence.limit, since: absence.since) {
       stopDrive()
       return true
@@ -960,8 +978,9 @@ final class DriveSessionController {
   /// A clock set back to before the car's absence began would put the absence past its limit at
   /// once (`hasPassed`). Driving sets that time on every reading, so even a small correction to
   /// the clock would end a drive that is being driven. The absence counts from the clock's new
-  /// time instead; a clock set back to before the drive began still ends it (`beat`).
-  private func countCarAbsenceWithinTheClock(of session: DriveSession) {
+  /// time instead, and so does the wait for a reading after a not-in-use report; a clock set back
+  /// to before the drive began still ends it (`beat`).
+  private func countWaitsWithinTheClock(of session: DriveSession) {
     let now = clock.now
     switch session.car {
     case .awaited(let since, let limit) where since > now:
@@ -972,6 +991,10 @@ final class DriveSessionController {
     }
     if case .onFoot(let since) = session.motion, since > now {
       session.motionReading = .read(.onFoot(since: now))
+    }
+    if let since = session.notInUseSince, since > now { session.notInUseSince = now }
+    if let reportedAt = session.notInUseReportedAt, reportedAt > now {
+      session.notInUseReportedAt = now
     }
   }
 

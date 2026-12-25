@@ -64,12 +64,8 @@ final class CompassActivityController: CompassActivityPresenting {
   private var heldReading: CompassActivityAttributes.ContentState?
   /// Whether VoiceOver is on, which speaks the degrees even when the card hides them.
   private let voiceOverRunning: @MainActor () -> Bool
-  /// Whether Debug Mode is on, which adds each write's times to the card.
-  private let showsDebugTimes: @MainActor () -> Bool
-  private var lastWriteShowedDebugTimes = false
-  /// Whether the direction showing has been written more than once. iOS can drop an update and
-  /// doesn't say so, so a new direction is sent again before readings that repeat it are skipped.
-  private var directionWasRepeated = false
+  /// When the direction showing first showed, or the appearance last changed.
+  private var directionShownAt = Date.distantPast
   /// Tells diagnostics whether an activity shows. The controller is the only writer of the
   /// `activity` surface's active-time clock, because it holds the activity: the clock runs from a
   /// successful request, through each renewal, until a dismissal or an end.
@@ -82,8 +78,11 @@ final class CompassActivityController: CompassActivityPresenting {
   /// only an activity whose app has stopped running goes stale and shows travel as unavailable,
   /// rather than an old direction.
   static let staleInterval: TimeInterval = 5 * 60
-  /// How long an activity goes without a write before a running drive renews its stale date.
+  /// How long an activity goes without a write, at most, before a running drive renews it.
   static let renewalInterval: TimeInterval = 60
+  /// How soon after a write a renewal can repeat a new direction with no new reading. It is long
+  /// enough that a road between two directions, which keeps changing the card, rarely gets one.
+  static let shortestRenewalInterval: TimeInterval = 10
 
   init(
     system: any CompassActivitySystem = LocalCompassActivitySystem(),
@@ -93,9 +92,6 @@ final class CompassActivityController: CompassActivityPresenting {
       CompassActivityController.changedReadingInterval
     },
     voiceOverRunning: @escaping @MainActor () -> Bool = { false },
-    showsDebugTimes: @escaping @MainActor () -> Bool = {
-      CompassDiagnostics.shared?.isEnabled == true
-    },
     observeDiagnostics: @escaping @MainActor (Bool) -> Void = { active in
       _ = try? CompassDiagnostics.shared?.observe(.activity, active: active)
     }
@@ -104,7 +100,6 @@ final class CompassActivityController: CompassActivityPresenting {
     self.now = now
     self.refreshInterval = refreshInterval
     self.voiceOverRunning = voiceOverRunning
-    self.showsDebugTimes = showsDebugTimes
     self.observeDiagnostics = observeDiagnostics
     let initial = appearanceStore.preferences.values(for: .activity)
     appearance = initial
@@ -314,7 +309,7 @@ final class CompassActivityController: CompassActivityPresenting {
   /// Writes content with the current appearance and a new stale date. A bearing becomes the one
   /// retained and starts a new refresh interval; content without one clears the retained reading.
   /// Either replaces a held reading. A reading that would draw the card already showing is only
-  /// kept as the last content, for the next rewrite.
+  /// kept as the last content, for the next renewal, until a repeat is due.
   private func commit(
     _ content: CompassActivityAttributes.ContentState, at date: Date,
     on handle: any CompassActivityHandle
@@ -331,12 +326,14 @@ final class CompassActivityController: CompassActivityPresenting {
     heldReading = nil
     content.appearance = appearance
     lastContent = content
-    if let shown, directionWasRepeated, Self.drawsSameCard(shown, content), !voiceOverRunning(),
-      !showsDebugTimes(), !lastWriteShowedDebugTimes
+    let sameDirection = Self.direction(shown) == Self.direction(content)
+    if !sameDirection { directionShownAt = date }
+    if skipsUnchangedCards, sameDirection, content.bearing != nil, !voiceOverRunning(),
+      showsSameTime(shown?.sampleTime, content.sampleTime),
+      let lastWrite, !Self.hasPassed(repeatWait(after: lastWrite), since: lastWrite, at: date)
     {
       return
     }
-    directionWasRepeated = shown.map { Self.drawsSameBearing($0, content) } ?? false
     await rewrite(on: handle)
   }
 
@@ -346,17 +343,36 @@ final class CompassActivityController: CompassActivityPresenting {
     rewriteLastContent()
   }
 
+  /// Whether a new reading can leave the card as it is: the degrees are hidden, and so is the
+  /// elapsed timer, which restarts with each reading.
+  private var skipsUnchangedCards: Bool {
+    !appearance.showDegrees && appearance.lastUpdated != .elapsed
+  }
+
+  private static func direction(_ content: CompassActivityAttributes.ContentState?)
+    -> CompassPoint?
+  {
+    content?.bearing.flatMap(CompassPoint.init(degrees:))
+  }
+
+  private func showsSameTime(_ first: Date?, _ second: Date?) -> Bool {
+    guard appearance.lastUpdated == .time else { return true }
+    guard let first, let second else { return false }
+    return Calendar.current.isDate(first, equalTo: second, toGranularity: .minute)
+  }
+
   /// Changes only presentation, serialized with course updates and teardown.
   @discardableResult
   func updateAppearance(_ value: AppearanceValues) -> Task<Void, Never>? {
     appearance = value.requiringReadout()
-    directionWasRepeated = false
+    directionShownAt = now()
     return rewriteLastContent()
   }
 
   /// Writes a held reading once its refresh interval has passed. Otherwise rewrites the current
-  /// content with a new stale date once the last write is older than the renewal interval, so a
-  /// long stop with nothing new to show doesn't make the activity stale.
+  /// content with a new stale date once the last write is older than the renewal interval, or
+  /// sooner after a new direction, so a long stop with nothing new to show doesn't make the
+  /// activity stale.
   func renew() {
     guard handle != nil else { return }
     // Each renewal keeps the diagnostics clock running, since writes alone can be further apart
@@ -368,12 +384,23 @@ final class CompassActivityController: CompassActivityPresenting {
       return
     }
     guard let lastWrite else { return }
+    let wait = max(Self.shortestRenewalInterval, repeatWait(after: lastWrite))
     guard date.timeIntervalSince1970.isFinite,
-      !(0..<Self.renewalInterval).contains(date.timeIntervalSince(lastWrite))
+      !(0..<wait).contains(date.timeIntervalSince(lastWrite))
     else { return }
     // Set now, so the ticks before the queued write runs don't queue more.
     self.lastWrite = date
     rewriteLastContent()
+  }
+
+  /// How long to wait after a write before writing the same card again. iOS can drop an update
+  /// without saying so, so a card that skips readings gets a new direction again after waits that
+  /// grow with how long it has shown, up to the renewal interval.
+  private func repeatWait(after lastWrite: Date) -> TimeInterval {
+    guard skipsUnchangedCards else { return Self.renewalInterval }
+    // The size of the gap alone, since a clock set back puts the write before the direction.
+    let shownFor = abs(lastWrite.timeIntervalSince(directionShownAt))
+    return min(Self.renewalInterval, refreshInterval() + 1.5 * shownFor)
   }
 
   func waitForPendingOperations() async { await operation?.value }
@@ -396,7 +423,6 @@ final class CompassActivityController: CompassActivityPresenting {
     content.appearance = appearance
     content = stamped(content)
     lastContent = content
-    lastWriteShowedDebugTimes = showsDebugTimes()
     await handle.update(content)
   }
 
@@ -454,31 +480,6 @@ final class CompassActivityController: CompassActivityPresenting {
   static func sameReading(_ first: CompassAngle, _ second: CompassAngle) -> Bool {
     first.roundedDegrees == second.roundedDegrees
       && CompassPoint(angle: first) == CompassPoint(angle: second)
-  }
-
-  /// Whether two readings draw the same card, as when only degrees it hides differ. An elapsed
-  /// timer restarts with each reading, so it always draws a new one.
-  static func drawsSameCard(
-    _ first: CompassActivityAttributes.ContentState,
-    _ second: CompassActivityAttributes.ContentState
-  ) -> Bool {
-    guard drawsSameBearing(first, second), first.appearance == second.appearance,
-      let firstTime = first.sampleTime, let secondTime = second.sampleTime
-    else { return false }
-    return switch (second.appearance ?? AppearanceValues()).lastUpdated {
-    case .hidden: true
-    case .time: Calendar.current.isDate(firstTime, equalTo: secondTime, toGranularity: .minute)
-    case .elapsed: false
-    }
-  }
-
-  private static func drawsSameBearing(
-    _ first: CompassActivityAttributes.ContentState,
-    _ second: CompassActivityAttributes.ContentState
-  ) -> Bool {
-    let first = CompassActivityReading(state: first, isStale: false)
-    let second = CompassActivityReading(state: second, isStale: false)
-    return first.reading != nil && second.reading != nil && first.bearing == second.bearing
   }
 
   static func content(_ presentation: TravelPresentation, now: Date)

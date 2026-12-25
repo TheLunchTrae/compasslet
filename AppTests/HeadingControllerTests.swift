@@ -292,3 +292,17 @@ final class ObservationFlag: @unchecked Sendable {
   private(set) var raised = false
   func raise() { raised = true }
 }
+
+@MainActor
+struct HeadingAccessibilityTests {
+  @Test func oneDegreeIsSpokenInTheSingular() {
+    let sensor = TestHeadingSensor()
+    let time = Date(timeIntervalSince1970: 1_000)
+    let controller = HeadingController(sensor: sensor, now: { time })
+    controller.start()
+    sensor.receive?(.reading(degrees: 1, accuracy: 1, timestamp: time))
+    #expect(
+      controller.accessibilitySummary
+        == "1 degree, north, magnetic heading. Accuracy plus or minus 1 degree.")
+  }
+}
