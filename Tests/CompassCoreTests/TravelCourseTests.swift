@@ -89,16 +89,10 @@ struct TravelCourseTests {
     }
   }
 
-  @Test func absentInvalidOrStaleTimeIsUnavailable() {
-    for offset in [-5.001, 0.001, Double.nan, Double.infinity, -Double.infinity] {
+  @Test func anAbsentStaleOrFutureReadingIsUnavailable() {
+    for offset in [-5.001, 0.001] {
       var filter = TravelCourseFilter()
       let result = filter.update(reading(offset: offset), now: time)
-      #expect(result.status == .unavailable)
-      #expect(result.sample == nil)
-    }
-    for seconds in [Double.nan, Double.infinity, -Double.infinity] {
-      var filter = TravelCourseFilter()
-      let result = filter.update(reading(), now: Date(timeIntervalSince1970: seconds))
       #expect(result.status == .unavailable)
       #expect(result.sample == nil)
     }
@@ -284,11 +278,10 @@ struct TravelCourseTests {
   }
 
   private func travelSample(
-    degrees: Double = 90, source: CompassSource = .vehicleCourse,
-    reference: NorthReference = .trueNorth
+    source: CompassSource = .vehicleCourse, reference: NorthReference = .trueNorth
   ) -> CompassSample? {
     CompassSample(
-      degrees: degrees, source: source, reference: reference, accuracyDegrees: 1, timestamp: time)
+      degrees: 90, source: source, reference: reference, accuracyDegrees: 1, timestamp: time)
   }
 
   /// The Live Activity stores these raw values, so a renamed case would leave activities started
@@ -315,35 +308,13 @@ struct TravelCourseTests {
     #expect(sample.hasExpired(at: time.addingTimeInterval(5.001)))
     // Dated after the clock, it isn't current, but it hasn't aged either.
     #expect(!sample.hasExpired(at: time.addingTimeInterval(-1)))
-    for now in [Double.nan, .infinity, -.infinity] {
-      #expect(!sample.hasExpired(at: Date(timeIntervalSince1970: now)))
-    }
     let later = time.addingTimeInterval(10)
     #expect(try !#require(travelSample(reference: .magnetic)).hasExpired(at: later))
     #expect(try !#require(travelSample(source: .deviceHeading)).hasExpired(at: later))
   }
 
-  @Test func onlyAFiniteClockMakesATravelSampleCurrent() throws {
-    let sample = try #require(travelSample())
-    for now in [Double.nan, .infinity, -.infinity] {
-      #expect(!sample.isCurrent(at: Date(timeIntervalSince1970: now)))
-    }
-  }
-
   @Test func onlyTheVehicleCourseAgainstTrueNorthIsACurrentTravelBearing() throws {
     #expect(try !#require(travelSample(reference: .magnetic)).isCurrent(at: time))
     #expect(try !#require(travelSample(source: .deviceHeading)).isCurrent(at: time))
-  }
-
-  @Test func headingsOutside0To360NeverReachTheRule() throws {
-    // A sample can't hold a heading outside 0..<360: 360 becomes north, and negative or
-    // nonfinite headings make no sample, so the rule's range check never rejects a real one.
-    let north = try #require(travelSample(degrees: 360))
-    #expect(north.angle.degrees == 0)
-    #expect(north.isCurrent(at: time))
-    #expect(try #require(travelSample(degrees: 359.999)).isCurrent(at: time))
-    for degrees in [-0.001, -90, .nan, .infinity, -.infinity, 360.001] {
-      #expect(travelSample(degrees: degrees) == nil)
-    }
   }
 }

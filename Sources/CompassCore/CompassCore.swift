@@ -37,7 +37,7 @@ public enum NorthReference: Sendable, Equatable {
 }
 
 public struct CompassSample: Sendable, Equatable {
-  public let angle: CompassAngle
+  public fileprivate(set) var angle: CompassAngle
   public let source: CompassSource
   public let reference: NorthReference
   public let accuracyDegrees: Double
@@ -58,24 +58,9 @@ public struct CompassSample: Sendable, Equatable {
     self.timestamp = timestamp
   }
 
-  private init(angle: CompassAngle, sample: Self) {
-    self.angle = angle
-    source = sample.source
-    reference = sample.reference
-    accuracyDegrees = sample.accuracyDegrees
-    timestamp = sample.timestamp
-  }
-
   public func isFresh(now: Date, maximumAge: TimeInterval) -> Bool {
-    guard now.timeIntervalSince1970.isFinite, maximumAge.isFinite, maximumAge >= 0 else {
-      return false
-    }
     let age = now.timeIntervalSince(timestamp)
     return age >= 0 && age <= maximumAge
-  }
-
-  fileprivate func replacingAngle(_ angle: CompassAngle) -> Self {
-    Self(angle: angle, sample: self)
   }
 }
 
@@ -119,7 +104,7 @@ public struct CompassSmoother: Sendable {
       let delta = previous.angle.shortestDelta(to: sample.angle)
       let weight = fullTrackingDelta.map { max(fraction, min(1, abs(delta) / $0)) } ?? fraction
       if let angle = CompassAngle(degrees: previous.angle.degrees + delta * weight) {
-        result = sample.replacingAngle(angle)
+        result.angle = angle
       }
     }
     previous = result

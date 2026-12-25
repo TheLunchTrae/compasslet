@@ -12,10 +12,7 @@ public struct TestBuildIdentity: Sendable {
   public let commitURL: URL
 
   public init?(version: String, build: String, commit: String) {
-    guard !version.isEmpty, !build.isEmpty, commit.count == 40,
-      commit.allSatisfy({ "0123456789abcdef".contains($0) }),
-      let commitURL = SourceRepository.commitURL(commit)
-    else { return nil }
+    guard let commitURL = SourceRepository.commitURL(commit) else { return nil }
     self.version = version
     self.build = build
     self.commit = commit

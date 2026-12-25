@@ -94,7 +94,7 @@ final class CarPlayCompassTemplate {
           x: center.x + sin(angle) * side * 0.43 - size.width / 2,
           y: center.y - cos(angle) * side * 0.43 - size.height / 2))
     }
-    guard let course, course.isFinite, (0..<360).contains(course) else {
+    guard let course else {
       let string = NSAttributedString(
         string: "—",
         attributes: [

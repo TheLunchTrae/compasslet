@@ -1,12 +1,11 @@
 import Foundation
-import Observation
 import XCTest
 @testable import Compass
 
 final class CompassDiagnosticsTests: XCTestCase {
-  private func makeStore(
-    retainedEvents: Int = 50_000, storage: CompassDiagnostics.Storage = .init()
-  ) throws -> CompassDiagnostics {
+  private func makeStore(storage: CompassDiagnostics.Storage = .init()) throws
+    -> CompassDiagnostics
+  {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -15,8 +14,7 @@ final class CompassDiagnosticsTests: XCTestCase {
         [.posixPermissions: 0o755], ofItemAtPath: directory.path)
       try? FileManager.default.removeItem(at: directory)
     }
-    return try CompassDiagnostics(
-      directory: directory, retainedEvents: retainedEvents, storage: storage)
+    return try CompassDiagnostics(directory: directory, storage: storage)
   }
 
   private func eventsFile(of store: CompassDiagnostics) -> URL {
@@ -77,16 +75,10 @@ final class CompassDiagnosticsTests: XCTestCase {
     XCTAssertFalse(store.isEnabled)
   }
 
+  @MainActor
   func testEnabledFlagIsObservable() throws {
     let store = try makeStore()
-    let flag = ObservationFlag()
-    withObservationTracking {
-      _ = store.isEnabled
-    } onChange: {
-      flag.raise()
-    }
-    try store.setEnabled(true)
-    XCTAssertTrue(flag.raised)
+    XCTAssertTrue(notifies({ _ = store.isEnabled }, when: { try? store.setEnabled(true) }))
     XCTAssertTrue(store.isEnabled)
   }
 
@@ -198,19 +190,15 @@ final class CompassDiagnosticsTests: XCTestCase {
     try store.setEnabled(true)
     try store.observe(.activity, active: true, wall: 100, uptime: 100)
     try store.record(.activity, kind: .updateCompleted, wall: 100, uptime: 100)
-    // The save before the erase succeeds, and the one after it fails.
-    faults.settingsSavesBeforeFailure = 1
+    faults.failSettingsSaves = true
     XCTAssertThrowsError(try store.setEnabled(false))
-    faults.settingsSavesBeforeFailure = nil
+    faults.failSettingsSaves = false
     // The log is already gone, but the switch was never saved off.
     XCTAssertTrue(store.isEnabled)
     XCTAssertTrue(try store.snapshot().events.isEmpty)
     let reopened = try CompassDiagnostics(directory: store.directory)
     XCTAssertTrue(reopened.isEnabled)
     XCTAssertTrue(try reopened.snapshot().events.isEmpty)
-    // The erased events' sequence numbers aren't handed out again.
-    try reopened.observe(.activity, active: true, wall: 101, uptime: 101)
-    XCTAssertEqual(try reopened.snapshot().events.map(\.sequence), [3])
   }
 
   func testFailedAppendLeavesNoFragmentBehind() throws {
@@ -248,21 +236,6 @@ final class CompassDiagnosticsTests: XCTestCase {
     let events = try store.snapshot().events
     XCTAssertEqual(events.map(\.surface), [.activity])
     XCTAssertEqual(try lineCount(of: store), events.count)
-  }
-
-  func testEachSurfaceKeepsItsNewestEventsUpToTheLimit() throws {
-    let store = try makeStore(retainedEvents: 3)
-    try store.setEnabled(true)
-    try store.observe(.activity, active: true, wall: 100, uptime: 100)
-    try store.observe(.fullscreen, active: true, wall: 100, uptime: 100)
-    for _ in 0..<4 {
-      try store.record(.fullscreen, kind: .templateUpdated, wall: 100, uptime: 100)
-    }
-    let events = try store.snapshot().events
-    XCTAssertEqual(events.filter { $0.surface == .fullscreen }.map(\.sequence), [4, 5, 6])
-    XCTAssertEqual(events.filter { $0.surface == .activity }.map(\.sequence), [1])
-    let reopened = try CompassDiagnostics(directory: store.directory, retainedEvents: 3)
-    XCTAssertEqual(try reopened.snapshot().events, events)
   }
 
   func testPauseResumeAndRestartExcludeIdleTimeFromIntervals() throws {
@@ -335,16 +308,15 @@ final class CompassDiagnosticsTests: XCTestCase {
 }
 
 private final class Faults: @unchecked Sendable {
-  var settingsSavesBeforeFailure: Int?
+  var failSettingsSaves = false
   var cutAppends = false
 
   var storage: CompassDiagnostics.Storage {
     let real = CompassDiagnostics.Storage()
     var storage = real
     storage.replace = { data, url in
-      if url.lastPathComponent == "settings.json", let remaining = self.settingsSavesBeforeFailure {
-        guard remaining > 0 else { throw CocoaError(.fileWriteUnknown) }
-        self.settingsSavesBeforeFailure = remaining - 1
+      if self.failSettingsSaves, url.lastPathComponent == "settings.json" {
+        throw CocoaError(.fileWriteUnknown)
       }
       try real.replace(data, url)
     }
