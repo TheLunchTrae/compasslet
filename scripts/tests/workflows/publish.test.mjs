@@ -17,6 +17,22 @@ for (const [name, options, expected] of [
   });
 }
 
+for (const [ref, expected] of [
+  ['refs/heads/main', true],
+  ['refs/heads/feature', false],
+  ['refs/tags/v1.1.0', false],
+]) {
+  test(`a run from ${ref} uploads a build: ${expected}`, () => {
+    assert.equal(evaluate(workflow.jobs.publish.if, { github: { ref } }), expected);
+  });
+}
+
+test('the listing and draft jobs run only after the upload, so only from main', () => {
+  for (const name of ['metadata', 'release-draft']) {
+    assert.equal(workflow.jobs[name].needs, 'publish', name);
+  }
+});
+
 test('only the draft release job can write to the repository', () => {
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   for (const [name, other] of Object.entries(workflow.jobs)) {

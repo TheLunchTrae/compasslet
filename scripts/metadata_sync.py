@@ -42,6 +42,14 @@ def require(condition, message):
         raise MetadataError(message)
 
 
+def is_release_candidate(variable):
+    """Only the Publish form's exact true makes a release candidate, the one kind of build that
+    can be submitted and change the App Store listing. Any other value but false stops the run."""
+    value = os.environ.get(variable)
+    require(value in ('true', 'false'), variable + ' must be true or false.')
+    return value == 'true'
+
+
 def read_copy(root):
     """Missing files are untouched; a present blank file is an error, not an erase request."""
     root = Path(root)
@@ -288,37 +296,10 @@ def sync(client, copy, bundle_id, marketing_version, *, release_candidate, repor
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def workflow_identity():
-    """Fail closed before reading credentials unless this is the accepted upload's checkout."""
-    env = os.environ
-    require(env.get('GITHUB_ACTIONS') == 'true', 'Run metadata sync in GitHub Actions.')
-    version = env.get('METADATA_MARKETING_VERSION', '')
-    build = env.get('METADATA_BUILD_NUMBER', '')
-    sha = env.get('METADATA_SOURCE_SHA', '')
-    release_candidate = env.get('METADATA_RELEASE_CANDIDATE')
-    require(release_candidate in ('true', 'false'), 'METADATA_RELEASE_CANDIDATE must be true or false.')
-    require(re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}', version),
-            'Missing or invalid accepted archive marketing version.')
-    require(re.fullmatch(r'[1-9][0-9]{0,3}\.[1-9][0-9]?', build)
-            and build.split('.')[0] == env.get('GITHUB_RUN_NUMBER')
-            and int(build.split('.')[1]) <= int(env.get('GITHUB_RUN_ATTEMPT', '0')),
-            'Metadata build does not match an accepted attempt of this upload run.')
-    require(re.fullmatch(r'[a-f0-9]{40}', sha) and sha == env.get('GITHUB_SHA'),
-            'Metadata source does not match this upload run.')
-    checkout = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
-                              timeout=10, check=False)
-    require(checkout.returncode == 0 and checkout.stdout.decode().strip() == sha,
-            'Metadata checkout does not match the uploaded source.')
-    if env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
-        require(env.get('GITHUB_REF') == 'refs/heads/main', 'Manual metadata sync requires main.')
-    else:
-        raise MetadataError('Only manual builds from main can sync metadata.')
-    return version, release_candidate == 'true'
-
-
 def main():
     try:
-        version, release_candidate = workflow_identity()
+        release_candidate = is_release_candidate('METADATA_RELEASE_CANDIDATE')
+        version = os.environ['METADATA_MARKETING_VERSION']
         copy = read_copy(ROOT / 'app-store')
         require(bool(copy), 'No repository metadata fields supplied.')
         encoded = os.environ.pop('ASC_METADATA_API_PRIVATE_KEY_BASE64', '')

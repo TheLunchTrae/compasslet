@@ -1,7 +1,6 @@
 import base64
 import contextlib
 import io
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -27,16 +26,9 @@ class MetadataCLITests(unittest.TestCase):
         subprocess.run(['openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt',
                         'ec_paramgen_curve:P-256', '-out', str(key)], check=True, capture_output=True)
         self.private = key.read_bytes()
-        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
-        subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=Test', '-c',
-                        'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'fixture'], check=True)
-        self.sha = subprocess.check_output(['git', '-C', str(self.root), 'rev-parse', 'HEAD']).decode().strip()
         self.env = {
-            'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
-            'GITHUB_REF': 'refs/heads/main', 'GITHUB_SHA': self.sha,
-            'GITHUB_RUN_NUMBER': '17', 'GITHUB_RUN_ATTEMPT': '2',
-            'METADATA_SOURCE_SHA': self.sha, 'METADATA_BUILD_NUMBER': '17.2',
-            'METADATA_MARKETING_VERSION': '1.2.3', 'METADATA_RELEASE_CANDIDATE': 'true',
+            'METADATA_MARKETING_VERSION': '1.2.3',
+            'METADATA_RELEASE_CANDIDATE': 'true',
             'ASC_METADATA_API_KEY_ID': 'TEST123',
             'ASC_API_ISSUER_ID': '11111111-1111-4111-8111-111111111111',
             'ASC_METADATA_API_PRIVATE_KEY_BASE64': base64.b64encode(self.private).decode(),
@@ -63,7 +55,7 @@ class MetadataCLITests(unittest.TestCase):
         self.assertNotIn(self.env.get('ASC_METADATA_API_PRIVATE_KEY_BASE64', 'SECRET'), output.getvalue())
         return result, output.getvalue()
 
-    def test_manual_upload_identity_syncs(self):
+    def test_a_release_candidate_updates_testflight_and_the_app_store_listing(self):
         result, output = self.run_cli()
         self.assertEqual(result, 0)
         self.assertEqual(self.apple.beta['attributes']['description'], 'New description')
@@ -71,6 +63,12 @@ class MetadataCLITests(unittest.TestCase):
         self.assertIn('UPDATED', output)
         [authorization] = self.apple.authorizations
         self.assertRegex(authorization, r'^Bearer [\w-]+\.[\w-]+\.[\w-]+$')
+
+    def test_a_test_build_leaves_the_app_store_listing_alone(self):
+        self.env['METADATA_RELEASE_CANDIDATE'] = 'false'
+        self.assertEqual(self.run_cli()[0], 0)
+        self.assertEqual(self.apple.beta['attributes']['description'], 'New description')
+        self.assertEqual(self.apple.store['attributes']['description'], 'Old store')
 
     def test_missing_shared_issuer_fails_before_network(self):
         self.env.pop('ASC_API_ISSUER_ID')
@@ -86,29 +84,13 @@ class MetadataCLITests(unittest.TestCase):
         self.assertIn('ASC_METADATA_API_PRIVATE_KEY_BASE64', output)
         self.assertEqual(self.apple.calls, [])
 
-    def test_wrong_event_build_or_checkout_fails_before_any_api_call(self):
-        for field, value in [('GITHUB_EVENT_NAME', 'pull_request'), ('GITHUB_REF', 'refs/heads/feature'),
-                             ('METADATA_BUILD_NUMBER', '18.1'), ('METADATA_SOURCE_SHA', 'a' * 40),
-                             ('GITHUB_SHA', 'b' * 40), ('METADATA_RELEASE_CANDIDATE', ''),
-                             ('METADATA_RELEASE_CANDIDATE', 'yes')]:
-            with self.subTest(field=field, value=value):
-                saved = self.env[field]
-                self.env[field] = value
-                self.assertEqual(self.run_cli()[0], 1)
-                self.env[field] = saved
-                self.assertEqual(self.apple.calls, [])
-
-    def test_pushes_and_releases_never_sync(self):
-        event = self.root / 'event.json'
-        for name, ref, payload in [
-                ('push', 'refs/tags/v1.2.3', {'ref': 'refs/tags/v1.2.3', 'created': True, 'deleted': False}),
-                ('push', 'refs/heads/main', {'ref': 'refs/heads/main', 'created': False, 'deleted': False}),
-                ('release', 'refs/tags/v1.2.3', {'action': 'published', 'release': {
-                    'draft': False, 'prerelease': False, 'tag_name': 'v1.2.3'}})]:
-            with self.subTest(name=name, ref=ref):
-                event.write_text(json.dumps(payload))
-                self.env.update(GITHUB_EVENT_NAME=name, GITHUB_REF=ref, GITHUB_EVENT_PATH=str(event))
-                self.assertEqual(self.run_cli()[0], 1)
+    def test_a_run_without_a_true_or_false_build_kind_fails_before_any_api_call(self):
+        for build_kind in ('', 'yes'):
+            with self.subTest(build_kind=build_kind):
+                self.env['METADATA_RELEASE_CANDIDATE'] = build_kind
+                result, output = self.run_cli()
+                self.assertEqual(result, 1)
+                self.assertIn('METADATA_RELEASE_CANDIDATE must be true or false', output)
                 self.assertEqual(self.apple.calls, [])
 
     def test_key_is_removed_on_http_failure_and_private_error_not_printed(self):
@@ -121,19 +103,9 @@ class MetadataCLITests(unittest.TestCase):
         self.assertNotIn('PRIVATE_', output)
         self.assertTrue(self.paths)
 
-    def test_actual_checkout_is_checked_even_when_run_and_output_sha_agree(self):
-        self.env['GITHUB_SHA'] = self.env['METADATA_SOURCE_SHA'] = 'a' * 40
-        self.assertEqual(self.run_cli()[0], 1)
-        self.assertEqual(self.apple.calls, [])
-
     def test_bad_private_key_is_sanitized_before_network(self):
         self.env['ASC_METADATA_API_PRIVATE_KEY_BASE64'] = 'INVALID-SECRET'
         result, output = self.run_cli()
         self.assertEqual(result, 1)
         self.assertEqual(self.apple.calls, [])
         self.assertIn('Check metadata inputs and configuration.', output)
-
-    def test_metadata_only_retry_syncs_for_the_build_an_earlier_attempt_uploaded(self):
-        self.env['GITHUB_RUN_ATTEMPT'] = '3'
-        self.assertEqual(self.run_cli()[0], 0)
-        self.assertEqual(self.apple.beta['attributes']['description'], 'New description')

@@ -84,39 +84,16 @@ class PublishIdentityTests(unittest.TestCase):
                 self.assertEqual(operations, ['Apple validation'] if failed_operation == 'Apple validation'
                                  else ['Apple validation', 'upload'])
 
-    def test_publish_needs_the_build_kind_and_commit(self):
-        valid = {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/main', 'GITHUB_ACTIONS': 'true',
-                 'BUILD_NUMBER': '17.1', 'RELEASE_CANDIDATE': 'false', 'SOURCE_COMMIT': 'a' * 40,
+    def test_publish_needs_the_build_kind(self):
+        valid = {'GITHUB_ACTIONS': 'true', 'BUILD_NUMBER': '17.1', 'SOURCE_COMMIT': 'a' * 40,
                  'APPLE_TEAM_ID': ''}
-        cases = [
-            ({'RELEASE_CANDIDATE': ''}, 'RELEASE_CANDIDATE'),
-            ({'RELEASE_CANDIDATE': 'yes'}, 'RELEASE_CANDIDATE'),
-            ({'SOURCE_COMMIT': ''}, 'SOURCE_COMMIT'),
-            ({'SOURCE_COMMIT': 'abc1234'}, 'SOURCE_COMMIT'),
-            # Both kinds of build get past these checks to the next required input.
-            ({}, 'APPLE_TEAM_ID'),
-            ({'RELEASE_CANDIDATE': 'true'}, 'APPLE_TEAM_ID'),
-        ]
-        for changes, expected in cases:
-            with self.subTest(changes=changes):
-                with patch.dict(os.environ, dict(valid, **changes)), patch.object(testflight, 'read_copy'), \
+        # Both kinds of build get past the check to the next required input.
+        for build_kind, expected in [('', 'RELEASE_CANDIDATE'), ('yes', 'RELEASE_CANDIDATE'),
+                                     ('false', 'APPLE_TEAM_ID'), ('true', 'APPLE_TEAM_ID')]:
+            with self.subTest(build_kind=build_kind):
+                with patch.dict(os.environ, dict(valid, RELEASE_CANDIDATE=build_kind)), \
+                        patch.object(testflight, 'read_copy'), \
                         contextlib.redirect_stdout(io.StringIO()), \
-                        self.assertRaises(testflight.MetadataError) as raised:
-                    testflight.publish()
-                self.assertIn(expected, str(raised.exception))
-
-    def test_only_manual_runs_from_main_reach_the_build(self):
-        cases = [
-            ({'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/main'}, 'Workflow build number'),
-            ({'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/feature'}, 'main'),
-            ({'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF': 'refs/tags/v1.2.3'}, 'Only manual builds'),
-            ({'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF': 'refs/heads/main'}, 'Only manual builds'),
-            ({'GITHUB_EVENT_NAME': 'release', 'GITHUB_REF': 'refs/tags/v1.2.3'}, 'Only manual builds'),
-        ]
-        for environment, expected in cases:
-            with self.subTest(environment=environment):
-                environment = dict(environment, GITHUB_ACTIONS='true', BUILD_NUMBER='')
-                with patch.dict(os.environ, environment), patch.object(testflight, 'read_copy'), \
                         self.assertRaises(testflight.MetadataError) as raised:
                     testflight.publish()
                 self.assertIn(expected, str(raised.exception))

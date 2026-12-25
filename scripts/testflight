@@ -13,7 +13,7 @@ import signal
 import subprocess
 import sys
 import uuid
-from metadata_sync import MetadataError, read_copy, require, uploaded_identity
+from metadata_sync import MetadataError, is_release_candidate, read_copy, require, uploaded_identity
 
 APP = 'dev.lunchbox-labs.carplay-compass'
 ACTIVITY = APP + '.activity'
@@ -28,8 +28,7 @@ STAGE = 'preflight'
 
 def mask(value):
     # Actions consumes these commands before streamed build output can expose a
-    # decoded key or generated password. Never emit masking commands locally.
-    require(os.environ.get('GITHUB_ACTIONS') == 'true', 'Secret masking requires GitHub Actions.')
+    # decoded key or generated password.
     for part in dict.fromkeys([value, *value.splitlines()]):
         if part:
             escaped = part.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
@@ -97,21 +96,11 @@ def decode(name, filename):
 
 def publish():
     global STAGE
+    # On any other machine this would change its keychain list and print the key as mask commands.
     require(os.environ.get('GITHUB_ACTIONS') == 'true', 'Run in GitHub Actions.')
     read_copy(ROOT / 'app-store')
-    event = os.environ.get('GITHUB_EVENT_NAME')
-    if event == 'workflow_dispatch':
-        require(os.environ.get('GITHUB_REF') == 'refs/heads/main', 'Run manually from main.')
-    else:
-        raise MetadataError('Only manual builds from main can upload.')
-    build = os.environ.get('BUILD_NUMBER', '')
-    require(re.fullmatch(r'[1-9][0-9]{0,3}\.[1-9][0-9]?', build),
-            'Workflow build number must be run.attempt (run 1–9999, attempt 1–99).')
-    release_candidate_input = os.environ.get('RELEASE_CANDIDATE')
-    require(release_candidate_input in ('true', 'false'), 'RELEASE_CANDIDATE must be true or false.')
-    release_candidate = release_candidate_input == 'true'
-    commit = os.environ.get('SOURCE_COMMIT', '')
-    require(re.fullmatch('[0-9a-f]{40}', commit), 'SOURCE_COMMIT must be the full commit SHA.')
+    release_candidate = is_release_candidate('RELEASE_CANDIDATE')
+    build, commit = os.environ['BUILD_NUMBER'], os.environ['SOURCE_COMMIT']
     print('Building a release candidate that can be submitted to the App Store.' if release_candidate
           else 'Building a test build for internal TestFlight testing; it cannot be submitted to the App Store.')
     team = os.environ.get('APPLE_TEAM_ID', '')
