@@ -83,14 +83,16 @@ public struct TravelPresentation: Sendable, Equatable {
 
 /// Validates travel measurements and smooths usable true-north vehicle course.
 public struct TravelCourseFilter: Sendable {
-  private static let smoothingFraction = 0.25
-  /// A swing that turns back within five seconds never has this many readings in a row to one
-  /// side of the direction shown, so it stays smoothed.
+  /// Short of what a smooth swing of 3 degrees every 10 seconds puts to one side of the direction
+  /// shown, so that swing stays smoothed. A slower swing, or one that turns at a constant rate,
+  /// does reach it and is followed.
   private static let readingsThatStartABend = 4
+  private static let wobbleSmoothingFraction = 0.25
 
   private var smoother: CompassSmoother
   private var previousTimestamp: Date?
-  private var previous: (shown: CompassAngle, course: CompassAngle)?
+  private var previousShown: CompassAngle?
+  private var previousCourse: CompassAngle?
   private var previousStep = 0.0
   /// How much one step between readings differs from the next, smoothed. A steady bend makes
   /// equal steps, so this measures the readings' own noise and not the road. It describes the
@@ -104,15 +106,17 @@ public struct TravelCourseFilter: Sendable {
   /// small changes are damped, while a turn-sized change of 20 degrees or more, or a steady bend,
   /// is adopted at once.
   public init() {
-    guard let smoother = CompassSmoother(fraction: Self.smoothingFraction, fullTrackingDelta: 20)
-    else { preconditionFailure("The fixed smoothing fraction must be valid") }
+    guard let smoother = CompassSmoother(fraction: 0.25, fullTrackingDelta: 20) else {
+      preconditionFailure("The fixed smoothing fraction must be valid")
+    }
     self.smoother = smoother
   }
 
   public mutating func reset() {
     smoother.reset()
     previousTimestamp = nil
-    previous = nil
+    previousShown = nil
+    previousCourse = nil
     readingsToOneSide = 0
   }
 
@@ -130,12 +134,10 @@ public struct TravelCourseFilter: Sendable {
       reading.speedAccuracyMetersPerSecond.isFinite, reading.speedAccuracyMetersPerSecond >= 0,
       reading.speedMetersPerSecond - reading.speedAccuracyMetersPerSecond >= 1
     else { return reject(.slow) }
-    guard reading.courseDegrees < 360, reading.courseAccuracyDegrees <= 30,
-      reading.horizontalAccuracyMeters.isFinite, reading.horizontalAccuracyMeters >= 0,
-      reading.horizontalAccuracyMeters <= 50,
-      let sample = CompassSample(
-        degrees: reading.courseDegrees, source: .vehicleCourse, reference: .trueNorth,
-        accuracyDegrees: reading.courseAccuracyDegrees, timestamp: reading.timestamp)
+    guard reading.courseDegrees.isFinite, reading.courseDegrees >= 0, reading.courseDegrees < 360,
+      reading.courseAccuracyDegrees.isFinite, reading.courseAccuracyDegrees >= 0,
+      reading.courseAccuracyDegrees <= 30, reading.horizontalAccuracyMeters.isFinite,
+      reading.horizontalAccuracyMeters >= 0, reading.horizontalAccuracyMeters <= 50
     else { return reject(.unreliable) }
 
     if let previousTimestamp,
@@ -144,11 +146,17 @@ public struct TravelCourseFilter: Sendable {
     {
       reset()
     }
-    if followsBend(to: sample.angle, metersPerSecond: reading.speedMetersPerSecond) {
+    let sample = CompassSample(
+      degrees: reading.courseDegrees, source: .vehicleCourse, reference: .trueNorth,
+      accuracyDegrees: reading.courseAccuracyDegrees, timestamp: reading.timestamp)
+    if let course = sample?.angle,
+      followsBend(to: course, metersPerSecond: reading.speedMetersPerSecond)
+    {
       smoother.reset()
     }
     let smoothed = smoother.update(sample, now: now, maximumAge: CompassSample.travelLifetime)
-    previous = smoothed.map { ($0.angle, sample.angle) }
+    previousShown = smoothed?.angle
+    previousCourse = sample?.angle
     previousTimestamp = reading.timestamp
     return TravelPresentation(sample: smoothed, status: .usable)
   }
@@ -160,9 +168,9 @@ public struct TravelCourseFilter: Sendable {
   /// reading turns further the same way. The two factors were set on simulated drives, not logged
   /// ones: twice the wobble follows 5-degree swings, and 0.5 m/s follows 2-degree ones.
   private mutating func followsBend(to course: CompassAngle, metersPerSecond: Double) -> Bool {
-    guard let previous else { return false }
-    let step = previous.course.shortestDelta(to: course)
-    wobble += (abs(step - previousStep) - wobble) * Self.smoothingFraction
+    guard let previousShown, let previousCourse else { return false }
+    let step = previousCourse.shortestDelta(to: course)
+    wobble += (abs(step - previousStep) - wobble) * Self.wobbleSmoothingFraction
     previousStep = step
     if abs(readingsToOneSide) >= Self.readingsThatStartABend {
       let turnsFurther = step * Double(readingsToOneSide) > 0
@@ -171,7 +179,7 @@ public struct TravelCourseFilter: Sendable {
     }
     let courseErrorFromSpeedError = atan(0.75 / metersPerSecond) * 180 / .pi
     let needed = max(courseErrorFromSpeedError, 3 * wobble)
-    let offset = previous.shown.shortestDelta(to: course)
+    let offset = previousShown.shortestDelta(to: course)
     let side = offset >= needed ? 1 : offset <= -needed ? -1 : 0
     readingsToOneSide = side * readingsToOneSide > 0 ? readingsToOneSide + side : side
     return abs(readingsToOneSide) >= Self.readingsThatStartABend

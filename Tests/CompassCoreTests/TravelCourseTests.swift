@@ -175,13 +175,44 @@ struct TravelCourseTests {
     #expect(shown.dropFirst(5) == gentleBend.dropFirst(5))
   }
 
+  @Test func aBendAfterAWobblingRoadIsFollowedFromItsSixthReading() {
+    for wobbleDegrees in [0.2, 0.3] {
+      let wobblingRoad = (0..<60).map {
+        350 + ($0.isMultiple(of: 2) ? wobbleDegrees : -wobbleDegrees)
+      }
+      let shown = directionsShown(for: wobblingRoad + bendThroughNorth)
+      #expect(shown[64] != bendThroughNorth[4])
+      #expect(shown.suffix(15) == bendThroughNorth.suffix(15))
+    }
+  }
+
+  @Test func aBendEndsWithTheFirstReadingThatTurnsBack() {
+    #expect(directionsShown(for: gentleBend + [349, 348]).suffix(2) == [349.75, 349.3125])
+  }
+
+  @Test func aBendIsJudgedAfreshAfterAGapOrARepeatedTime() {
+    for secondsToNextReading in [6.0, 0] {
+      var filter = TravelCourseFilter()
+      var second = 0.0
+      func shown(for course: Double, after seconds: Double = 1) -> Double? {
+        second += seconds
+        return filter.update(
+          reading(course: course, speed: 29, offset: second), now: time.addingTimeInterval(second)
+        ).sample?.angle.degrees
+      }
+      for course in gentleBend { _ = shown(for: course) }
+      #expect(shown(for: 351, after: secondsToNextReading) == 351)
+      #expect(shown(for: 352) == 351.25)
+    }
+  }
+
   @Test func readingsToOneSideOnlyCountWhenInARow() {
     let shown = directionsShown(for: gentleBend, speedAtReading: [4: 3])
     #expect(shown[7] != gentleBend[7])
     #expect(shown.dropFirst(8) == gentleBend.dropFirst(8))
   }
 
-  @Test func aSwingThatTurnsBackWithinFiveSecondsIsStillSmoothed() {
+  @Test func aSmoothSwingEveryTenSecondsIsStillSmoothed() {
     let swinging = (0..<120).map { 90 + 3 * sin(2 * Double.pi * Double($0) / 10) }
     #expect(directionsShown(for: swinging).dropFirst(10).allSatisfy { abs($0 - 90) < 1.5 })
   }
