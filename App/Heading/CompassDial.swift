@@ -6,7 +6,6 @@ import SwiftUI
 struct CompassDial: View {
   let bearing: Double?
   let appearance: AppearanceValues
-  var unavailableSymbol = "safari"
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.colorScheme) private var colorScheme
   /// Follows the system text size, not the readout's custom size.
@@ -69,7 +68,7 @@ struct CompassDial: View {
               .rotationEffect(.degrees(bearing))
           }
         } else {
-          Image(systemName: unavailableSymbol).font(.largeTitle).foregroundStyle(.tertiary)
+          Image(systemName: "safari").font(.largeTitle).foregroundStyle(.tertiary)
         }
       }
       .opacity(bearing == nil ? (increasedContrast ? 0.6 : 0.35) : 1)

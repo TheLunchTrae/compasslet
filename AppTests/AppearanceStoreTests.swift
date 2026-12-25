@@ -781,30 +781,6 @@ struct AppearanceStoreTests {
     #expect(reopened.preferences.autoStop == .never)
   }
 
-  /// Test builds of 1.1.0 saved a Shortcut Wait Time choice, which the Start shortcut's Wait Time
-  /// option replaced. The first launch saves the other choices again without it.
-  @Test func liveActivitySettingsDropTheWithdrawnShortcutWaitTime() throws {
-    let name = "live-activity-settings-tests-\(UUID())"
-    let defaults = try #require(UserDefaults(suiteName: name))
-    defer { defaults.removePersistentDomain(forName: name) }
-    let saved = Data(#"{"updateFrequency":5,"autoStop":0,"shortcutWait":60}"#.utf8)
-    defaults.set(saved, forKey: "liveActivitySettings")
-    let store = LiveActivitySettingsStore(defaults: defaults)
-    #expect(store.preferences.updateFrequency == .everyFiveSeconds)
-    #expect(store.preferences.autoStop == .never)
-    let rewritten = try #require(defaults.data(forKey: "liveActivitySettings"))
-    let stored = try #require(
-      try JSONSerialization.jsonObject(with: rewritten) as? [String: Any])
-    #expect(stored.keys.sorted() == ["autoStop", "updateFrequency"])
-    #expect(stored["updateFrequency"] as? Int == 5)
-    #expect(stored["autoStop"] as? Int == 0)
-    // Saved choices without it are left as they are.
-    let current = Data(#"{"updateFrequency":15,"autoStop":300}"#.utf8)
-    defaults.set(current, forKey: "liveActivitySettings")
-    _ = LiveActivitySettingsStore(defaults: defaults)
-    #expect(defaults.data(forKey: "liveActivitySettings") == current)
-  }
-
   @Test func withdrawnCarPlayDisplaySummaryIsDeleted() throws {
     let name = "withdrawn-carplay-display-summary-tests-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: name))

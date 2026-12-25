@@ -12,7 +12,7 @@ private final class FakeDrive: ShortcutDrive {
   var setupStatus: DriveSessionController.SetupStatus = .ready
   /// Whether the drive waits for the car, as one started away from it does.
   var isAwaitingTheCar = true
-  var carWaitDelay: TimeInterval? = DriveSessionController.shortcutCarWait
+  var carWaitDelay: TimeInterval? = ShortcutCarWait.fifteenMinutes.delay
   var readsMotion = false
   private(set) var startWaits: [TimeInterval] = []
   var hasLiveActivity = false
@@ -64,20 +64,12 @@ private struct Declined: Error {}
 
 @MainActor
 struct LiveActivityShortcutTests {
-  private let shortcutWait = DriveSessionController.shortcutCarWait
+  private let shortcutWait = ShortcutCarWait.fifteenMinutes.delay
   private func start(
-    _ drive: FakeDrive, carWait: TimeInterval? = nil, canContinueInForeground: Bool = true,
-    foregroundFails: Bool = false
+    _ drive: FakeDrive, carWait: TimeInterval = ShortcutCarWait.fifteenMinutes.delay,
+    canContinueInForeground: Bool = true, foregroundFails: Bool = false
   ) async -> LiveActivityShortcut.StartOutcome {
-    guard let carWait else {
-      return await LiveActivityShortcut.start(
-        drive, canContinueInForeground: canContinueInForeground, waitingUpTo: .seconds(5)
-      ) {
-        drive.continueInForeground()
-        if foregroundFails { throw Declined() }
-      }
-    }
-    return await LiveActivityShortcut.start(
+    await LiveActivityShortcut.start(
       drive, carWait: carWait, canContinueInForeground: canContinueInForeground,
       waitingUpTo: .seconds(5)
     ) {
@@ -104,15 +96,6 @@ struct LiveActivityShortcutTests {
     drive.startEndsDrive = true
     #expect(await start(drive) == .couldNotStart)
     #expect(drive.calls == [.start, .wait(.seconds(5))])
-  }
-
-  /// A shortcut without the Wait Time option, as one saved before it existed, and Siri get the
-  /// default wait.
-  @Test func startAsksForTheStandardWaitEachTime() async {
-    let drive = FakeDrive()
-    drive.needsForeground = true
-    _ = await start(drive)
-    #expect(drive.startWaits == [shortcutWait, shortcutWait])
   }
 
   /// Bringing the app to the front doesn't ask for Motion & Fitness until the Live Activity has
@@ -176,7 +159,7 @@ struct LiveActivityShortcutTests {
     drive.needsForeground = true
     let task = Task {
       await LiveActivityShortcut.start(
-        drive, canContinueInForeground: true, waitingUpTo: .seconds(5)
+        drive, carWait: shortcutWait, canContinueInForeground: true, waitingUpTo: .seconds(5)
       ) { drive.continueInForeground() }
     }
     task.cancel()
@@ -242,7 +225,7 @@ private final class CarAudioRoute { var connected = false }
 /// ([#357](https://github.com/TheLunchTrae/compasslet/issues/357)).
 @Suite(.timeLimit(.minutes(5))) @MainActor
 struct StartShortcutAwayFromTheCarTests {
-  private let shortcutWait = DriveSessionController.shortcutCarWait
+  private let shortcutWait = ShortcutCarWait.fifteenMinutes.delay
   let clock: TestDriveClock
   let sensor: TestTravelSensor
   let activity: TestActivityPresenter
@@ -272,7 +255,7 @@ struct StartShortcutAwayFromTheCarTests {
   /// Runs the Start shortcut as a CarPlay automation does, in the background with location
   /// running, so it never needs the foreground.
   private func runStartShortcut(
-    _ drive: DriveSessionController, carWait: ShortcutCarWait = .standard
+    _ drive: DriveSessionController, carWait: ShortcutCarWait = .fifteenMinutes
   ) async -> LiveActivityShortcut.StartOutcome {
     await LiveActivityShortcut.start(
       drive, carWait: carWait.delay, canContinueInForeground: true, waitingUpTo: .seconds(5)

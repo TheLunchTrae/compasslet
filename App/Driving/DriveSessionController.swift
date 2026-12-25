@@ -90,11 +90,8 @@ final class DriveSessionController {
     /// A Start shortcut is bringing the app to the front to start the Live Activity, so the
     /// activation that causes doesn't ask. Back to `notAsked` once the shortcut is done.
     case held
-    /// The prompt may be showing. The task ends once iOS has an answer; `number` tells this
-    /// request from a later one, as after the app left while the prompt showed.
-    case asking(Task<Void, Never>, number: Int)
-    /// Asked, whatever the answer. The activations the prompt itself causes don't ask again; a
-    /// return from the background while access is still undecided does (`phoneEnteredBackground`).
+    /// Asked, answered or not. The activations the prompt itself causes don't ask again; a return
+    /// from the background while access is still undecided does (`phoneEnteredBackground`).
     case asked
   }
   /// Whether a drive reads the phone's motion activity, and what that last showed.
@@ -205,24 +202,9 @@ final class DriveSessionController {
 
   var isLiveActivityRunning: Bool { current?.liveActivity.isRunning ?? false }
 
-  /// Whether this drive has had a location reading, which shows location started.
-  var hasReceivedReading: Bool { current?.hasReceivedReading ?? false }
-  /// Whether location reported that it can't run until the app is in use, during the drive's
-  /// current start or in an earlier start without a newer reading since.
-  var locationNeedsForeground: Bool { current?.notInUseReport.needsForeground ?? false }
-
   /// How long a drive started away from the car waits for CarPlay or car audio before it ends.
   /// It is also the standard auto-stop delay once the car leaves (`LiveActivityAutoStop`).
   static let carPlayAbsenceLimit: TimeInterval = 60
-  /// How long a drive started from the Start shortcut waits for CarPlay or car audio unless the
-  /// shortcut's Wait Time option says otherwise (`ShortcutCarWait`). A CarPlay automation usually
-  /// runs it while CarPlay is connected, but without Compasslet's CarPlay scene the app sees the
-  /// car only through the audio route, which iOS often doesn't report to a background app while
-  /// nothing plays. So the drive allows for a parked start before it treats the car as gone, and
-  /// driving starts the wait again (`countCarAbsenceFromNow`). No choice is unlimited, so a start
-  /// away from the car doesn't keep using location for long without CarPlay or driving
-  /// ([#334](https://github.com/TheLunchTrae/compasslet/issues/334)).
-  static let shortcutCarWait = ShortcutCarWait.standard.delay
   /// How long a drive waits for a reading after location reports that the app isn't in use
   /// before it ends, since the report can arrive while readings still flow and readings can be
   /// sparse where GPS is weak, such as in a garage. It stays within the background time iOS gives.
@@ -265,8 +247,6 @@ final class DriveSessionController {
   /// Nil on a phone that doesn't report motion activity.
   private(set) var motionAccess: MotionAuthorization?
   @ObservationIgnored private var motionAccessRequest = MotionAccessRequest.notAsked
-  /// How many times Motion & Fitness has been asked for, which numbers each request.
-  @ObservationIgnored private var motionAccessRequests = 0
   @ObservationIgnored private var active = false
   @ObservationIgnored private var suppressed = false
   /// Whether the location prompt was asked for while permission is undecided. It clears once a
@@ -371,21 +351,13 @@ final class DriveSessionController {
   private func askForMotionAccess() {
     refreshMotionAccess()
     guard let motionSensor, motionAccess == .notDetermined else { return }
-    motionAccessRequests += 1
-    let number = motionAccessRequests
-    let task = Task { [weak self] in
+    motionAccessRequest = .asked
+    Task { [weak self] in
       await motionSensor.requestAuthorization()
-      self?.motionAccessAnswered(number)
+      guard let self else { return }
+      self.refreshMotionAccess()
+      if let session = self.current { self.refreshMotion(for: session) }
     }
-    motionAccessRequest = .asking(task, number: number)
-  }
-
-  /// Core Motion's query for request `number` returned. A later request, after the app left while
-  /// this one's prompt showed, stays as it is.
-  private func motionAccessAnswered(_ number: Int) {
-    if case .asking(_, number: number) = motionAccessRequest { motionAccessRequest = .asked }
-    refreshMotionAccess()
-    if let session = current { refreshMotion(for: session) }
   }
 
   /// The phone app went to the background. While access is still undecided, the next opening asks
@@ -394,10 +366,7 @@ final class DriveSessionController {
   func phoneEnteredBackground() {
     refreshMotionAccess()
     guard motionAccess == .notDetermined else { return }
-    switch motionAccessRequest {
-    case .asked, .asking: motionAccessRequest = .notAsked
-    case .notAsked, .held: break
-    }
+    if case .asked = motionAccessRequest { motionAccessRequest = .notAsked }
   }
 
   /// Keeps the activations a Start shortcut causes from asking for Motion & Fitness, whose prompt
@@ -408,11 +377,6 @@ final class DriveSessionController {
     case (false, .held): motionAccessRequest = .notAsked
     default: break
     }
-  }
-
-  /// Waits for an answer to the Motion & Fitness prompt, if it may be showing.
-  func waitForMotionAccessRequest() async {
-    if case .asking(let task, _) = motionAccessRequest { await task.value }
   }
 
   private func refreshMotionAccess() {

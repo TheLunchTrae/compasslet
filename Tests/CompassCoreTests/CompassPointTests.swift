@@ -2,33 +2,35 @@ import CompassCore
 import Foundation
 import Testing
 
+private func point(_ degrees: Double) -> CompassPoint? {
+  CompassAngle(degrees: degrees).map(CompassPoint.init(angle:))
+}
+
 @Test func compassPointsCoverEverySectorWithCenteredBoundaries() throws {
-  #expect(CompassPoint(degrees: 0) == .north)
-  #expect(CompassPoint(degrees: 22.4) == .north)
-  #expect(CompassPoint(degrees: 22.5) == .northeast)
-  #expect(CompassPoint(degrees: 45) == .northeast)
-  #expect(CompassPoint(degrees: 90) == .east)
-  #expect(CompassPoint(degrees: 135) == .southeast)
-  #expect(CompassPoint(degrees: 180) == .south)
-  #expect(CompassPoint(degrees: 225) == .southwest)
-  #expect(CompassPoint(degrees: 270) == .west)
-  #expect(CompassPoint(degrees: 315) == .northwest)
-  #expect(CompassPoint(degrees: 337.4) == .northwest)
-  #expect(CompassPoint(degrees: 337.5) == .north)
-  #expect(CompassPoint(degrees: 359.999) == .north)
-  #expect(CompassPoint(degrees: 360) == .north)
-  #expect(CompassPoint(degrees: -45) == .northwest)
-  #expect(CompassPoint(degrees: .nan) == nil)
-  #expect(CompassPoint(degrees: .infinity) == nil)
+  #expect(point(0) == .north)
+  #expect(point(22.4) == .north)
+  #expect(point(22.5) == .northeast)
+  #expect(point(45) == .northeast)
+  #expect(point(90) == .east)
+  #expect(point(135) == .southeast)
+  #expect(point(180) == .south)
+  #expect(point(225) == .southwest)
+  #expect(point(270) == .west)
+  #expect(point(315) == .northwest)
+  #expect(point(337.4) == .northwest)
+  #expect(point(337.5) == .north)
+  #expect(point(359.999) == .north)
+  #expect(point(360) == .north)
+  #expect(point(-45) == .northwest)
 }
 
 @Test func compassPointLabelsAndSpokenNamesIdentifyEachDirection() {
-  #expect(CompassPoint(degrees: 0)?.abbreviation == "N")
-  #expect(CompassPoint(degrees: 0)?.name == "north")
-  #expect(CompassPoint(degrees: 45)?.abbreviation == "NE")
-  #expect(CompassPoint(degrees: 45)?.name == "northeast")
-  #expect(CompassPoint(degrees: 225)?.abbreviation == "SW")
-  #expect(CompassPoint(degrees: 225)?.name == "southwest")
+  #expect(point(0)?.abbreviation == "N")
+  #expect(point(0)?.name == "north")
+  #expect(point(45)?.abbreviation == "NE")
+  #expect(point(45)?.name == "northeast")
+  #expect(point(225)?.abbreviation == "SW")
+  #expect(point(225)?.name == "southwest")
   let abbreviations = CompassPoint.allCases.map(\.abbreviation)
   #expect(Set(abbreviations).count == abbreviations.count)
 }

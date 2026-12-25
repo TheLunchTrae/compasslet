@@ -47,18 +47,13 @@ final class CompassDiagnostics: Observable, Sendable {
 
   /// The writes the store makes, so a test can make one fail part-way.
   struct Storage: Sendable {
-    var replace: @Sendable (Data, URL) throws -> Void = { data, url in
-      try data.write(
-        to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    }
+    var replace: @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
     /// Writes bytes at a file handle's current offset.
     var write: @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) }
   }
 
   static let shared: CompassDiagnostics? = {
     #if os(iOS)
-      removeLegacyStore(
-        in: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: legacyGroup))
       do {
         var directory = try FileManager.default.url(
           for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
@@ -67,27 +62,12 @@ final class CompassDiagnostics: Observable, Sendable {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
-        try FileManager.default.setAttributes(
-          [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-          ofItemAtPath: directory.path)
         return try CompassDiagnostics(directory: directory)
       } catch { return nil }
     #else
       return nil
     #endif
   }()
-
-  /// The App Group that held the SQLite store before it moved to Application Support.
-  private static let legacyGroup = "group.dev.lunchbox-labs.carplay-compass"
-
-  /// Deletes the old store's `Diagnostics` folder from the App Group container, if it's there,
-  /// because its events can no longer be cleared from Settings.
-  static func removeLegacyStore(in container: URL?) {
-    guard let folder = container?.appendingPathComponent("Diagnostics", isDirectory: true),
-      FileManager.default.fileExists(atPath: folder.path)
-    else { return }
-    try? FileManager.default.removeItem(at: folder)
-  }
 
   private struct Clock: Codable {
     var total: Double

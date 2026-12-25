@@ -8,18 +8,16 @@ public struct MotionActivityReading: Sendable, Equatable {
   public var stationary: Bool
   public var walking: Bool
   public var running: Bool
-  public var cycling: Bool
   public var automotive: Bool
   public var confidence: Confidence
 
   public init(
-    stationary: Bool = false, walking: Bool = false, running: Bool = false, cycling: Bool = false,
+    stationary: Bool = false, walking: Bool = false, running: Bool = false,
     automotive: Bool = false, confidence: Confidence = .high
   ) {
     self.stationary = stationary
     self.walking = walking
     self.running = running
-    self.cycling = cycling
     self.automotive = automotive
     self.confidence = confidence
   }
@@ -39,7 +37,7 @@ public enum VehicleMotion: Sendable, Equatable {
   }
 
   /// Leaving a vehicle takes high confidence, because a wrong reading of walking would end a drive
-  /// early. Cycling never counts as leaving, since Core Motion can report it from a slow car.
+  /// early. Cycling is left out of the reading, since Core Motion can report it from a slow car.
   /// Someone who walks before any vehicle has shown is walking to the car.
   public func after(_ activity: MotionActivityReading, now: Date) -> VehicleMotion {
     guard activity.confidence != .low else { return self }

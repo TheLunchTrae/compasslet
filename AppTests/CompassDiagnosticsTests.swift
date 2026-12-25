@@ -265,24 +265,6 @@ final class CompassDiagnosticsTests: XCTestCase {
     XCTAssertEqual(try reopened.snapshot().events, events)
   }
 
-  func testLegacyAppGroupStoreIsRemoved() throws {
-    let container = FileManager.default.temporaryDirectory.appendingPathComponent(
-      UUID().uuidString, isDirectory: true)
-    addTeardownBlock { try? FileManager.default.removeItem(at: container) }
-    let legacy = container.appendingPathComponent("Diagnostics", isDirectory: true)
-    try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
-    for name in ["timing.sqlite", "timing.sqlite-wal", "timing.sqlite-shm"] {
-      try Data("events".utf8).write(to: legacy.appendingPathComponent(name))
-    }
-    let other = container.appendingPathComponent("Library", isDirectory: true)
-    try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-    CompassDiagnostics.removeLegacyStore(in: container)
-    XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
-    XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
-    CompassDiagnostics.removeLegacyStore(in: container)
-    CompassDiagnostics.removeLegacyStore(in: nil)
-  }
-
   func testPauseResumeAndRestartExcludeIdleTimeFromIntervals() throws {
     let store = try makeStore()
     try store.setEnabled(true)

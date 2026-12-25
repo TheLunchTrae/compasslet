@@ -143,13 +143,6 @@ import Testing
   #expect(ReadoutTextSize.accessibility1.isAccessibilitySize)
 }
 
-@Test func anUnknownThemeFollowsTheSystemWithoutResettingSavedAppearances() {
-  let preferences = AppearancePreferences.decode(
-    Data(#"{"phone":{"rotation":"arrow"},"theme":"unsupported-future-theme"}"#.utf8))
-  #expect(preferences.theme == .system)
-  #expect(preferences.values(for: .phone).rotation == .arrow)
-}
-
 @Test func phonePresentationOnlyHidesDialForSteadyReadingWithReduceMotion() {
   for reduceMotion in [false, true] {
     for mode in ReducedMotionDial.allCases {

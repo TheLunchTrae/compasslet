@@ -14,7 +14,7 @@ struct CompassApp: App {
 
   var body: some Scene {
     WindowGroup {
-      CompassView(drive: appDelegate.drive)
+      CompassView(drive: CompassAppDelegate.sharedDrive)
         .modifier(AppThemeModifier(store: .shared))
         // Switches stay system green unless tinted. The Settings sheet repeats both modifiers,
         // so it follows them while it's open.

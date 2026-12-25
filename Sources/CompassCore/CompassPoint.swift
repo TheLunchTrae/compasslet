@@ -6,12 +6,6 @@ public enum CompassPoint: String, CaseIterable, Sendable {
     self = Self.allCases[Int((angle.degrees + 22.5) / 45) % Self.allCases.count]
   }
 
-  /// Creates the point for a finite angle in degrees, normalizing it first.
-  public init?(degrees: Double) {
-    guard let angle = CompassAngle(degrees: degrees) else { return nil }
-    self.init(angle: angle)
-  }
-
   public var abbreviation: String {
     switch self {
     case .north: "N"

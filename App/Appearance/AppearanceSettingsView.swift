@@ -435,7 +435,6 @@ extension AppearanceSurface {
   }
 }
 
-@MainActor
 private extension AppearanceStore {
   func binding<Value>(
     _ keyPath: WritableKeyPath<AppearanceValues, Value>, for surface: AppearanceSurface

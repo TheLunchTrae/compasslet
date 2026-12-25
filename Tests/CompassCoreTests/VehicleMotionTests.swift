@@ -53,12 +53,6 @@ struct VehicleMotionTests {
     }
   }
 
-  /// Core Motion can report cycling from a slow car, so it never counts as leaving one.
-  @Test func cyclingChangesNothing() {
-    let cycling = MotionActivityReading(cycling: true)
-    for start in everyState { #expect(start.after(cycling, now: later) == start) }
-  }
-
   @Test func walkingBeforeAnyVehicleHasShownIsNotLeavingOne() {
     #expect(VehicleMotion.unknown.after(walking, now: later) == .unknown)
   }

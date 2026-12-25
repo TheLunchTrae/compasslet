@@ -13,19 +13,14 @@ struct CarPlayPresentation: Equatable {
     driving: Bool, now: Date
   ) {
     var bearing = "—"
-    if setup != .ready {
-      status =
-        switch setup {
-        case .permissionRequired, .denied: "Allow location on iPhone while parked."
-        case .restricted: "Location access is restricted on iPhone."
-        case .servicesDisabled: "Turn on Location Services on iPhone while parked."
-        case .preciseLocationRequired: "Enable Precise Location on iPhone while parked."
-        case .unavailable: "Travel direction unavailable on this device."
-        case .ready: "Start moving"
-        }
-    } else if !driving {
-      status = "Reopen Compasslet on CarPlay to show your direction."
-    } else {
+    switch setup {
+    case .permissionRequired, .denied: status = "Allow location on iPhone while parked."
+    case .restricted: status = "Location access is restricted on iPhone."
+    case .servicesDisabled: status = "Turn on Location Services on iPhone while parked."
+    case .preciseLocationRequired: status = "Enable Precise Location on iPhone while parked."
+    case .unavailable: status = "Travel direction unavailable on this device."
+    case .ready where !driving: status = "Reopen Compasslet on CarPlay to show your direction."
+    case .ready:
       switch presentation.status {
       case .waiting: status = "Start moving"
       case .slow: status = "Stopped or moving too slowly"

@@ -1201,7 +1201,8 @@ struct StartShortcutAfterNotInUseTests {
   private func runStartShortcut() async -> Run {
     var continued = false
     let outcome = await LiveActivityShortcut.start(
-      controller, canContinueInForeground: true, waitingUpTo: .seconds(5)
+      controller, carWait: ShortcutCarWait.fifteenMinutes.delay, canContinueInForeground: true,
+      waitingUpTo: .seconds(5)
     ) { continued = true }
     return (outcome, continued)
   }
@@ -1231,7 +1232,7 @@ struct StartShortcutAfterNotInUseTests {
     #expect(controller.compactStatus == .dismissed)
     let run = await runStartShortcut()
     #expect(!run.continuedInForeground)
-    #expect(run.outcome == .startedWithoutCarPlay(DriveSessionController.shortcutCarWait))
+    #expect(run.outcome == .startedWithoutCarPlay(ShortcutCarWait.fifteenMinutes.delay))
     #expect(controller.compactStatus == .active)
     #expect(sensor.starts == 1)
     #expect(sensor.stops == 0)
@@ -1249,7 +1250,7 @@ struct StartShortcutAfterNotInUseTests {
     sensor.receive?(reading(takenAt: clock.now - secondsBefore))
     let run = await runStartShortcut()
     #expect(run.continuedInForeground)
-    #expect(run.outcome == .startedWithoutCarPlay(DriveSessionController.shortcutCarWait))
+    #expect(run.outcome == .startedWithoutCarPlay(ShortcutCarWait.fifteenMinutes.delay))
     #expect(sensor.starts == 2)
     #expect(sensor.stops == 1)
     await controller.endDrive()
@@ -1268,7 +1269,7 @@ struct StartShortcutAfterNotInUseTests {
     activity.startContinuation?.resume()
     let run = await shortcut.value
     #expect(run.continuedInForeground)
-    #expect(run.outcome == .startedWithoutCarPlay(DriveSessionController.shortcutCarWait))
+    #expect(run.outcome == .startedWithoutCarPlay(ShortcutCarWait.fifteenMinutes.delay))
     #expect(sensor.starts == 2)
     #expect(sensor.stops == 1)
     await controller.endDrive()
@@ -1276,7 +1277,7 @@ struct StartShortcutAfterNotInUseTests {
 }
 
 /// How long a drive started away from the car waits for CarPlay or car audio: a minute from the
-/// app, and `shortcutCarWait` from the Start shortcut, which passes it.
+/// app, and the Wait Time from the Start shortcut, which passes it.
 @Suite @MainActor
 struct CarWaitTests {
   @MainActor final class CarAudio { var connected = false }
@@ -1305,7 +1306,7 @@ struct CarWaitTests {
     let start = clock.now
     let wait: TimeInterval
     if fromTheShortcut {
-      wait = DriveSessionController.shortcutCarWait
+      wait = ShortcutCarWait.fifteenMinutes.delay
       await controller.startLiveActivity(carWait: wait)
     } else {
       wait = DriveSessionController.carPlayAbsenceLimit
@@ -1323,7 +1324,7 @@ struct CarWaitTests {
 
   // MARK: Driving while the car doesn't show
 
-  private let shortcutWait = DriveSessionController.shortcutCarWait
+  private let shortcutWait = ShortcutCarWait.fifteenMinutes.delay
   private let minute = DriveSessionController.carPlayAbsenceLimit
 
   private func reading(
@@ -1602,7 +1603,7 @@ struct MotionDetectionTests {
   let choices: Choices
   let controller: DriveSessionController
 
-  private let shortcutWait = DriveSessionController.shortcutCarWait
+  private let shortcutWait = ShortcutCarWait.fifteenMinutes.delay
   private let minute = DriveSessionController.carPlayAbsenceLimit
   private let stopAllowance = DriveSessionController.vehicleStopAllowance
   private let onFootGrace = DriveSessionController.onFootGrace
@@ -1947,7 +1948,7 @@ struct MotionDetectionTests {
     await controller.startLiveActivity(carWait: shortcutWait)
     #expect(!motion.isRunning)
     motion.answerPrompt()
-    await controller.waitForMotionAccessRequest()
+    for _ in 0..<1000 where !motion.isRunning { await Task.yield() }
     #expect(motion.isRunning)
     #expect(controller.motionAccess == .authorized)
   }
@@ -2006,8 +2007,7 @@ struct MotionDetectionTests {
   }
 }
 
-/// Each check of what was asked follows `waitForMotionAccessRequest()` or `settle()`, since asking
-/// runs in a task.
+/// Each check of what was asked follows `settle()`, since asking runs in a task.
 @Suite @MainActor
 struct MotionAccessRequestTests {
   @MainActor final class Car {
@@ -2050,7 +2050,7 @@ struct MotionAccessRequestTests {
   func motionIsAskedForOnceLocationIsAllowed(answerArrivesFirst: Bool) async {
     #expect(controller.motionAccess == .notDetermined)
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(sensor.requests == 1)
     #expect(motion.requests == 0)
     if answerArrivesFirst {
@@ -2060,17 +2060,17 @@ struct MotionAccessRequestTests {
     } else {
       // Active again before iOS reports the answer, which then asks.
       await controller.phoneBecameActive()
-      await controller.waitForMotionAccessRequest()
+      await settle()
       #expect(motion.requests == 0)
       answerLocation(.authorized)
       controller.requestPhoneAuthorization(isForeground: true)
     }
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
     #expect(controller.motionAccess == .authorized)
     await controller.phoneBecameActive()
     controller.requestPhoneAuthorization(isForeground: true)
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(sensor.requests == 1)
     #expect(motion.requests == 1)
   }
@@ -2083,7 +2083,7 @@ struct MotionAccessRequestTests {
     await settle()
     #expect(motion.requests == 0)
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
   }
 
@@ -2092,11 +2092,11 @@ struct MotionAccessRequestTests {
     await controller.phoneBecameActive()
     answerLocation(.denied)
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 0)
     if reportedAfterTheActivation {
       await controller.phoneBecameActive()
-      await controller.waitForMotionAccessRequest()
+      await settle()
       #expect(motion.requests == 0)
       answerLocation(.authorized)
       controller.requestPhoneAuthorization(isForeground: true)
@@ -2104,7 +2104,7 @@ struct MotionAccessRequestTests {
       sensor.authorization = .authorized
       await controller.phoneBecameActive()
     }
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
   }
 
@@ -2114,7 +2114,7 @@ struct MotionAccessRequestTests {
     sensor.authorization = .authorized
     sensor.servicesEnabled = false
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 0)
   }
 
@@ -2122,7 +2122,7 @@ struct MotionAccessRequestTests {
     sensor.authorization = .authorized
     motion.answer = .notDetermined
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(sensor.requests == 0)
     #expect(motion.requests == 1)
     await controller.phoneBecameActive()
@@ -2132,7 +2132,7 @@ struct MotionAccessRequestTests {
     #expect(controller.motionAccess == .notDetermined)
     controller.phoneEnteredBackground()
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 2)
   }
 
@@ -2153,7 +2153,7 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 2)
     motion.answer = .authorized
     motion.answerPrompt()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(controller.motionAccess == .authorized)
   }
 
@@ -2163,7 +2163,7 @@ struct MotionAccessRequestTests {
     await settle()
     #expect(sensor.requests == 0)
     controller.requestPhoneAuthorization(isForeground: true)
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(sensor.requests == 1)
     #expect(motion.requests == 0)
     answerLocation(.authorized)
@@ -2171,20 +2171,20 @@ struct MotionAccessRequestTests {
     await settle()
     #expect(motion.requests == 0)
     controller.requestPhoneAuthorization(isForeground: true)
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
   }
 
   @Test func motionIsNotAskedForDuringADrive() async {
     sensor.authorization = .authorized
-    await controller.startLiveActivity(carWait: DriveSessionController.shortcutCarWait)
+    await controller.startLiveActivity(carWait: ShortcutCarWait.fifteenMinutes.delay)
     #expect(controller.isDriving)
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 0)
     await controller.endLiveActivity()
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
   }
 
@@ -2197,7 +2197,7 @@ struct MotionAccessRequestTests {
       controller.carPlayConnected()
     }
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 0)
     if byAudio {
       car.audio = false
@@ -2205,7 +2205,7 @@ struct MotionAccessRequestTests {
       controller.carPlayDisconnected()
     }
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
   }
 
@@ -2214,16 +2214,16 @@ struct MotionAccessRequestTests {
     motion.answer = .notDetermined
     controller.holdMotionAccessRequest(true)
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 0)
     controller.holdMotionAccessRequest(false)
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
     controller.holdMotionAccessRequest(true)
     controller.holdMotionAccessRequest(false)
     await controller.phoneBecameActive()
-    await controller.waitForMotionAccessRequest()
+    await settle()
     #expect(motion.requests == 1)
   }
 

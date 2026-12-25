@@ -27,8 +27,3 @@ protocol CompassActivityPresenting: AnyObject {
   /// Waits for the work queued so far.
   func waitForPendingOperations() async
 }
-
-// Nonretaining presenters already represent interruption as unavailable.
-extension CompassActivityPresenting {
-  func invalidateReading() { show(.init(sample: nil, status: .unavailable)) }
-}

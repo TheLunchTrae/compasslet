@@ -76,9 +76,7 @@ final class DeviceTravelLocationSensor: NSObject, TravelLocationSensor,
     }
     let manager = CLLocationManager()
     manager.delegate = self
-    manager.desiredAccuracy = kCLLocationAccuracyBest
     manager.activityType = .automotiveNavigation
-    manager.distanceFilter = kCLDistanceFilterNone
     manager.pausesLocationUpdatesAutomatically = false
     manager.allowsBackgroundLocationUpdates = true
     manager.showsBackgroundLocationIndicator = true

@@ -41,9 +41,8 @@ final class CompassActivityController: CompassActivityPresenting {
   private var appearance: AppearanceValues
   /// Rewrites the activity when the appearance preferences change.
   private var appearanceObservation: Task<Void, Never>?
+  /// What the card shows. Its bearing is kept through stops until a changed reading or a clear.
   private var lastContent: CompassActivityAttributes.ContentState?
-  /// The bearing the card shows, kept through stops until a changed reading or a clear.
-  private var retainedBearing: Double?
   private var pendingPresentation: TravelPresentation?
   private var pendingInvalidation = false
   private var drainQueued = false
@@ -186,7 +185,6 @@ final class CompassActivityController: CompassActivityPresenting {
     observeDiagnostics(false)
     lastUsableWrite = nil
     lastWrite = nil
-    retainedBearing = nil
     heldReading = nil
     pendingPresentation = nil
     pendingInvalidation = false
@@ -284,7 +282,7 @@ final class CompassActivityController: CompassActivityPresenting {
     // A bearing that aged out in the queue is passed over; any other sample that isn't current,
     // such as one dated ahead of the clock, clears the reading.
     let expiredTravelSample = presentation.sample?.hasExpired(at: date) ?? false
-    if content.bearing == nil, retainingReading, retainedBearing != nil,
+    if content.bearing == nil, retainingReading, lastContent?.bearing != nil,
       (presentation.status != .usable || expiredTravelSample), presentation.status != .waiting
     {
       return
@@ -296,7 +294,7 @@ final class CompassActivityController: CompassActivityPresenting {
       return
     }
     if let bearing = content.bearing {
-      if let retainedBearing, let retained = CompassAngle(degrees: retainedBearing),
+      if let retained = lastContent?.bearing.flatMap(CompassAngle.init(degrees:)),
         let current = CompassAngle(degrees: bearing), Self.sameReading(retained, current)
       {
         // Back to the direction shown, so a reading held to replace it is older than this one.
@@ -306,7 +304,7 @@ final class CompassActivityController: CompassActivityPresenting {
       let interval = refreshInterval()
       // At a slower rate, the first direction after a clear shows at once rather than waiting out
       // the interval; the standard rate keeps its limit, as before the setting existed.
-      let limited = retainedBearing != nil || interval <= Self.changedReadingInterval
+      let limited = lastContent?.bearing != nil || interval <= Self.changedReadingInterval
       if limited, !refreshIntervalHasPassed(at: date) {
         if holdsEarlyReading(at: date) { heldReading = content }
         return
@@ -323,12 +321,10 @@ final class CompassActivityController: CompassActivityPresenting {
   ) async {
     let shown = lastContent
     var content = content
-    if let bearing = content.bearing {
+    if content.bearing != nil {
       lastUsableWrite = date
-      retainedBearing = bearing
     } else {
       validity = UUID()
-      retainedBearing = nil
     }
     heldReading = nil
     content.appearance = appearance
@@ -358,7 +354,7 @@ final class CompassActivityController: CompassActivityPresenting {
   private static func direction(_ content: CompassActivityAttributes.ContentState?)
     -> CompassPoint?
   {
-    content?.bearing.flatMap(CompassPoint.init(degrees:))
+    content?.bearing.flatMap(CompassAngle.init(degrees:)).map(CompassPoint.init(angle:))
   }
 
   private func showsSameTime(_ first: Date?, _ second: Date?) -> Bool {
@@ -431,7 +427,6 @@ final class CompassActivityController: CompassActivityPresenting {
     starting = false
     lastUsableWrite = nil
     lastWrite = nil
-    retainedBearing = nil
     heldReading = nil
     pendingPresentation = nil
     pendingInvalidation = false

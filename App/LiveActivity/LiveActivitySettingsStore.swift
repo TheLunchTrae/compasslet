@@ -13,14 +13,7 @@ final class LiveActivitySettingsStore {
 
   init(defaults: UserDefaults? = UserDefaults(suiteName: AppearanceStore.suiteName)) {
     self.defaults = defaults
-    let saved = defaults?.data(forKey: Self.key)
-    preferences = LiveActivityPreferences.decode(saved)
-    // Drops what earlier builds saved for a withdrawn setting, keeping the other choices.
-    if LiveActivityPreferences.holdsWithdrawnKeys(saved),
-      let data = try? JSONEncoder().encode(preferences)
-    {
-      defaults?.set(data, forKey: Self.key)
-    }
+    preferences = LiveActivityPreferences.decode(defaults?.data(forKey: Self.key))
   }
 
   func update(_ change: (inout LiveActivityPreferences) -> Void) {

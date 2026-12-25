@@ -30,7 +30,6 @@ final class DeviceHeadingSensor: NSObject, HeadingSensor, @preconcurrency CLLoca
     if manager == nil {
       let manager = CLLocationManager()
       manager.delegate = self
-      manager.headingFilter = 1
       self.manager = manager
     }
     manager?.startUpdatingHeading()
@@ -49,11 +48,9 @@ final class DeviceHeadingSensor: NSObject, HeadingSensor, @preconcurrency CLLoca
     receive?(code == .denied ? .denied : .interrupted)
   }
 
-  #if os(iOS)
-    func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
-      true
-    }
-  #endif
+  func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
+    true
+  }
 }
 
 @MainActor @Observable

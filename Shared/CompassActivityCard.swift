@@ -239,7 +239,7 @@ struct CarPlayReading<Line: View>: View {
   let showsTimestamp: Bool
   @ViewBuilder let line: Line
 
-  struct Sizing: Equatable {
+  struct Sizing {
     var readingHeight: CGFloat
     var showsLine: Bool
   }
@@ -292,13 +292,6 @@ extension DynamicTypeSize {
   /// it. Rounded up, since text is laid out to whole pixels, which can be taller than its font's
   /// line height.
   fileprivate var captionHeight: CGFloat { font(for: .caption2).lineHeight.rounded(.up) + 2 }
-}
-
-extension View {
-  /// Puts the see-through Lock Screen backdrop behind the card when `isActive`.
-  func lockScreenBackdrop(isActive: Bool) -> some View {
-    modifier(LockScreenBackdropModifier(isActive: isActive))
-  }
 }
 
 /// Tints the Lock Screen card black in the dark look and white in the light look, so the

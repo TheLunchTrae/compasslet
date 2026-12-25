@@ -119,7 +119,7 @@ struct CompassSettingsView: View {
         Text(detail).font(.subheadline).foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      Text(value).foregroundStyle(.primary)
+      Text(value)
         .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
     }
     .accessibilityElement(children: .combine)
@@ -158,11 +158,10 @@ struct PhoneLocationReadout: View {
           Text("\(Self.formattedElevation(elevation)) Elevation")
             .accessibilityLabel("Elevation \(Self.formattedElevation(elevation, spoken: true))")
         } else {
-          Text("Elevation unavailable").foregroundStyle(.primary)
+          Text("Elevation unavailable")
         }
       } else {
         Text(location.approximate ? "Approximate location" : "Location unavailable")
-          .foregroundStyle(.primary)
       }
     }
   }

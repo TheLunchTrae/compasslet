@@ -84,14 +84,11 @@ struct CompassView: View {
     }
   }
 
-  /// The system's side margin, matching UIKit's minimum layout margins and the Settings list
-  /// insets: 20pt on iPhones at least 414pt wide, 16pt on the rest.
-  private static func sideMargin(forWidth width: CGFloat) -> CGFloat { width >= 414 ? 20 : 16 }
-
   private var compassScreen: some View {
     GeometryReader { geometry in
-      // Also subtracted when measuring the text, and shared with the floating controls.
-      let margin = Self.sideMargin(forWidth: geometry.size.width)
+      // The system's side margin, matching UIKit's minimum layout margins and the Settings list
+      // insets. Also subtracted when measuring the text, and shared with the floating controls.
+      let margin: CGFloat = geometry.size.width >= 414 ? 20 : 16
       VStack(spacing: 0) {
         GeometryReader { content in
           let textWidth = (content.size.width - 2 * margin).rounded(.down)
@@ -187,10 +184,6 @@ struct CompassView: View {
   /// A Live Activity can run without the car, and the drive can always be ended from here.
   private var showsLiveActivityButton: Bool { carPlayReady || drive.isLiveActivityRunning }
 
-  /// The tour shows the button for its step without CarPlay. When the step ends, the button
-  /// merges back into the gear, which keeps its place, so nothing else moves.
-  private var tourShowsLiveActivityControl: Bool { onboarding.step == .liveActivity }
-
   /// One glass container, so the Live Activity button can appear and leave beside the gear.
   private func floatingControls(compact: Bool, margin: CGFloat) -> some View {
     // Capped below the guide's 80pt so the row leaves the compass room at the largest text
@@ -200,7 +193,7 @@ struct CompassView: View {
       Spacer(minLength: 0)
       GlassEffectContainer(spacing: 12) {
         HStack(spacing: 12) {
-          if showsLiveActivityButton || tourShowsLiveActivityControl {
+          if showsLiveActivityButton || onboarding.step == .liveActivity {
             liveActivityButton(diameter: diameter)
           }
           settingsButton(diameter: diameter)
@@ -267,17 +260,18 @@ struct CompassView: View {
     }
   }
 
-  /// A drive whose Live Activity was dismissed or couldn't start offers to start it again.
-  private var liveActivityRunning: Bool { drive.isLiveActivityRunning }
-
   private var liveActivityAction: String {
-    liveActivityRunning ? "End Live Activity" : "Start Live Activity"
+    drive.isLiveActivityRunning ? "End Live Activity" : "Start Live Activity"
   }
 
-  private var liveActivitySymbol: String { liveActivityRunning ? "stop.fill" : "play.fill" }
+  private var liveActivitySymbol: String {
+    drive.isLiveActivityRunning ? "stop.fill" : "play.fill"
+  }
 
   private var liveActivityHint: String {
-    guard liveActivityRunning else { return "Shows your travel direction on the Lock Screen" }
+    guard drive.isLiveActivityRunning else {
+      return "Shows your travel direction on the Lock Screen"
+    }
     // Without the car, the button leaves once the Live Activity ends, so it can't start it again.
     guard carPlayReady else {
       return
@@ -289,7 +283,7 @@ struct CompassView: View {
 
   private func toggleLiveActivity() {
     onboarding.liveActivityTip.invalidate(reason: .actionPerformed)
-    let running = liveActivityRunning
+    let running = drive.isLiveActivityRunning
     Task {
       if running {
         await drive.endLiveActivity()
@@ -340,7 +334,7 @@ struct CompassView: View {
       } else {
         if details {
           Text(compass.status.title).font(.headline)
-          Text(compass.status.detail).foregroundStyle(.primary)
+          Text(compass.status.detail)
         } else {
           // Without room for the hint, the title opens it, as in the last layout.
           Button(action: { showingHeadingStatus = true }) {

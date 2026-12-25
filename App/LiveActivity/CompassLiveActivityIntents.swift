@@ -14,7 +14,9 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
   /// A shortcut saved before this option existed runs with the default, as Siri does. The App
-  /// Intents metadata needs a literal, which matches `ShortcutCarWait.standard`.
+  /// Intents metadata needs a literal. It's 15 minutes because a CarPlay automation usually runs
+  /// this without Compasslet open on CarPlay, where only the audio route shows the car, and iOS
+  /// often doesn't report that to a background app while nothing plays.
   @Parameter(
     title: "Wait Time",
     description:
@@ -54,8 +56,6 @@ enum ShortcutCarWait: String, AppEnum, CaseIterable {
   case oneMinute
   case fiveMinutes
   case fifteenMinutes
-
-  static let standard = ShortcutCarWait.fifteenMinutes
 
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Wait Time"
   // Lowercase, because Shortcuts shows the choice inside the action's sentence.
@@ -142,9 +142,8 @@ enum LiveActivityShortcut {
   enum EndOutcome: Equatable { case notRunning, ended }
 
   static func start(
-    _ drive: some ShortcutDrive, carWait: TimeInterval = ShortcutCarWait.standard.delay,
-    canContinueInForeground: Bool, waitingUpTo timeout: Duration,
-    continueInForeground: @MainActor () async throws -> Void
+    _ drive: some ShortcutDrive, carWait: TimeInterval, canContinueInForeground: Bool,
+    waitingUpTo timeout: Duration, continueInForeground: @MainActor () async throws -> Void
   ) async -> StartOutcome {
     let wasRunning =
       drive.isDriving && (drive.compactStatus == .active || drive.compactStatus == .starting)
