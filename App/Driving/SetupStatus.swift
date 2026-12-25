@@ -7,18 +7,14 @@ extension DriveSessionController {
     /// Reads the sensor, checking in order: Location Services, whether the app can run travel
     /// location at all, the permission, then precise location. The first check that fails names
     /// the status.
-    ///
-    /// Location Services being off also denies the app's own access, so an authorized app skips
-    /// that question: answering it blocks the main thread on another process.
     @MainActor
     init(sensor: some TravelLocationSensor) {
-      let authorization = sensor.authorization
-      if authorization != .authorized && !sensor.servicesEnabled {
+      if !sensor.servicesEnabled {
         self = .servicesDisabled
       } else if !sensor.available {
         self = .unavailable
       } else {
-        switch authorization {
+        switch sensor.authorization {
         case .notDetermined: self = .permissionRequired
         case .denied: self = .denied
         case .restricted: self = .restricted

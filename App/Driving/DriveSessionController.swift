@@ -125,7 +125,8 @@ final class DriveSessionController {
     var liveActivity = LiveActivityStatus.starting
     var filter = TravelCourseFilter()
     var lastReading: TravelReading?
-    /// When the latest reading arrived, which can be well after its own time.
+    /// When the latest reading arrived, which can be well after its own time. Nil once location
+    /// has reported anything else since, until the next reading.
     var readingArrivedAt: Date?
     /// When the drive last asked iOS about location access.
     var accessCheckedAt: Date?
@@ -678,13 +679,13 @@ final class DriveSessionController {
   }
 
   /// Whether the drive should ask iOS about location access again: `accessCheckInterval` after it
-  /// last did, or at once while no recent reading shows that access holds. iOS also reports a
-  /// change to access itself, which always asks.
+  /// last did, or at once while no recent reading shows that access holds or the last answer was
+  /// that location isn't ready.
   private func isAccessCheckDue(for session: DriveSession) -> Bool {
-    guard let checkedAt = session.accessCheckedAt, let arrivedAt = session.readingArrivedAt else {
-      return true
-    }
-    return !(0..<Self.accessCheckInterval).contains(clock.now.timeIntervalSince(checkedAt))
+    guard setupStatus == .ready, let checkedAt = session.accessCheckedAt,
+      let arrivedAt = session.readingArrivedAt
+    else { return true }
+    return clock.now.timeIntervalSince(checkedAt) >= Self.accessCheckInterval
       || !(0..<Self.recentReadingLimit).contains(clock.now.timeIntervalSince(arrivedAt))
   }
 
@@ -695,8 +696,16 @@ final class DriveSessionController {
 
   private func receive(_ event: TravelSensorEvent, for session: DriveSession) {
     guard session === current else { return }
-    let isReading = if case .reading = event { true } else { false }
-    if !isReading || isAccessCheckDue(for: session) { checkAccess(for: session) }
+    if case .reading(let reading) = event {
+      // Without Precise Location, readings are only accurate to kilometers.
+      if !reading.hasUsablePositionAccuracy || isAccessCheckDue(for: session) {
+        checkAccess(for: session)
+      }
+      session.readingArrivedAt = clock.now
+    } else {
+      checkAccess(for: session)
+      session.readingArrivedAt = nil
+    }
     guard setupStatus == .ready else {
       stopDrive()
       return
@@ -704,7 +713,7 @@ final class DriveSessionController {
     switch event {
     case .authorizationChanged: break
     case .authorizationLost:
-      setupStatus = sensor.servicesEnabled ? .denied : .servicesDisabled
+      setupStatus = .denied
       stopDrive()
     case .notInUse:
       session.notInUseReport = .reported(at: clock.now)
@@ -735,7 +744,6 @@ final class DriveSessionController {
       }
       let previous = session.lastReading
       session.lastReading = reading
-      session.readingArrivedAt = clock.now
       session.hasReceivedReading = true
       let travel = session.filter.update(reading, now: clock.now)
       publish(travel, for: session)
