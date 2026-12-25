@@ -337,6 +337,12 @@ final class CompassActivityController: CompassActivityPresenting {
     await rewrite(on: handle)
   }
 
+  /// Gives VoiceOver the latest degrees when it turns on, in case the card hides them.
+  func voiceOverChanged() {
+    guard voiceOverRunning(), !appearance.showDegrees else { return }
+    rewriteLastContent()
+  }
+
   /// Whether a new reading can leave the card as it is: the degrees are hidden, and so is the
   /// elapsed timer, which restarts with each reading.
   private var skipsUnchangedCards: Bool {

@@ -594,7 +594,7 @@ struct CompassActivityControllerTests {
     await controller.end().value
   }
 
-  @Test func voiceOverAndShowingTheDegreesGetTheNewestOnes() async throws {
+  @Test func voiceOverGetsHiddenDegreesOnceItTurnsOn() async throws {
     let system = TestActivitySystem()
     var time = Date(timeIntervalSince1970: 120)
     var voiceOver = false
@@ -602,17 +602,30 @@ struct CompassActivityControllerTests {
       system: system, now: { time }, appearanceStore: directionOnly(.hidden),
       voiceOverRunning: { voiceOver })
     try await controller.start()
-    func show(_ degrees: Double, voiceOverOn: Bool) async {
-      voiceOver = voiceOverOn
+    func show(_ degrees: Double) async {
       await controller.showAndWait(travel(degrees, at: time))
       time += 1
     }
-    for degrees in [300.0, 302, 303, 304, 306] {
-      await show(degrees, voiceOverOn: (303...304).contains(degrees))
+    func setVoiceOver(_ running: Bool) async {
+      voiceOver = running
+      controller.voiceOverChanged()
+      await controller.waitForPendingOperations()
     }
+    await show(300)
+    await show(302)
+    await show(303)
+    #expect(system.handle.updates.map(\.bearing) == [300, 302])
+    await setVoiceOver(true)
+    await show(304)
+    #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304])
+    await setVoiceOver(false)
+    await show(306)
     #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304])
     await controller.updateAppearance(AppearanceValues())?.value
-    #expect(system.handle.updates.last?.bearing == 306)
+    #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304, 306])
+    // With the degrees shown, the card already has them.
+    await setVoiceOver(true)
+    #expect(system.handle.updates.count == 5)
     await controller.end().value
   }
 

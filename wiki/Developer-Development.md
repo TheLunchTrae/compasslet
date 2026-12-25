@@ -93,7 +93,7 @@ travel direction, not vehicle orientation.
 The Live Activity retains the last valid travel sample through stops within the
 same drive. Explicit interruption clears it; disconnect, permission/service loss
 or the eight-hour limit clears and ends it. Dismissal removes only the activity
-for that drive. Changed readings update about once per second; unchanged readings
+for that drive. Changed readings update at most once per second; unchanged readings
 need no heartbeat. When the card hides the degrees, readings that change only them
 aren't sent. iOS can drop an update, so a new direction is sent again after waits that grow
 from the update frequency to a minute. While VoiceOver, which speaks the degrees, is on, every
