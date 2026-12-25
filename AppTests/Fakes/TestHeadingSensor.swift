@@ -14,7 +14,7 @@ final class TestHeadingSensor: HeadingSensor {
     static let calibrationNeeded = Reading(degrees: 47, accuracy: -1)
   }
 
-  var available: Bool
+  var available = true
   var receive: ((HeadingEvent) -> Void)?
   /// The reading repeated while the sensor runs, or nil to leave readings to the test.
   let reading: Reading?
@@ -22,10 +22,7 @@ final class TestHeadingSensor: HeadingSensor {
   var stops = 0
   private var repeating: Task<Void, Never>?
 
-  init(available: Bool = true, reading: Reading? = nil) {
-    self.available = available
-    self.reading = reading
-  }
+  init(reading: Reading? = nil) { self.reading = reading }
 
   func start() {
     starts += 1

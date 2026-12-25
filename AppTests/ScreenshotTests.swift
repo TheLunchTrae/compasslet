@@ -340,11 +340,6 @@ final class ScreenshotTests: XCTestCase {
     }
   }
 
-  override func tearDown() async throws {
-    CompassView.makeHeadingController = { HeadingController(sensor: DeviceHeadingSensor()) }
-    CompassView.makeLocationController = { PhoneLocationController() }
-  }
-
   func testCaptureScreens() async throws {
     let directory = try XCTUnwrap(directory)
     let unknown = namedScreens.filter { name in !Self.screens.contains { $0.name == name } }
@@ -641,30 +636,6 @@ final class ScreenshotTests: XCTestCase {
     inactive: Bool = false,
     showsSettings: Bool = false
   ) async -> AnyView {
-    CompassView.makeHeadingController = {
-      let sensor = TestHeadingSensor(reading: heading)
-      let controller = HeadingController(sensor: sensor)
-      if inactive {
-        controller.start()
-        if let heading {
-          sensor.receive?(
-            .reading(degrees: heading.degrees, accuracy: heading.accuracy, timestamp: .now))
-        }
-        controller.stop(preservingLastReading: true)
-      }
-      return controller
-    }
-    CompassView.makeLocationController = {
-      let sensor = TestPhoneLocationSensor(authorized: location == .authorized, fix: .applePark)
-      let controller = PhoneLocationController(
-        sensor: sensor, cityLookup: TestCityLookup(city: "Cupertino, CA"))
-      if inactive {
-        controller.start()
-        sensor.receive?(.location(TestPhoneLocationSensor.Fix.applePark.location(at: .now)))
-        controller.stop(preservingLastReading: true)
-      }
-      return controller
-    }
     // Motion activity reported and allowed, so the Settings sheet over the compass shows the
     // same Motion & Fitness rows as the Settings captures.
     let drive = drive(location: location, motion: TestMotionSensor())
@@ -686,9 +657,29 @@ final class ScreenshotTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(100))
       }
     }
+    let headingSensor = TestHeadingSensor(reading: heading)
+    let headingController = HeadingController(sensor: headingSensor)
+    let locationSensor = TestPhoneLocationSensor(
+      authorized: location == .authorized, fix: .applePark)
+    let locationController = PhoneLocationController(
+      sensor: locationSensor, cityLookup: TestCityLookup(city: "Cupertino, CA"))
+    if inactive {
+      headingController.start()
+      if let heading {
+        headingSensor.receive?(
+          .reading(degrees: heading.degrees, accuracy: heading.accuracy, timestamp: .now))
+      }
+      headingController.stop(preservingLastReading: true)
+      locationController.start()
+      locationSensor.receive?(.location(TestPhoneLocationSensor.Fix.applePark.location(at: .now)))
+      locationController.stop(preservingLastReading: true)
+    }
     return AnyView(
-      CompassView(drive: drive, onboarding: onboarding, showingSettings: showsSettings)
-        .environment(\.scenePhase, inactive ? .inactive : .active))
+      CompassView(
+        drive: drive, heading: headingController, location: locationController,
+        onboarding: onboarding, showingSettings: showsSettings
+      )
+      .environment(\.scenePhase, inactive ? .inactive : .active))
   }
 
   /// TipKit remembers a shown tip across runs on the same simulator, so each screen gets a tip
@@ -791,14 +782,23 @@ private struct LiveActivityScreen: View {
   var body: some View {
     VStack(spacing: 32) {
       Spacer()
-      LiveActivityExample(presentation: .lockScreen, state: state, title: "Lock Screen")
-      LiveActivityExample(presentation: .carPlay, state: state, title: "CarPlay")
+      captioned("Lock Screen", CompassActivityCard(state: state))
+      // One of CarPlay Dashboard's sizes.
+      captioned(
+        "CarPlay", CompassActivityCard(state: state, isSmall: true).frame(width: 240, height: 78))
       Spacer()
     }
     // The Lock Screen banner is 22 points narrower than the screen.
     .padding(.horizontal, 11)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Color(uiColor: .systemGroupedBackground))
+  }
+
+  private func captioned(_ title: String, _ card: some View) -> some View {
+    VStack(spacing: 8) {
+      Text(title).font(.caption).foregroundStyle(.secondary)
+      card.exampleCard()
+    }
   }
 }
 

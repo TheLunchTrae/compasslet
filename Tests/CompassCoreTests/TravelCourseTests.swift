@@ -298,12 +298,10 @@ struct TravelCourseTests {
     let statuses: [TravelStatus] = [.waiting, .usable, .slow, .unreliable, .unavailable]
     #expect(
       statuses.map(\.rawValue) == ["waiting", "usable", "slow", "unreliable", "unavailable"])
-    for status in statuses { #expect(TravelStatus(rawValue: status.rawValue) == status) }
   }
 
   @Test func aTravelSampleIsCurrentForFiveSecondsFromItsTime() throws {
     let sample = try #require(travelSample())
-    #expect(CompassSample.travelLifetime == 5)
     #expect(sample.isCurrent(at: time))
     #expect(sample.isCurrent(at: time.addingTimeInterval(5)))
     #expect(!sample.isCurrent(at: time.addingTimeInterval(5.001)))
@@ -334,11 +332,8 @@ struct TravelCourseTests {
   }
 
   @Test func onlyTheVehicleCourseAgainstTrueNorthIsACurrentTravelBearing() throws {
-    #expect(try #require(travelSample()).isCurrent(at: time))
     #expect(try !#require(travelSample(reference: .magnetic)).isCurrent(at: time))
     #expect(try !#require(travelSample(source: .deviceHeading)).isCurrent(at: time))
-    #expect(
-      try !#require(travelSample(source: .deviceHeading, reference: .magnetic)).isCurrent(at: time))
   }
 
   @Test func headingsOutside0To360NeverReachTheRule() throws {

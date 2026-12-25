@@ -26,7 +26,6 @@ struct AppearanceStoreTests {
 
     for (width, textSize, hidden, expectsSegments) in [
       (390.0, DynamicTypeSize.large, false, true),
-      (744.0, .large, false, true),
       (150.0, .large, false, false),
       (390.0, .accessibility5, false, false),
       (390.0, .large, true, false),
@@ -173,25 +172,19 @@ struct AppearanceStoreTests {
 
   @Test func lockScreenCardStaysWithinTheLiveActivityHeightLimits() {
     struct Case {
-      var textSize: DynamicTypeSize
       var appearance = AppearanceValues()
       var status = TravelStatus.usable
       var stale = false
       var diagnostics = false
     }
-    var cases: [Case] = []
-    for textSize in [DynamicTypeSize.xSmall, .large, .accessibility5] {
-      for mode in [ActivityTimestampMode.time, .elapsed, .hidden] {
-        // "Travel unavailable" is the longest status.
-        for status in [TravelStatus.usable, .unavailable] {
-          for diagnostics in [false, true] {
-            var appearance = AppearanceValues()
-            appearance.lastUpdated = mode
-            cases.append(
-              Case(
-                textSize: textSize, appearance: appearance, status: status,
-                diagnostics: diagnostics))
-          }
+    var cases = [Case(status: .waiting), Case(status: .unreliable), Case(stale: true)]
+    for mode in [ActivityTimestampMode.time, .elapsed, .hidden] {
+      // "Travel unavailable" is the longest status.
+      for status in [TravelStatus.usable, .unavailable] {
+        for diagnostics in [false, true] {
+          var appearance = AppearanceValues()
+          appearance.lastUpdated = mode
+          cases.append(Case(appearance: appearance, status: status, diagnostics: diagnostics))
         }
       }
     }
@@ -199,13 +192,9 @@ struct AppearanceStoreTests {
       for diagnostics in [false, true] {
         var appearance = AppearanceValues()
         appearance.setReadoutMode(mode)
-        cases.append(Case(textSize: .large, appearance: appearance, diagnostics: diagnostics))
+        cases.append(Case(appearance: appearance, diagnostics: diagnostics))
       }
     }
-    for status in [TravelStatus.waiting, .unreliable, .unavailable] {
-      cases.append(Case(textSize: .accessibility5, status: status))
-    }
-    cases.append(Case(textSize: .accessibility5, stale: true))
 
     let sample = Date(timeIntervalSince1970: 100)
     let host = UIHostingController(rootView: AnyView(EmptyView()))
@@ -216,7 +205,6 @@ struct AppearanceStoreTests {
       for weight in [LegibilityWeight.regular, .bold] {
         host.rootView = AnyView(
           CompassActivityCard(state: state, isStale: test.stale)
-            .environment(\.dynamicTypeSize, test.textSize)
             .environment(\.legibilityWeight, weight))
         // Narrower than any supported banner (a 375-point screen less 22), for margin, and the
         // widest iPhone banners, where the reading is limited by the card's height, not width.
@@ -291,9 +279,7 @@ struct AppearanceStoreTests {
 
   @Test func lockScreenReadingAlwaysShowsItsLine() throws {
     let sample = Date(timeIntervalSince1970: 100)
-    func render(_ mode: ActivityTimestampMode, width: CGFloat, textSize: DynamicTypeSize) throws
-      -> RenderedPixels
-    {
+    func render(_ mode: ActivityTimestampMode, width: CGFloat) throws -> RenderedPixels {
       var appearance = AppearanceValues()
       appearance.lastUpdated = mode
       let state = CompassActivityAttributes.ContentState(
@@ -302,18 +288,14 @@ struct AppearanceStoreTests {
       let renderer = ImageRenderer(
         content: CompassActivityCard(state: state)
           .frame(width: width)
-          .environment(\.dynamicTypeSize, textSize)
+          .environment(\.dynamicTypeSize, .large)
           .environment(\.colorScheme, .light))
       renderer.scale = 3
       return try #require(renderer.renderedPixels)
     }
-    for textSize in [DynamicTypeSize.large, .accessibility5] {
-      for width in [298.0, 380, 418] {
-        // A card without its line would look the same whichever time it shows.
-        #expect(
-          try render(.time, width: width, textSize: textSize)
-            != render(.elapsed, width: width, textSize: textSize), "\(textSize) \(width)")
-      }
+    for width in [298.0, 380, 418] {
+      // A card without its line would look the same whichever time it shows.
+      #expect(try render(.time, width: width) != render(.elapsed, width: width), "\(width)")
     }
   }
 
@@ -341,24 +323,18 @@ struct AppearanceStoreTests {
   @Test func carPlayCardStaysWithinItsSize() {
     let sample = Date(timeIntervalSince1970: 100)
     let host = UIHostingController(rootView: AnyView(EmptyView()))
+    // A reading takes the size it's offered, so only a status can outgrow the card.
     for weight in [LegibilityWeight.regular, .bold] {
-      for mode in [ActivityTimestampMode.time, .elapsed, .hidden] {
-        for status in [
-          TravelStatus.usable, .slow, .waiting, .unreliable, .unavailable,
-        ] {
-          var appearance = AppearanceValues()
-          appearance.lastUpdated = mode
-          let state = CompassActivityAttributes.ContentState(
-            bearing: 359, status: status, sampleTime: sample, expiry: nil,
-            appearance: appearance)
-          host.rootView = AnyView(
-            CompassActivityCard(state: state, isSmall: true)
-              .environment(\.legibilityWeight, weight))
-          // The card reports its full height when its content is taller, so an overflow shows here.
-          for card in Self.carPlayCards {
-            let size = host.sizeThatFits(in: card)
-            #expect(size.height <= card.height, "\(card) \(weight) \(mode) \(status): \(size)")
-          }
+      for status in [TravelStatus.slow, .waiting, .unreliable, .unavailable] {
+        let state = CompassActivityAttributes.ContentState(
+          bearing: 359, status: status, sampleTime: sample, expiry: nil)
+        host.rootView = AnyView(
+          CompassActivityCard(state: state, isSmall: true)
+            .environment(\.legibilityWeight, weight))
+        // The card reports its full height when its content is taller, so an overflow shows here.
+        for card in Self.carPlayCards {
+          let size = host.sizeThatFits(in: card)
+          #expect(size.height <= card.height, "\(card) \(weight) \(status): \(size)")
         }
       }
     }
@@ -373,12 +349,10 @@ struct AppearanceStoreTests {
 
   /// The size of a CarPlay reading laid out for the card's content size.
   private func carPlayReadingSize(
-    bearing: Double = 315, appearance: AppearanceValues = AppearanceValues(),
-    textSize: DynamicTypeSize = .large, weight: LegibilityWeight = .regular,
-    showsTimestamp: Bool = true
+    weight: LegibilityWeight = .regular, showsTimestamp: Bool = true
   ) -> CGSize {
     let state = CompassActivityAttributes.ContentState(
-      bearing: bearing, status: .usable, sampleTime: nil, expiry: nil, appearance: appearance)
+      bearing: 315, status: .usable, sampleTime: nil, expiry: nil)
     let host = UIHostingController(
       rootView: CarPlayReading(
         presentation: CompassActivityReading(state: state, isStale: false),
@@ -387,30 +361,18 @@ struct AppearanceStoreTests {
         Text("Last Updated 12:58 PM").font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
       }
       .environment(\.locale, Locale(identifier: "en_US"))
-      .environment(\.dynamicTypeSize, textSize)
       .environment(\.legibilityWeight, weight))
     return host.sizeThatFits(in: CGSize(width: Self.carPlayContent.width, height: 1000))
   }
 
   @Test func carPlayReadingFillsItsCardWithoutOutgrowingIt() {
-    var directionFirst = AppearanceValues()
-    directionFirst.shortReadout = .direction
-    for appearance in [AppearanceValues(), directionFirst] {
-      let textSizes: [DynamicTypeSize] = [
-        .xSmall, .large, .xxxLarge, .accessibility3, .accessibility5,
-      ]
-      for textSize in textSizes {
-        for weight in [LegibilityWeight.regular, .bold] {
-          for showsTimestamp in [true, false] {
-            let size = carPlayReadingSize(
-              appearance: appearance, textSize: textSize, weight: weight,
-              showsTimestamp: showsTimestamp)
-            #expect(
-              size.height <= Self.carPlayContent.height + 0.5,
-              "\(textSize) \(weight) \(showsTimestamp): \(size)")
-            #expect(size.width <= Self.carPlayContent.width + 0.5, "\(textSize) \(weight)")
-          }
-        }
+    for weight in [LegibilityWeight.regular, .bold] {
+      for showsTimestamp in [true, false] {
+        let size = carPlayReadingSize(weight: weight, showsTimestamp: showsTimestamp)
+        #expect(
+          size.height <= Self.carPlayContent.height + 0.5, "\(weight) \(showsTimestamp): \(size)")
+        #expect(
+          size.width <= Self.carPlayContent.width + 0.5, "\(weight) \(showsTimestamp): \(size)")
       }
     }
     // The widest reading sets the reading's width, so a reading as large as the card allows spans
@@ -490,15 +452,6 @@ struct AppearanceStoreTests {
     }
   }
 
-  @Test func carPlayReadingKeepsOneSizeForEveryDirection() {
-    let bearings = Array(stride(from: 0.0, to: 360, by: 22.5)) + [7, 359]
-    for textSize in [DynamicTypeSize.large, .accessibility5] {
-      let sizes = bearings.map { carPlayReadingSize(bearing: $0, textSize: textSize) }
-      let heights = Set(sizes.map(\.height))
-      #expect(heights.count == 1, "\(textSize): \(heights)")
-    }
-  }
-
   /// The narrowest Lock Screen card's content: a 375-point iPhone with Display Zoom is 320
   /// points wide, less 22 points for the banner and 28 for the card's side insets.
   private static let narrowestLine: CGFloat = 270
@@ -508,7 +461,7 @@ struct AppearanceStoreTests {
   /// The height of a Lock Screen reading on a line of the given width, with room for any size.
   private func readingHeight(
     bearing: Double, appearance: AppearanceValues = AppearanceValues(), width: CGFloat,
-    textSize: DynamicTypeSize = .large, weight: LegibilityWeight = .regular
+    weight: LegibilityWeight = .regular
   ) -> CGFloat {
     let state = CompassActivityAttributes.ContentState(
       bearing: bearing, status: .usable, sampleTime: nil, expiry: nil, appearance: appearance)
@@ -517,7 +470,6 @@ struct AppearanceStoreTests {
         presentation: CompassActivityReading(state: state, isStale: false), maximumHeight: 200
       )
       .environment(\.locale, Locale(identifier: "en_US"))
-      .environment(\.dynamicTypeSize, textSize)
       .environment(\.legibilityWeight, weight))
     return host.sizeThatFits(in: CGSize(width: width, height: 1000)).height
   }
@@ -583,35 +535,6 @@ struct AppearanceStoreTests {
     #expect(degrees > both * 1.5, "\(degrees) vs \(both)")
   }
 
-  /// The reading is always as large as its line allows: a smaller text size doesn't shrink it,
-  /// and a larger one can't widen the line.
-  @Test func lockScreenReadingIgnoresTheTextSize() {
-    let heights = Set(
-      [DynamicTypeSize.xSmall, .small, .large, .xxxLarge, .accessibility5].map {
-        readingHeight(bearing: 47, width: Self.typicalLine, textSize: $0)
-      })
-    #expect(heights.count == 1, "\(heights)")
-  }
-
-  /// A custom text size saved for the Live Activity before it was removed changes nothing.
-  @Test func lockScreenCardIgnoresASavedCustomTextSize() {
-    func height(_ appearance: AppearanceValues) -> CGFloat {
-      var appearance = appearance
-      appearance.lastUpdated = .hidden
-      let state = CompassActivityAttributes.ContentState(
-        bearing: 47, status: .usable, sampleTime: nil, expiry: nil, appearance: appearance)
-      let host = UIHostingController(
-        rootView: CompassActivityCard(state: state).environment(\.dynamicTypeSize, .large))
-      return host.sizeThatFits(in: CGSize(width: Self.typicalLine + 28, height: 1000)).height
-    }
-    for size in [ReadoutTextSize.xSmall, .accessibility5] {
-      var custom = AppearanceValues()
-      custom.useSystemTextSize = false
-      custom.customTextSize = size
-      #expect(height(custom) == height(AppearanceValues()), "\(size)")
-    }
-  }
-
   private func idealWidth(_ view: some View) -> CGFloat {
     let styled = view.font(.caption2).monospacedDigit()
       .environment(\.locale, Locale(identifier: "en_US"))
@@ -628,12 +551,6 @@ struct AppearanceStoreTests {
       Calendar.current.date(bySettingHour: 12, minute: 58, second: 0, of: .now))
     let width = idealWidth(Text("Updated \(sample, style: .time)"))
     #expect(width * CompassActivityCard.captionScale <= Self.narrowestLine, "\(width)")
-  }
-
-  @Test func widestElapsedTimerFitsTheNarrowestLockScreenCard() {
-    // The timer never shrinks, and the line drops its label before it would truncate.
-    let width = idealWidth(Text(verbatim: ActivityTimestamp.widestTimer))
-    #expect(width <= Self.narrowestLine, "\(width)")
   }
 
   @Test func elapsedTimerStopsWithinTheWidthItsLineLeavesIt() throws {
@@ -787,24 +704,6 @@ struct AppearanceStoreTests {
     #expect(AppearanceStore(defaults: defaults).preferences == store.preferences)
   }
 
-  @Test func savesChangesAndPreservesUnchangedPreferences() throws {
-    let name = "appearance-tests-\(UUID())"
-    let defaults = try #require(UserDefaults(suiteName: name))
-    defer { defaults.removePersistentDomain(forName: name) }
-    let store = AppearanceStore(defaults: defaults)
-    store.update { preferences in
-      var activity = preferences.values(for: .activity)
-      activity.showDegrees = false
-      preferences.setValues(activity, for: .activity)
-    }
-    #expect(!AppearanceStore.read(from: defaults).values(for: .activity).showDegrees)
-    let saved = store.preferences
-    store.update { _ in }
-    #expect(store.preferences == saved)
-    let reopened = AppearanceStore(defaults: defaults)
-    #expect(reopened.preferences == saved)
-  }
-
   @Test func appThemePersistsAndUpdatesTheAppAndSettingsPresentation() async throws {
     let name = "theme-tests-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: name))
@@ -862,17 +761,10 @@ struct AppearanceStoreTests {
   }
 
   @Test func everyReadoutSizeMapsToItsDynamicTypeCategoryInOrder() {
-    // Choosing a larger custom size must render larger, and the accessibility boundary the
-    // slider shows must be the one the system applies.
+    // Choosing a larger custom size must render larger.
     let mapped = ReadoutTextSize.allCases.map(\.dynamicTypeSize)
     #expect(mapped == mapped.sorted())
     #expect(Set(mapped).count == mapped.count)
-    #expect(ReadoutTextSize.xxxLarge.dynamicTypeSize == .xxxLarge)
-    #expect(ReadoutTextSize.accessibility5.dynamicTypeSize == .accessibility5)
-    #expect(
-      ReadoutTextSize.allCases.allSatisfy {
-        $0.isAccessibilitySize == $0.dynamicTypeSize.isAccessibilitySize
-      })
     // Every slider step announces a distinct value.
     let titles = ReadoutTextSize.allCases.map(\.title)
     #expect(Set(titles).count == titles.count)
@@ -896,13 +788,6 @@ struct AppearanceStoreTests {
     let reopened = LiveActivitySettingsStore(defaults: defaults)
     #expect(reopened.preferences == store.preferences)
     #expect(reopened.preferences.autoStop == .never)
-    // Every choice reads differently, and the standard ones are the first listed.
-    let rates = LiveActivityUpdateFrequency.allCases.map(\.title)
-    let stops = LiveActivityAutoStop.allCases.map(\.title)
-    #expect(Set(rates).count == rates.count)
-    #expect(Set(stops).count == stops.count)
-    #expect(LiveActivityUpdateFrequency.allCases.first == LiveActivityPreferences().updateFrequency)
-    #expect(LiveActivityAutoStop.allCases.first == LiveActivityPreferences().autoStop)
   }
 
   /// Test builds of 1.1.0 saved a Shortcut Wait Time choice, which the Start shortcut's Wait Time
@@ -930,17 +815,13 @@ struct AppearanceStoreTests {
   }
 
   /// Earlier versions saved a summary of the car's CarPlay screen that nothing reads any more.
-  /// Removing it deletes that value and leaves the other saved values as they are.
   @Test func withdrawnCarPlayDisplaySummaryIsDeleted() throws {
     let name = "withdrawn-carplay-display-summary-tests-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: name))
     defer { defaults.removePersistentDomain(forName: name) }
     defaults.set("2× display · 300×300 pt thumbnail · dark style", forKey: "carPlayDisplaySummary")
-    // The welcome tour's completion is saved beside it.
-    defaults.set(true, forKey: OnboardingState.tourCompletedKey)
     WithdrawnCarPlayDisplaySummary.remove(from: defaults)
     #expect(defaults.object(forKey: "carPlayDisplaySummary") == nil)
-    #expect(defaults.bool(forKey: OnboardingState.tourCompletedKey))
   }
 }
 

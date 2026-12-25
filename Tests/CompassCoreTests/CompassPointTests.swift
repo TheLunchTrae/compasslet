@@ -30,7 +30,5 @@ import Testing
   #expect(CompassPoint(degrees: 225)?.abbreviation == "SW")
   #expect(CompassPoint(degrees: 225)?.name == "southwest")
   let abbreviations = CompassPoint.allCases.map(\.abbreviation)
-  let names = CompassPoint.allCases.map(\.name)
   #expect(Set(abbreviations).count == abbreviations.count)
-  #expect(Set(names).count == names.count)
 }

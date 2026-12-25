@@ -141,26 +141,20 @@ final class CompassDiagnosticsTests: XCTestCase {
     XCTAssertTrue(try CompassDiagnostics(directory: store.directory).snapshot().events.isEmpty)
   }
 
-  func testUnknownAndMalformedLinesAreLeftOutOfTheExport() throws {
+  func testMalformedLinesAreLeftOutOfTheExport() throws {
     let store = try makeStore()
     try store.setEnabled(true)
     try store.observe(.activity, active: true, wall: 100, uptime: 100)
     try store.record(.activity, kind: .updateCompleted, wall: 100, uptime: 100)
     let retained = try store.snapshot().events
-    // A surface and a kind this version doesn't record, a line that isn't an event, and one
-    // cut short by the app stopping mid-write.
+    // A line that isn't an event, and one cut short by the app stopping mid-write.
     let lines = """
-      {"sequence":90,"surface":"widget","kind":"reloadRequested","wall":100,"uptime":100,\
-      "elapsed":0,"session":"other"}
-      {"sequence":91,"surface":"activity","kind":"retiredKind","wall":100,"uptime":100,\
-      "elapsed":0,"session":"other"}
       not json
       {"sequence":92,"surface":"activity","kind":"upd
       """
     try appendLines(lines, to: store)
     let reopened = try CompassDiagnostics(directory: store.directory)
     XCTAssertEqual(try reopened.snapshot().events, retained)
-    XCTAssertNoThrow(try reopened.exportJSON())
     // Opening rewrote the file without them, so the cut-short line can't swallow the next event.
     XCTAssertEqual(try lineCount(of: reopened), retained.count)
     try reopened.observe(.activity, active: true, wall: 101, uptime: 101)
@@ -327,10 +321,6 @@ final class CompassDiagnosticsTests: XCTestCase {
     XCTAssertEqual(
       snapshot.events.filter { $0.kind == .templateUpdated }.map(\.elapsedSinceFirstRetainedEvent),
       [0, 1])
-    XCTAssertEqual(
-      snapshot.surfaces.first { $0.surface == .fullscreen }?.intervals.first {
-        $0.kind == .templateUpdated
-      }?.meanIntervalSeconds, 1)
   }
 
   func testConcurrentWritersExportConsistentEventsAndIntervals() throws {

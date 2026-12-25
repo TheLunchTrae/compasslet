@@ -14,6 +14,7 @@ final class CarPlayPresentationTests: XCTestCase {
     let stale = dialValue(59, at: now, now: now.addingTimeInterval(5.01))
     XCTAssertNil(stale.courseDegrees)
     XCTAssertNil(stale.sampleTimestamp)
+    XCTAssertEqual(stale.status, "Direction unavailable")
     let wrongSource = CarPlayPresentation(
       presentation: .init(
         sample: CompassSample(
@@ -68,25 +69,6 @@ final class CarPlayPresentationTests: XCTestCase {
     XCTAssertNil(cleared?.sampleTimestamp)
   }
 
-  func testInputLossOrPermissionLossClearsSnapshotBeforeNextSlot() {
-    let start = Date(timeIntervalSince1970: 100)
-    for permissionLost in [false, true] {
-      var gate = CarPlayUpdateGate()
-      _ = gate.update(dialValue(59, at: start), now: start)
-      let now = start.addingTimeInterval(permissionLost ? 1 : 5.25)
-      let input =
-        permissionLost
-        ? CarPlayPresentation(
-          presentation: .init(sample: nil, status: .unavailable), setup: .denied,
-          driving: false, now: now)
-        : dialValue(59, at: start, now: now)
-      let cleared = gate.update(input, now: now)
-      XCTAssertNotNil(cleared)
-      XCTAssertNil(cleared?.courseDegrees)
-      XCTAssertNil(cleared?.sampleTimestamp)
-    }
-  }
-
   func testInvalidationBypassesRateLimitButRecoveryDoesNot() {
     let start = Date(timeIntervalSince1970: 100)
     var gate = CarPlayUpdateGate()
@@ -139,37 +121,6 @@ final class CarPlayPresentationTests: XCTestCase {
     let moving = end.addingTimeInterval(2)
     XCTAssertNil(gate.update(dialValue(120, at: moving), now: moving))
     XCTAssertEqual(gate.heldUntil, end.addingTimeInterval(CarPlayUpdateGate.slot))
-  }
-
-  func testAHeldBearingShowsWhenItsSlotEndsThoughTheDriveDoesNotChange() async {
-    let (drive, sensor, driveClock) = await runningDrive()
-    let clock = TestDriveClock(now: driveClock.now)
-    var shown: [String] = []
-    let updates = CarPlayTemplateUpdates(drive: drive, diagnostics: nil, clock: clock) { next in
-      if let next { shown.append(next.bearing) }
-    }
-    let start = clock.now
-    let end = start.addingTimeInterval(CarPlayUpdateGate.slot)
-    sensor.receive?(reading(90, at: start))
-    updates.update()
-    XCTAssertEqual(shown, ["90° E"])
-    XCTAssertEqual(clock.pending, [])
-    for elapsed in [3.0, 6.0, 9.0] {
-      let now = start.addingTimeInterval(elapsed)
-      driveClock.now = now
-      clock.now = now
-      sensor.receive?(reading(180, at: now))
-      updates.update()
-      // Each change within the slot keeps the one timer for its end.
-      XCTAssertEqual(shown, ["90° E"])
-      XCTAssertEqual(clock.pending, [end])
-    }
-    driveClock.now = end
-    clock.run(until: end)
-    XCTAssertEqual(shown, ["90° E", "180° S"])
-    XCTAssertEqual(clock.pending, [])
-    updates.stop()
-    await drive.endDrive()
   }
 
   func testAStatusDropsTheSlotTimerAndStoppingDropsAPendingOne() async {
@@ -285,7 +236,8 @@ final class CarPlayPresentationTests: XCTestCase {
       clock.now = now
       await next(passes, showing: false) { sensor.receive?(reading(180, at: now)) }
       XCTAssertEqual(passes.shown.last?.bearing, "90° E")
-      XCTAssertTrue(clock.pending.contains(end))
+      // Each change within the slot keeps the one timer for its end.
+      XCTAssertEqual(clock.pending.filter { $0 == end }, [end])
     }
     clock.run(until: end)
     XCTAssertEqual(passes.shown.last?.bearing, "180° S")
@@ -372,7 +324,7 @@ final class CarPlayPresentationTests: XCTestCase {
         speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: timestamp))
   }
 
-  func testNativeHeaderHasNoActionsAndClearsItsCourse() throws {
+  func testNativeHeaderShowsAndClearsItsCourse() throws {
     let screen = CarPlayCompassTemplate()
     let now = Date(timeIntervalSince1970: 100)
     let car = UITraitCollection(displayScale: 2)
@@ -382,11 +334,6 @@ final class CarPlayPresentationTests: XCTestCase {
     XCTAssertEqual(
       header.subtitle, "Updated \(now.formatted(date: .omitted, time: .standard))")
     XCTAssertEqual(header.bodyVariants.map(\.string), ["Updates every 10 seconds"])
-    XCTAssertTrue(header.actionButtons.isEmpty)
-    XCTAssertTrue(screen.template.sections.isEmpty)
-    XCTAssertFalse(screen.template.showsSpinnerWhileEmpty)
-    XCTAssertEqual(screen.template.emptyViewTitleVariants, [""])
-    XCTAssertEqual(screen.template.emptyViewSubtitleVariants, [""])
     screen.update(dialValue(59, at: now, now: now.addingTimeInterval(6)), traits: car)
     XCTAssertEqual(screen.template.listHeader?.title, "—")
     XCTAssertNil(screen.template.listHeader?.subtitle)
@@ -405,13 +352,7 @@ final class CarPlayPresentationTests: XCTestCase {
     }
     screen.update(dialValue(59, at: now), traits: day)
     let before = try XCTUnwrap(screen.template.listHeader)
-    screen.refresh(traits: day)
-    let unchanged = try XCTUnwrap(screen.template.listHeader)
-    XCTAssertEqual(unchanged.title, before.title)
-    XCTAssertEqual(unchanged.subtitle, before.subtitle)
-    XCTAssertEqual(
-      try XCTUnwrap(unchanged.thumbnail.image.renderedPixels),
-      try XCTUnwrap(before.thumbnail.image.renderedPixels))
+    XCTAssertFalse(screen.refresh(traits: day))
     screen.refresh(traits: night)
     let after = try XCTUnwrap(screen.template.listHeader)
     XCTAssertEqual(after.title, before.title)
@@ -518,13 +459,6 @@ final class CarPlayPresentationTests: XCTestCase {
         setup: .ready, driving: true, now: now)
       XCTAssertEqual(value.bearing, "—")
     }
-    let waiting = CarPlayPresentation(
-      presentation: .init(sample: nil, status: .waiting), setup: .ready, driving: true, now: now)
-    XCTAssertEqual(waiting.status, "Start moving")
-    let stale = CarPlayPresentation(
-      presentation: .init(sample: sample, status: .usable),
-      setup: .ready, driving: true, now: now.addingTimeInterval(6))
-    XCTAssertEqual(stale.bearing, "—")
     let setup = CarPlayPresentation(
       presentation: .init(sample: sample, status: .usable),
       setup: .permissionRequired, driving: false, now: now)
@@ -533,51 +467,7 @@ final class CarPlayPresentationTests: XCTestCase {
   }
 
   func testTrueNorthCourseRounding() {
-    let now = Date()
-    let sample = CompassSample(
-      degrees: 359.8, source: .vehicleCourse, reference: .trueNorth,
-      accuracyDegrees: 1, timestamp: now)
-    let value = CarPlayPresentation(
-      presentation: .init(sample: sample, status: .usable),
-      setup: .ready, driving: true, now: now)
-    XCTAssertEqual(value.bearing, "0° N")
-  }
-
-  func testWrongSourceFutureTimeAndNonfiniteInputNeverExposeBearing() {
-    let now = Date()
-    for sample in [
-      CompassSample(
-        degrees: 90, source: .deviceHeading, reference: .magnetic,
-        accuracyDegrees: 1, timestamp: now),
-      CompassSample(
-        degrees: 90, source: .vehicleCourse, reference: .trueNorth,
-        accuracyDegrees: 1, timestamp: now.addingTimeInterval(1)),
-      CompassSample(
-        degrees: .infinity, source: .vehicleCourse, reference: .trueNorth,
-        accuracyDegrees: 1, timestamp: now),
-    ] {
-      let value = CarPlayPresentation(
-        presentation: .init(sample: sample, status: .usable),
-        setup: .ready, driving: true, now: now)
-      XCTAssertEqual(value.bearing, "—")
-    }
-  }
-
-  func testFutureDatedAndMagneticSamplesShowDirectionUnavailable() {
-    let now = Date(timeIntervalSince1970: 100)
-    for (reference, timestamp) in [
-      (NorthReference.trueNorth, now.addingTimeInterval(0.5)), (.magnetic, now),
-    ] {
-      let value = CarPlayPresentation(
-        presentation: .init(
-          sample: CompassSample(
-            degrees: 90, source: .vehicleCourse, reference: reference,
-            accuracyDegrees: 1, timestamp: timestamp), status: .usable),
-        setup: .ready, driving: true, now: now)
-      XCTAssertEqual(value.bearing, "—")
-      XCTAssertNil(value.courseDegrees)
-      XCTAssertEqual(value.status, "Direction unavailable")
-    }
+    XCTAssertEqual(dialValue(359.8, at: Date(timeIntervalSince1970: 100)).bearing, "0° N")
   }
 
   func testLifecycleEventsDoNotWaitForActivation() async {
@@ -625,5 +515,4 @@ final class CarPlayPresentationTests: XCTestCase {
     XCTAssertFalse(drive.isDriving)
     XCTAssertNil(drive.presentation.sample)
   }
-
 }

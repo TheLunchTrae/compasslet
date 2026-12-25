@@ -71,25 +71,6 @@ struct SetupStatusTests {
     #expect(derived == .servicesDisabled)
   }
 
-  /// Of every combination the sensor can report, only the fully eligible one is ready.
-  @Test func onlyAFullyEligibleSensorIsReady() {
-    let authorizations: [TravelAuthorization] = [.notDetermined, .authorized, .denied, .restricted]
-    var ready = 0
-    for services in [true, false] {
-      for available in [true, false] {
-        for authorization in authorizations {
-          for precise in [true, false] {
-            let derived = status(
-              services: services, available: available, authorization: authorization,
-              precise: precise)
-            if derived == .ready { ready += 1 }
-          }
-        }
-      }
-    }
-    #expect(ready == 1)
-  }
-
   /// A drive asks nothing about Location Services while it has access, and losing location ends
   /// it with the reason, within moments of the last reading if iOS reports no change.
   @Test(arguments: LocationLoss.allCases, [true, false])

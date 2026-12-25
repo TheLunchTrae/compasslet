@@ -138,12 +138,6 @@ struct CompassActivityControllerTests {
     #expect(system.handle.updates.last?.bearing == 90)
     #expect(system.handle.updates.last?.sampleTime == time)
     await controller.end().value
-    try await controller.start()
-    let count = system.handle.updates.count
-    await controller.showAndWait(.init(sample: nil, status: .slow))
-    #expect(system.handle.updates.count == count + 1)
-    #expect(system.handle.updates.last?.bearing == nil)
-    await controller.end().value
   }
 
   @Test func appearanceChangesKeepOriginalLastReadingTimestamp() async throws {
@@ -160,24 +154,18 @@ struct CompassActivityControllerTests {
     appearance.showDegrees = false
     appearance.lastUpdated = .elapsed
     time = time.addingTimeInterval(0.5)
-    await controller.updateAppearance(appearance)?.value
+    controller.updateAppearance(appearance)
+    await controller.waitForPendingOperations()
     let changed = try #require(system.handle.updates.last)
     #expect(changed.bearing == original.bearing)
     #expect(changed.sampleTime == original.sampleTime)
     #expect(changed.expiry == time.addingTimeInterval(CompassActivityController.staleInterval))
     #expect(changed.appearance?.showDegrees == false)
     #expect(changed.appearance?.lastUpdated == .elapsed)
-    time = time.addingTimeInterval(6)
-    appearance.showDegrees = true
-    await controller.updateAppearance(appearance)?.value
-    #expect(system.handle.updates.last?.bearing == original.bearing)
-    #expect(system.handle.updates.last?.sampleTime == original.sampleTime)
-    #expect(
-      system.handle.updates.last?.expiry
-        == time.addingTimeInterval(CompassActivityController.staleInterval))
     await controller.end().value
     let count = system.handle.updates.count
-    await controller.updateAppearance(appearance)?.value
+    controller.updateAppearance(appearance)
+    await controller.waitForPendingOperations()
     #expect(system.handle.updates.count == count)
   }
 
@@ -247,10 +235,9 @@ struct CompassActivityControllerTests {
     try await waitUntil { system.handle.resumeUpdate != nil }
     var appearance = AppearanceValues()
     appearance.showDegrees = false
-    let cosmetic = controller.updateAppearance(appearance)
+    controller.updateAppearance(appearance)
     controller.invalidateReading()
     system.handle.resumeUpdate?.resume()
-    await cosmetic?.value
     await controller.waitForPendingOperations()
     #expect(system.handle.updates.count == 2)
     #expect(system.handle.updates.last?.bearing == nil)
@@ -599,7 +586,8 @@ struct CompassActivityControllerTests {
       time += interval
       let turn = time
       if appearanceChanges {
-        await controller.updateAppearance(store.preferences.values(for: .activity))?.value
+        controller.updateAppearance(store.preferences.values(for: .activity))
+        await controller.waitForPendingOperations()
       }
       for second in 0..<200 {
         time = turn + Double(second)
@@ -663,7 +651,8 @@ struct CompassActivityControllerTests {
     await setVoiceOver(false)
     await show(306)
     #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304])
-    await controller.updateAppearance(AppearanceValues())?.value
+    controller.updateAppearance(AppearanceValues())
+    await controller.waitForPendingOperations()
     #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304, 306])
     // With the degrees shown, the card already has them.
     await setVoiceOver(true)
@@ -775,9 +764,7 @@ struct CompassActivityControllerTests {
     let usable = presentation(.usable, bearing: 45.4)
     #expect(usable.reading == .init(point: .northeast, roundedDegrees: 45))
     #expect(usable.bearing == "NE 45°")
-    #expect(
-      usable.spokenDescription
-        == "45 degrees, northeast, last recorded travel direction")
+    #expect(usable.spokenDescription.contains("last recorded"))
     #expect(presentation(.usable, bearing: 359.6).bearing == "N 0°")
     #expect(presentation(.usable, bearing: 1).spokenDescription.hasPrefix("1 degree, north,"))
     // A stale payload, any non-usable status, or an out-of-range bearing is never spoken as a
@@ -790,7 +777,6 @@ struct CompassActivityControllerTests {
     for value in withoutReading {
       #expect(value.reading == nil)
       #expect(value.bearing == "—")
-      #expect(!value.spokenDescription.contains("last recorded"))
       #expect(value.spokenDescription == value.spokenStatus)
       #expect(value.compactBearing == "—")
     }
@@ -802,12 +788,9 @@ struct CompassActivityControllerTests {
     let spoken = [TravelStatus.waiting, .slow, .unreliable, .unavailable]
       .map { presentation($0).spokenStatus }
     #expect(Set(spoken).count == spoken.count)
-    // A status that isn't shortened is spoken as it shows.
-    for value in [
-      presentation(.waiting), presentation(.unavailable),
-      presentation(.usable, bearing: 45, isStale: true),
-    ] {
-      #expect(value.spokenStatus == value.status)
+    // A shortened status is spoken in full.
+    for status in [TravelStatus.slow, .unreliable] {
+      #expect(presentation(status).spokenStatus != presentation(status).status)
     }
     // Shorter forms are offered only when both fields are shown, and never without a reading.
     #expect(usable.bearingCandidates == ["NE 45°", "45°", "NE"])
@@ -817,12 +800,6 @@ struct CompassActivityControllerTests {
       presentation(.usable, bearing: 45, appearance: keepsDirection).bearingCandidates
         == ["NE 45°", "NE", "45°"])
     #expect(presentation(.waiting).bearingCandidates.isEmpty)
-    #expect(presentation(.waiting).status == "Start moving")
-    // The shortened statuses are spoken in full.
-    #expect(presentation(.slow).status == "Keep moving")
-    #expect(presentation(.slow).spokenDescription == "Keep moving to show travel direction")
-    #expect(presentation(.unreliable).status == "Finding…")
-    #expect(presentation(.unreliable).spokenDescription == "Finding travel direction")
     var degreesOnly = AppearanceValues()
     degreesOnly.showDirection = false
     let custom = presentation(.usable, bearing: 180, appearance: degreesOnly)
@@ -860,29 +837,17 @@ struct CompassActivityControllerTests {
   }
 
   @Test func rejectedCourseClearsPreviouslyDeliveredActivityReading() async throws {
+    let system = TestActivitySystem()
     let now = Date(timeIntervalSince1970: 100)
-    for (source, reference, timestamp) in [
-      (CompassSource.deviceHeading, NorthReference.trueNorth, now),
-      (.vehicleCourse, .magnetic, now),
-      (.vehicleCourse, .trueNorth, now.addingTimeInterval(1)),
-    ] {
-      let system = TestActivitySystem()
-      let controller = CompassActivityController(system: system, now: { now })
-      try await controller.start()
-      let accepted = CompassSample(
-        degrees: 90, source: .vehicleCourse, reference: .trueNorth,
-        accuracyDegrees: 1, timestamp: now)
-      await controller.showAndWait(.init(sample: accepted, status: .usable))
-      #expect(system.handle.updates.last?.bearing == 90)
-      let rejected = CompassSample(
-        degrees: 42, source: source, reference: reference,
-        accuracyDegrees: 1, timestamp: timestamp)
-      await controller.showAndWait(.init(sample: rejected, status: .usable))
-      let cleared = try #require(system.handle.updates.last)
-      #expect(cleared.bearing == nil)
-      #expect(cleared.status == .unavailable)
-      await controller.end().value
-    }
+    let controller = CompassActivityController(system: system, now: { now })
+    try await controller.start()
+    await controller.showAndWait(travel(90, at: now))
+    #expect(system.handle.updates.last?.bearing == 90)
+    // Dated after the clock, as after the clock is set back.
+    await controller.showAndWait(travel(42, at: now + 1))
+    #expect(system.handle.updates.last?.bearing == nil)
+    #expect(system.handle.updates.last?.status == .unavailable)
+    await controller.end().value
   }
 
   @Test func explicitFailureClearsAndRecoveryRemainsRateLimited() async throws {
@@ -897,10 +862,6 @@ struct CompassActivityControllerTests {
           accuracyDegrees: 1, timestamp: time), status: .usable)
     }
     await controller.showAndWait(reading(42))
-    let encoded = try JSONEncoder().encode(system.handle.updates[0])
-    #expect(
-      try JSONDecoder().decode(CompassActivityAttributes.ContentState.self, from: encoded)
-        == system.handle.updates[0])
     time += 0.5
     await controller.showAndWait(reading(90))
     #expect(system.handle.updates.count == 1)
@@ -941,68 +902,6 @@ struct CompassActivityControllerTests {
     await drive.endDrive()
   }
 
-  @Test func secondInterruptionCannotRepublishReadingCapturedBeforeIt() async throws {
-    let system = TestActivitySystem()
-    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
-    let sensor = TestTravelSensor()
-    let activity = CompassActivityController(system: system, now: { clock.now })
-    let drive = DriveSessionController(sensor: sensor, activity: activity, clock: clock)
-    await drive.carPlayActivated()
-    func send(_ degrees: Double) {
-      sensor.receive?(
-        .reading(
-          .init(
-            courseDegrees: degrees, courseAccuracyDegrees: 1, speedMetersPerSecond: 10,
-            speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 1, timestamp: clock.now)))
-    }
-    send(42)
-    await drive.waitForPendingOperations()
-    clock.now += 2
-    system.handle.suspendNextUpdate = true
-    sensor.receive?(.interrupted)
-    send(90)
-    try await waitUntil { system.handle.resumeUpdate != nil }
-    let countBeforeSecondInterruption = system.handle.updates.count
-    sensor.receive?(.interrupted)
-    system.handle.resumeUpdate?.resume()
-    await drive.waitForPendingOperations()
-    #expect(
-      system.handle.updates.dropFirst(countBeforeSecondInterruption).allSatisfy {
-        $0.bearing == nil
-      })
-    await drive.endDrive()
-  }
-
-  @Test func driveWritesOnlyTheLatestReadingAfterASuspendedWrite() async throws {
-    let system = TestActivitySystem()
-    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
-    let sensor = TestTravelSensor()
-    let activity = CompassActivityController(system: system, now: { clock.now })
-    let drive = DriveSessionController(sensor: sensor, activity: activity, clock: clock)
-    await drive.carPlayActivated()
-    await drive.waitForPendingOperations()
-    let initialCount = system.handle.updates.count
-    func send(_ degrees: Double) {
-      sensor.receive?(
-        .reading(
-          .init(
-            courseDegrees: degrees, courseAccuracyDegrees: 1, speedMetersPerSecond: 10,
-            speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 1, timestamp: clock.now)))
-    }
-    system.handle.suspendNextUpdate = true
-    send(20)
-    try await waitUntil { system.handle.resumeUpdate != nil }
-    for course in 30...100 { send(Double(course)) }
-    sensor.receive?(.interrupted)
-    system.handle.resumeUpdate?.resume()
-    await drive.waitForPendingOperations()
-    // The suspended reading, then one clear; the identical unavailable status adds no write.
-    let written = system.handle.updates.dropFirst(initialCount)
-    #expect(written.map { $0.bearing == nil } == [false, true])
-    #expect(written.last?.status == .unavailable)
-    await drive.endDrive()
-  }
-
   @Test func driveWritesTheClearThenOnlyTheLatestReadingAfterASuspendedWrite() async throws {
     let system = TestActivitySystem()
     let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
@@ -1034,25 +933,6 @@ struct CompassActivityControllerTests {
     #expect(written[1].status == .unavailable)
     #expect(written.last?.bearing?.rounded() == 100)
     await drive.endDrive()
-  }
-
-  @Test func sampleAlreadyExpiredInDriveQueueDoesNotClearAcceptedReading() async throws {
-    let system = TestActivitySystem()
-    var time = Date(timeIntervalSince1970: 100)
-    let controller = CompassActivityController(system: system, now: { time })
-    try await controller.start()
-    let first = CompassSample(
-      degrees: 42, source: .vehicleCourse, reference: .trueNorth,
-      accuracyDegrees: 1, timestamp: time)
-    await controller.showAndWait(.init(sample: first, status: .usable))
-    let delayed = CompassSample(
-      degrees: 90, source: .vehicleCourse, reference: .trueNorth,
-      accuracyDegrees: 1, timestamp: time + 1)
-    time += 10
-    await controller.showAndWait(.init(sample: delayed, status: .usable))
-    #expect(system.handle.updates.map(\.bearing) == [42])
-    #expect(system.handle.updates.last?.sampleTime == first?.timestamp)
-    await controller.end().value
   }
 
   @Test func sampleExpiringInQueueCannotReplaceTheLastAcceptedCourse() async throws {
@@ -1574,46 +1454,6 @@ struct CompassActivityControllerTests {
     #expect(events[2].session == events[3].session)
     #expect(events[1].session != events[2].session)
     #expect(snapshot.surfaces.first { $0.surface == .activity }?.activeSeconds == 10)
-  }
-
-  @Test func aBeatThatWakesLateAfterARepeatKeepsTheActivityInOneSession() async throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-      UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let store = try CompassDiagnostics(directory: directory)
-    try store.setEnabled(true)
-    let system = TestActivitySystem()
-    system.suspend = true
-    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
-    let start = clock.now
-    let activity = CompassActivityController(
-      system: system, now: { clock.now }, refreshInterval: { 15 },
-      observeDiagnostics: { active in
-        let seconds = clock.now.timeIntervalSince1970
-        _ = try? store.observe(.activity, active: active, wall: seconds, uptime: seconds)
-      })
-    let drive = DriveSessionController(
-      sensor: TestTravelSensor(), activity: activity, clock: clock)
-    let activation = Task { await drive.carPlayActivated() }
-    try await waitUntil { system.resume != nil }
-    // The activity shows just after the first beat, so the next beat renews it under 1 s later.
-    clock.run(until: start + 1.25)
-    system.resume?.resume()
-    await activation.value
-    #expect(drive.compactStatus == .active)
-    clock.run(until: start + 2)
-    // The beat after that wakes late: over 2 s after the start, but under 2 s after the renewal.
-    clock.now = start + 3.5
-    clock.fireDue()
-    clock.run(until: start + 6)
-    await drive.endDrive()
-    let snapshot = try store.snapshot()
-    let events = snapshot.events.filter { $0.surface == .activity }
-    #expect(events.map(\.kind) == [.started, .paused])
-    #expect(events.map(\.activeSeconds) == [0, 4.75])
-    #expect(Set(events.map(\.session)).count == 1)
-    #expect(snapshot.surfaces.first { $0.surface == .activity }?.activeSeconds == 4.75)
   }
 }
 

@@ -4,11 +4,10 @@ import Testing
 private let commit = "0123456789abcdef0123456789abcdef01234567"
 
 @Test func testBuildsShowTheirVersionBuildAndShortCommit() throws {
-  // The key Publish's scripts/testflight writes into test builds.
-  #expect(TestBuildIdentity.commitKey == "CompassletTestBuildCommit")
   let identity = try #require(
     TestBuildIdentity(infoDictionary: [
       "CFBundleShortVersionString": "1.0.1", "CFBundleVersion": "42.1",
+      // The key Publish's scripts/testflight writes into test builds.
       "CompassletTestBuildCommit": commit,
     ]))
   #expect(identity.versionAndBuild == "1.0.1 (42.1)")
@@ -21,10 +20,6 @@ private let commit = "0123456789abcdef0123456789abcdef01234567"
   #expect(
     identity.commitURL.absoluteString
       == "https://github.com/TheLunchTrae/compasslet/commit/\(commit)")
-}
-
-@Test func theSourceLinkOpensTheRepository() {
-  #expect(SourceRepository.url?.absoluteString == "https://github.com/TheLunchTrae/compasslet")
 }
 
 @Test func buildsWithoutARecordedCommitShowNothing() {

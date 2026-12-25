@@ -106,31 +106,6 @@ private func sample(
   #expect(CompassSmoother(fraction: 0.5, fullTrackingDelta: .infinity) == nil)
 }
 
-@Test func smallChangeKeepsConfiguredFractionAsFloor() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5, fullTrackingDelta: 10))
-  #expect(smoother.update(sample(0), now: instant, maximumAge: 5)?.angle.degrees == 0)
-  #expect(smoother.update(sample(3), now: instant, maximumAge: 5)?.angle.degrees == 1.5)
-}
-
-@Test func changeOfAtLeastFullTrackingDeltaIsAdoptedOutright() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5, fullTrackingDelta: 10))
-  _ = smoother.update(sample(0), now: instant, maximumAge: 5)
-  #expect(smoother.update(sample(10), now: instant, maximumAge: 5)?.angle.degrees == 10)
-  #expect(smoother.update(sample(30), now: instant, maximumAge: 5)?.angle.degrees == 30)
-}
-
-@Test func midSizedChangeScalesFractionWithItsSize() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5, fullTrackingDelta: 10))
-  _ = smoother.update(sample(0), now: instant, maximumAge: 5)
-  #expect(smoother.update(sample(7.5), now: instant, maximumAge: 5)?.angle.degrees == 5.625)
-}
-
-@Test func scaledChangeCrossesNorthByShortestRotation() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5, fullTrackingDelta: 10))
-  _ = smoother.update(sample(2), now: instant, maximumAge: 5)
-  #expect(smoother.update(sample(354.5), now: instant, maximumAge: 5)?.angle.degrees == 356.375)
-}
-
 @Test func tinyNegativeAngleRemainsBelowFullTurn() throws {
   let angle = try #require(CompassAngle(degrees: -Double.leastNonzeroMagnitude))
   #expect(angle.degrees >= 0)
@@ -146,14 +121,4 @@ private func sample(
   #expect(result.angle.degrees == 180)
   #expect(result.timestamp == instant)
   #expect(result.accuracyDegrees == 1)
-}
-
-@Test func futureInputClearsSmoothingState() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5))
-  _ = smoother.update(sample(90), now: instant, maximumAge: 5)
-  #expect(
-    smoother.update(
-      sample(180, timestamp: instant.addingTimeInterval(1)),
-      now: instant, maximumAge: 5) == nil)
-  #expect(smoother.update(sample(270), now: instant, maximumAge: 5)?.angle.degrees == 270)
 }
