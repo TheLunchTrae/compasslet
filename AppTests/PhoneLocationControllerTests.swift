@@ -393,6 +393,20 @@ final class LastFoundCityTests {
     #expect(lookup.lookups == 2)
   }
 
+  @Test func staysAgainAfterALookupSucceedsOnceOneHasFailed() throws {
+    findFirstCity()
+    now += 60
+    receiveFix(metersNorth: 550)
+    try #require(lookup.completions.count == 2)
+    lookup.completions[1](nil)
+    now += 60
+    receiveFix(metersNorth: 550)
+    try #require(lookup.completions.count == 3)
+    lookup.completions[2]("Second City")
+    receiveFix(metersNorth: 1_100)
+    #expect(controller.city == "Second City")
+  }
+
   @Test func outlastsAFailedRefreshOnlyNearWhereItWasFound() throws {
     findFirstCity()
     now += 600
