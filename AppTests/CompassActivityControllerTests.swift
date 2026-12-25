@@ -323,6 +323,59 @@ struct CompassActivityControllerTests {
     #expect(system.cleanups == 1)
   }
 
+  @Test func anEndAndARestartDuringTheRequestLeaveOnlyTheNewActivity() async throws {
+    let system = TestActivitySystem()
+    system.suspend = true
+    let controller = CompassActivityController(system: system)
+    let abandoned = system.handle
+    let firstStart = Task { try await controller.start() }
+    while system.resume == nil { await Task.yield() }
+    let ending = controller.end()
+    controller.show(.init(sample: nil, status: .slow))
+    let restart = Task { try await controller.start() }
+    // The restart joins the queue behind the first request and the end.
+    for _ in 0..<10 { await Task.yield() }
+    #expect(system.requests == 1)
+    system.resume?.resume()
+    await #expect(throws: CompassActivityController.Failure.self) { try await firstStart.value }
+    await ending.value
+    #expect(abandoned.ends == 1)
+    for _ in 0..<100 where system.requests < 2 { await Task.yield() }
+    try #require(system.requests == 2)
+    // The restart is still starting, so another start can't request an activity beside its own.
+    let another = Task { try await controller.start() }
+    for _ in 0..<10 { await Task.yield() }
+    let restarted = TestActivityHandle()
+    system.handle = restarted
+    system.suspend = false
+    system.resume?.resume()
+    try await restart.value
+    await #expect(throws: CompassActivityController.Failure.self) { try await another.value }
+    await controller.waitForPendingOperations()
+    #expect(system.requests == 2)
+    #expect(restarted.updates.map(\.status) == [.slow])
+    #expect(abandoned.updates.isEmpty)
+    await controller.end().value
+    #expect(restarted.ends == 1)
+    #expect(abandoned.ends == 1)
+  }
+
+  @Test func anAppearanceChosenDuringTheRequestShowsOnceTheActivityDoes() async throws {
+    let system = TestActivitySystem()
+    system.suspend = true
+    let controller = CompassActivityController(system: system)
+    let startup = Task { try await controller.start() }
+    while system.resume == nil { await Task.yield() }
+    var appearance = AppearanceValues()
+    appearance.showDegrees = false
+    controller.updateAppearance(appearance)
+    system.resume?.resume()
+    try await startup.value
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.appearance?.showDegrees) == [false])
+    await controller.end().value
+  }
+
   @Test func endBeforeAQueuedStartupRunsMeansNoRequest() async throws {
     let system = TestActivitySystem()
     system.suspendCleanup = true
