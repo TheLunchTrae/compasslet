@@ -12,11 +12,9 @@ extension DriveSessionController.SetupStatus {
     }
   }
 
-  /// The notice in the compact layout, which shows it only when `notice` isn't nil.
-  var compactNotice: String {
+  var compactNotice: String? {
     switch self {
-    case .ready: "Location Enabled"
-    case .permissionRequired: "Allow Location"
+    case .ready, .permissionRequired: notice
     case .denied: "Location denied"
     case .restricted: "Location restricted"
     case .servicesDisabled: "Location Services off"

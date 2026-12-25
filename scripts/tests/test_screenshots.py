@@ -157,7 +157,7 @@ class DisplayTests(unittest.TestCase):
 class CaptureSetTests(unittest.TestCase):
     def test_every_screen_in_a_set_is_one_the_test_can_show(self):
         source = (SCRIPTS.parent / "AppTests/ScreenshotTests.swift").read_text()
-        known = set(re.findall(r'Screen\(name: "([^"]+)"', source))
+        known = set(re.findall(r'Screen\(\s*name: "([^"]+)"', source))
         for set_name, passes in MODULE["SETS"].items():
             for item in passes:
                 with self.subTest(set=set_name, device=item.device,

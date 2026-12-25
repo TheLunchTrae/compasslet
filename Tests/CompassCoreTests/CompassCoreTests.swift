@@ -64,8 +64,8 @@ private func sample(
   #expect(!reading.isFresh(now: instant.addingTimeInterval(-1), maximumAge: 5))
 }
 
-@Test func smoothingCrossesNorthAndResets() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5))
+@Test func smoothingCrossesNorthAndResets() {
+  var smoother = CompassSmoother(fraction: 0.5)
   #expect(smoother.update(sample(359), now: instant, maximumAge: 5)?.angle.degrees == 359)
   #expect(smoother.update(sample(1), now: instant, maximumAge: 5)?.angle.degrees == 0)
   #expect(
@@ -82,8 +82,8 @@ private func sample(
   #expect(smoother.update(sample(0), now: instant, maximumAge: 5)?.angle.degrees == 0)
 }
 
-@Test func smoothingResetsAfterStaleGapAndOutOfOrderInput() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5))
+@Test func smoothingResetsAfterStaleGapAndOutOfOrderInput() {
+  var smoother = CompassSmoother(fraction: 0.5)
   _ = smoother.update(sample(90), now: instant, maximumAge: 5)
   let later = instant.addingTimeInterval(10)
   #expect(
@@ -95,13 +95,6 @@ private func sample(
     smoother.update(
       sample(270, timestamp: later), now: later,
       maximumAge: 5)?.angle.degrees == 270)
-  #expect(CompassSmoother(fraction: 0) == nil)
-  #expect(CompassSmoother(fraction: .nan) == nil)
-  #expect(CompassSmoother(fraction: 1.1) == nil)
-  #expect(CompassSmoother(fraction: 0.5, fullTrackingDelta: 0) == nil)
-  #expect(CompassSmoother(fraction: 0.5, fullTrackingDelta: -10) == nil)
-  #expect(CompassSmoother(fraction: 0.5, fullTrackingDelta: .nan) == nil)
-  #expect(CompassSmoother(fraction: 0.5, fullTrackingDelta: .infinity) == nil)
 }
 
 @Test func tinyNegativeAngleRemainsBelowFullTurn() throws {
@@ -111,7 +104,7 @@ private func sample(
 }
 
 @Test func reversedFreshTimestampsStartNewSequence() throws {
-  var smoother = try #require(CompassSmoother(fraction: 0.5))
+  var smoother = CompassSmoother(fraction: 0.5)
   let newer = instant.addingTimeInterval(2)
   _ = smoother.update(sample(90, timestamp: newer), now: newer, maximumAge: 5)
   let updated = smoother.update(sample(180), now: newer, maximumAge: 5)

@@ -138,12 +138,10 @@ struct AppearanceDetailView: View {
       }
       switch surface {
       case .phone:
-        Section {
+        Section("Dial") {
           editorLink(.minorTicks)
           editorLink(.labels)
           editorLink(.rotation)
-        } header: {
-          Text("Dial")
         }
         Section {
           editorLink(.reduceMotion)
@@ -199,17 +197,16 @@ struct AppearanceReadoutControl: View {
   var body: some View {
     if let selection, !dynamicTypeSize.isAccessibilitySize {
       ViewThatFits(in: .horizontal) {
-        ReadoutPickerLayout {
-          Picker(
-            "Readout",
-            selection: Binding(get: { self.selection ?? selection }, set: select)
-          ) {
-            ForEach(ReadoutMode.allCases, id: \.self) { mode in
-              Text(mode.title).tag(mode)
-            }
+        Picker(
+          "Readout",
+          selection: Binding(get: { self.selection ?? selection }, set: select)
+        ) {
+          ForEach(ReadoutMode.allCases, id: \.self) { mode in
+            Text(mode.title).tag(mode)
           }
-          .pickerStyle(.segmented)
         }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: .infinity)
         menu
       }
     } else {
@@ -242,25 +239,6 @@ struct AppearanceReadoutControl: View {
       changed.setReadoutMode(mode)
       preferences.setValues(changed, for: surface)
     }
-  }
-}
-
-// Keep the intrinsic width for ViewThatFits, but give the visible picker the full row.
-private struct ReadoutPickerLayout: Layout {
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    guard let picker = subviews.first else { return .zero }
-    let ideal = picker.sizeThatFits(.unspecified)
-    let width = max(ideal.width, proposal.width ?? ideal.width)
-    let size = picker.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
-    return CGSize(width: width, height: size.height)
-  }
-
-  func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    subviews.first?.place(
-      at: bounds.origin, anchor: .topLeading,
-      proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
   }
 }
 
@@ -397,6 +375,7 @@ struct AppearancePreview: View {
   }
 
   var body: some View {
+    let angle = CompassAngle(degrees: 45)
     VStack(spacing: 4) {
       if phone.showsDial {
         CompassDial(bearing: 45, appearance: phone.appearance)
@@ -404,8 +383,8 @@ struct AppearancePreview: View {
       }
       if phone.appearance.hasReadout {
         ViewThatFits(in: .horizontal) {
-          PhoneCompassReadout(bearing: 45, appearance: phone.appearance)
-          PhoneCompassReadout(bearing: 45, appearance: phone.appearance, maximumTextSize: 40)
+          PhoneCompassReadout(angle: angle, appearance: phone.appearance)
+          PhoneCompassReadout(angle: angle, appearance: phone.appearance, maximumTextSize: 40)
         }
         .dynamicTypeSize(appearance.readoutTextSize(system: dynamicTypeSize))
       }

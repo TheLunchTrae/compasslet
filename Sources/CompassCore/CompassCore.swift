@@ -75,11 +75,7 @@ public struct CompassSmoother: Sendable {
   /// With a positive finite `fullTrackingDelta`, the interpolation fraction grows with the
   /// size of the shortest rotation to the new reading and reaches 1 at that many degrees, so
   /// turns are followed promptly while small changes are still damped by at least `fraction`.
-  public init?(fraction: Double, fullTrackingDelta: Double? = nil) {
-    guard fraction.isFinite, fraction > 0, fraction <= 1 else { return nil }
-    if let fullTrackingDelta, !(fullTrackingDelta.isFinite && fullTrackingDelta > 0) {
-      return nil
-    }
+  public init(fraction: Double, fullTrackingDelta: Double? = nil) {
     self.fraction = fraction
     self.fullTrackingDelta = fullTrackingDelta
   }

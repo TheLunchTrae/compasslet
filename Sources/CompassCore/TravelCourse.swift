@@ -78,7 +78,10 @@ public struct TravelCourseFilter: Sendable {
   private static let readingsThatStartABend = 4
   private static let wobbleSmoothingFraction = 0.25
 
-  private var smoother: CompassSmoother
+  /// Location course arrives about once a second and is already filtered by the hardware, so
+  /// small changes are damped, while a turn-sized change of 20 degrees or more, or a steady bend,
+  /// is adopted at once.
+  private var smoother = CompassSmoother(fraction: 0.25, fullTrackingDelta: 20)
   private var previousTimestamp: Date?
   private var previousShown: CompassAngle?
   private var previousCourse: CompassAngle?
@@ -91,15 +94,7 @@ public struct TravelCourseFilter: Sendable {
   /// positive when clockwise of it, negative when counterclockwise.
   private var readingsToOneSide = 0
 
-  /// Location course arrives about once a second and is already filtered by the hardware, so
-  /// small changes are damped, while a turn-sized change of 20 degrees or more, or a steady bend,
-  /// is adopted at once.
-  public init() {
-    guard let smoother = CompassSmoother(fraction: 0.25, fullTrackingDelta: 20) else {
-      preconditionFailure("The fixed smoothing fraction must be valid")
-    }
-    self.smoother = smoother
-  }
+  public init() {}
 
   public mutating func reset() {
     smoother.reset()
