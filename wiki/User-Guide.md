@@ -38,7 +38,7 @@ wait. While the Live Activity runs without CarPlay, the compass screen's stop bu
 Dismissing the Live Activity stops location use unless Compasslet is connected on CarPlay. To
 show it again, run the Start Live Activity shortcut, or tap the compass screen's play button,
 which shows while Compasslet finds CarPlay. Opening Compasslet on CarPlay also starts it again,
-unless you dismissed it while Compasslet was connected there.
+unless you dismissed it there during the same drive.
 
 ### While You Drive
 
