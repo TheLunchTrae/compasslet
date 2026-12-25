@@ -17,7 +17,7 @@ struct CompassActivityReading {
   let appearance: AppearanceValues
 
   init(state: CompassActivityAttributes.ContentState, isStale: Bool) {
-    appearance = (state.appearance ?? AppearanceValues()).requiringReadout()
+    appearance = state.appearance ?? AppearanceValues()
     if !isStale, state.status == .usable, let degrees = state.bearing, degrees.isFinite,
       (0..<360).contains(degrees), let angle = CompassAngle(degrees: degrees)
     {

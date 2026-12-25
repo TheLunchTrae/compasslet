@@ -22,18 +22,11 @@ struct AppearanceStoreTests {
         ?? view.subviews.flatMap { segments(in: $0) }
     }
 
-    for (width, textSize, hidden, expectsSegments) in [
-      (390.0, DynamicTypeSize.large, false, true),
-      (150.0, .large, false, false),
-      (390.0, .accessibility5, false, false),
-      (390.0, .large, true, false),
+    for (width, textSize, expectsSegments) in [
+      (390.0, DynamicTypeSize.large, true),
+      (150.0, .large, false),
+      (390.0, .accessibility5, false),
     ] {
-      store.update { preferences in
-        var value = preferences.values(for: .phone)
-        value.showDirection = !hidden
-        value.showDegrees = !hidden
-        preferences.setValues(value, for: .phone)
-      }
       let host = UIHostingController(
         rootView: Form {
           Section {
@@ -69,7 +62,6 @@ struct AppearanceStoreTests {
         #expect(abs(readout.bounds.width - reference.bounds.width) < 1)
         #expect(readout.bounds.width > 0)
       }
-      #expect(store.preferences.values(for: .phone).hasReadout == !hidden)
     }
   }
 
@@ -569,11 +561,7 @@ struct AppearanceStoreTests {
     changed = initial
     changed.rotation = .arrow
     #expect(try render(changed) != original)
-    changed.showDirection = false
-    changed.showDegrees = false
     let steady = try render(changed, reduceMotion: true)
-    let restored = try render(changed.requiringReadout(), reduceMotion: true)
-    #expect(steady == restored)
     changed.reducedMotionDial = .rotatingDial
     let dial = try render(changed, reduceMotion: true)
     #expect(dial.height > steady.height)
@@ -581,21 +569,17 @@ struct AppearanceStoreTests {
     #expect(try render(changed) == dial)
   }
 
-  @Test func readoutSelectionPreservesHiddenLegacyValuesUntilExplicitChoice() throws {
+  @Test func readoutSelectionIsSavedForItsOwnSurfaceAndKeepsOtherChoices() throws {
     let name = "readout-editor-tests-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: name))
     defer { defaults.removePersistentDomain(forName: name) }
     let store = AppearanceStore(defaults: defaults)
     store.update { preferences in
-      var hidden = preferences.values(for: .phone)
-      hidden.showDirection = false
-      hidden.showDegrees = false
-      hidden.rotation = .arrow
-      preferences.setValues(hidden, for: .phone)
+      var arrow = preferences.values(for: .phone)
+      arrow.rotation = .arrow
+      preferences.setValues(arrow, for: .phone)
     }
     let phone = AppearanceReadoutControl(surface: .phone, store: store)
-    #expect(phone.selection == nil)
-    #expect(!AppearanceStore(defaults: defaults).preferences.values(for: .phone).hasReadout)
     for mode in ReadoutMode.allCases {
       phone.select(mode)
       #expect(phone.selection == mode)

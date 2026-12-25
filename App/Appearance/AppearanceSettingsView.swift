@@ -88,9 +88,7 @@ struct AppearanceDetailView: View {
       } header: {
         Text("Readout")
       } footer: {
-        if value.readoutMode == nil {
-          Text("The readout is hidden. Choose Direction, Degrees or Both to show it.")
-        } else if surface == .activity, value.readoutMode == .both {
+        if surface == .activity, value.readoutMode == .both {
           Text("The Dynamic Island has room for only one. Choose which one shows.")
         }
       }
@@ -129,12 +127,8 @@ struct AppearanceDetailView: View {
         } header: {
           Text("Text Size")
         } footer: {
-          Text(
-            value.hasReadout
-              ? "Changes the compass readout only."
-              : "Show a readout to change its text size.")
+          Text("Changes the compass readout only.")
         }
-        .disabled(!value.hasReadout)
       }
       switch surface {
       case .phone:
@@ -192,15 +186,12 @@ struct AppearanceReadoutControl: View {
   let store: AppearanceStore
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-  var selection: ReadoutMode? { store.preferences.values(for: surface).readoutMode }
+  var selection: ReadoutMode { store.preferences.values(for: surface).readoutMode }
 
   var body: some View {
-    if let selection, !dynamicTypeSize.isAccessibilitySize {
+    if !dynamicTypeSize.isAccessibilitySize {
       ViewThatFits(in: .horizontal) {
-        Picker(
-          "Readout",
-          selection: Binding(get: { self.selection ?? selection }, set: select)
-        ) {
+        Picker("Readout", selection: Binding(get: { selection }, set: select)) {
           ForEach(ReadoutMode.allCases, id: \.self) { mode in
             Text(mode.title).tag(mode)
           }
@@ -229,7 +220,7 @@ struct AppearanceReadoutControl: View {
         .accessibilityAddTraits(selection == mode ? [.isSelected] : [])
       }
     } label: {
-      LabeledContent("Readout", value: selection?.title ?? "Choose Readout")
+      LabeledContent("Readout", value: selection.title)
     }
   }
 
@@ -370,7 +361,6 @@ struct AppearancePreview: View {
     ]
     if phone.appearance.showDirection { parts.append("northeast") }
     if phone.appearance.showDegrees { parts.append("45 degrees") }
-    if !phone.appearance.hasReadout { parts.append("Readout hidden") }
     return parts.joined(separator: ", ")
   }
 
@@ -381,13 +371,11 @@ struct AppearancePreview: View {
         CompassDial(bearing: 45, appearance: phone.appearance)
           .frame(height: 180)
       }
-      if phone.appearance.hasReadout {
-        ViewThatFits(in: .horizontal) {
-          PhoneCompassReadout(angle: angle, appearance: phone.appearance)
-          PhoneCompassReadout(angle: angle, appearance: phone.appearance, maximumTextSize: 40)
-        }
-        .dynamicTypeSize(appearance.readoutTextSize(system: dynamicTypeSize))
+      ViewThatFits(in: .horizontal) {
+        PhoneCompassReadout(angle: angle, appearance: phone.appearance)
+        PhoneCompassReadout(angle: angle, appearance: phone.appearance, maximumTextSize: 40)
       }
+      .dynamicTypeSize(appearance.readoutTextSize(system: dynamicTypeSize))
     }
     .padding().frame(maxWidth: 260)
     .exampleCard()
