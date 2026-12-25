@@ -208,7 +208,7 @@ struct WelcomeTourOverlay: View {
         ? shown : shown + " You’re seeing a preview. It hides when you move on."
     case .shortcuts:
       return
-        "Start Live Activity and End Live Activity are also in the Shortcuts app for your automations, and you can ask Siri to “Start Compasslet Live Activity”. If your iPhone asks you to unlock it, do it while parked. Once CarPlay disconnects, the Live Activity ends after the Auto-Stop time you choose in Settings, a minute by default. Started from Shortcuts or Siri, it ends after the Start Live Activity action’s Wait Time, 15 minutes by default, unless you open Compasslet on CarPlay. Either way, driving starts that time again."
+        "Start Live Activity and End Live Activity are also in the Shortcuts app for your automations, and you can ask Siri to “Start Compasslet Live Activity”. If your iPhone asks you to unlock it, do it while parked. Once CarPlay disconnects, the Live Activity ends after the Auto-Stop time you choose in Settings, a minute by default. Started from Shortcuts or Siri, it ends after the Start Live Activity action’s Wait Time, 15 minutes by default. If you open Compasslet on CarPlay or something plays through the car, the Auto-Stop time applies instead. Driving starts either time again."
     }
   }
 }

@@ -61,9 +61,10 @@ private struct ActivityCompactReadout: View {
   var body: some View {
     let presentation = CompassActivityReading(state: context.state, isStale: context.isStale)
     Text(presentation.compactBearing)
-      .font(.subheadline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+      .font(.subheadline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
       // The compact island has fixed bounds, which the largest standard size fits and an
-      // accessibility size wouldn't.
+      // accessibility size wouldn't. iOS narrows them at times, as in landscape, and three
+      // digits then fit only at little more than half that size.
       .dynamicTypeSize(LiveActivityTextSize.standard)
       .accessibilityLabel(
         CompassActivityView.accessibilitySummary(state: context.state, isStale: context.isStale))

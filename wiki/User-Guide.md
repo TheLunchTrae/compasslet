@@ -75,9 +75,9 @@ you chose. When it can't find CarPlay:
   when the Wait Time or Auto-Stop time does, counted from when you stopped driving. If a stop
   has already run past that time, it ends about a minute after you walk away.
 
-With a Wait Time of 1 minute, the Start Live Activity shortcut says that, unless you open
-Compasslet on CarPlay, the Live Activity ends after a minute without driving, or 5 minutes if
-you're stopped in a vehicle.
+With a Wait Time of 1 minute, the Start Live Activity shortcut says that, unless Compasslet
+finds CarPlay, the Live Activity ends after a minute without driving, or 5 minutes if you're
+stopped in a vehicle.
 
 iOS can take a little while to notice that you've stopped or started walking, and it reads a
 train or a bus as a vehicle too. It has to be sure that you're walking, so if you leave the car

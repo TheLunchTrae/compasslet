@@ -10,7 +10,7 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   static var title: LocalizedStringResource { "Start Live Activity" }
   static var description: IntentDescription? {
     IntentDescription(
-      "Starts the Compasslet Live Activity for CarPlay. It ends once you haven’t driven for the Wait Time you choose here, 15 minutes by default. If you open Compasslet on CarPlay, it instead ends after CarPlay disconnects, once you haven’t driven for the Auto-Stop time in Compasslet’s Settings, a minute by default."
+      "Starts the Compasslet Live Activity for CarPlay. It ends once you haven’t driven for the Wait Time you choose here, 15 minutes by default. If you open Compasslet on CarPlay or something plays through the car, the Auto-Stop time in Compasslet’s Settings, a minute by default, applies instead once CarPlay disconnects or the sound stops."
     )
   }
   static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
@@ -21,7 +21,7 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   @Parameter(
     title: "Wait Time",
     description:
-      "How long the Live Activity keeps running without driving before it ends, unless you open Compasslet on CarPlay.",
+      "How long the Live Activity keeps running without driving before it ends. If you open Compasslet on CarPlay or something plays through the car, the Auto-Stop time applies instead.",
     default: .fifteenMinutes)
   var carWait: ShortcutCarWait
 
@@ -213,16 +213,16 @@ extension LiveActivityShortcut.StartOutcome {
     case .startedWithoutCarPlay(let wait):
       switch ShortcutCarWait.allCases.first(where: { $0.delay == wait }) {
       case .oneMinute:
-        "Live Activity started. It ends after a minute without driving unless you open Compasslet on CarPlay."
+        "Live Activity started. It ends after a minute without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
       case .fiveMinutes:
-        "Live Activity started. It ends after 5 minutes without driving unless you open Compasslet on CarPlay."
+        "Live Activity started. It ends after 5 minutes without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
       case .fifteenMinutes:
-        "Live Activity started. It ends after 15 minutes without driving unless you open Compasslet on CarPlay."
+        "Live Activity started. It ends after 15 minutes without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
       case nil:
-        "Live Activity started. It ends soon after you stop driving unless you open Compasslet on CarPlay."
+        "Live Activity started. It ends soon after you stop driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
       }
     case .startedWithoutCarPlayReadingMotion:
-      "Live Activity started. Unless you open Compasslet on CarPlay, it ends after a minute without driving, or 5 minutes if you’re stopped in a vehicle."
+      "Live Activity started. It ends after a minute without driving, or 5 minutes if you’re stopped in a vehicle. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
     case .started: "Live Activity started."
     }
   }
