@@ -1,28 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
-import { parse } from 'yaml';
+import { concurrencyOf, loadWorkflow } from './workflow.mjs';
 
-const workflow = parse(readFileSync(new URL('../../../.github/workflows/pages.yml', import.meta.url), 'utf8'));
-
-// Fills in each ${{ }} of a workflow value, as Actions does for a concurrency setting.
-function render(value, github) {
-  return String(value).replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression) => {
-    const tree = new Parser(new Lexer(expression).lex().tokens, ['github'], []).parse();
-    const context = JSON.parse(JSON.stringify({ github }), data.reviver);
-    return String(new Evaluator(tree, context).evaluate().value);
-  });
-}
+const workflow = loadWorkflow('pages');
 
 let runs = 0;
-function concurrency(event_name, ref) {
-  const github = { event_name, ref, sha: String(++runs), run_id: String(runs) };
-  return {
-    group: render(workflow.concurrency.group, github),
-    cancels: render(workflow.concurrency['cancel-in-progress'], github) === 'true',
-  };
-}
+const concurrency = (event_name, ref) =>
+  concurrencyOf(workflow)({ event_name, ref, sha: String(++runs), run_id: String(runs) });
 
 test('a newer push to a pull request cancels its older build', () => {
   const older = concurrency('pull_request', 'refs/pull/3/merge');

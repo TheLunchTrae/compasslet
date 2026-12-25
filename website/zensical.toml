@@ -4,8 +4,6 @@ site_description = "Compass for iPhone and CarPlay."
 site_url = "https://compasslet.traejks.dev/"
 repo_url = "https://github.com/TheLunchTrae/compasslet"
 repo_name = "TheLunchTrae/compasslet"
-docs_dir = "docs"
-site_dir = "site"
 nav = [
   "index.md",
   "support.md",
@@ -18,16 +16,12 @@ extra_css = ["stylesheets/brand.css"]
 font = false
 icon.repo = "fontawesome/brands/github"
 features = [
-  # Load pages in place instead of full reloads, prefetch them on hover and
-  # show a progress bar when a load takes longer than 400 ms. These page loads
-  # stay on this site; instant navigation relies on site_url for its sitemap.
+  # Instant navigation reads the sitemap, which needs site_url.
   "navigation.instant",
   "navigation.instant.prefetch",
   "navigation.instant.progress",
 ]
 
-# The first palette follows the system appearance. The header toggle cycles
-# system -> light -> dark and remembers the choice in the browser.
 [[project.theme.palette]]
 media = "(prefers-color-scheme)"
 primary = "custom"
@@ -37,7 +31,6 @@ toggle.name = "Switch to Light Mode"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
-scheme = "default"
 primary = "custom"
 accent = "custom"
 toggle.icon = "lucide/sun"
@@ -51,7 +44,6 @@ accent = "custom"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to System Preference"
 
-# The site has four short pages, so search adds nothing. Turning the plugin
-# off removes the header search box and leaves the search index empty.
+# The site has four short pages, so search adds nothing.
 [project.plugins.search]
 enabled = false

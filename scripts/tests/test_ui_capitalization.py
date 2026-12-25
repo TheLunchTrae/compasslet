@@ -23,16 +23,9 @@ LABEL_PREFIXES = (
 )
 LABEL_PREFIX = re.compile(r'(?:' + '|'.join(LABEL_PREFIXES) + r')')
 STRING = r'"((?:[^"\\]|\\.)*)"'
-# What follows a prefix: a string, a choice between two strings, or a property's name.
+# What follows a prefix: a string or a choice between two strings.
 LITERAL = re.compile(STRING)
 CHOICE = re.compile(r'[\w.!]+\s*\?\s*' + STRING + r'\s*:\s*' + STRING)
-NAME = re.compile(r'(\w+)\s*[,)]')
-# Strings and comments, and the declarations whose bodies scope a property's name.
-STRING_OR_COMMENT = re.compile(r'"""(?:[^\\]|\\.)*?"""|"(?:[^"\\\n]|\\.)*"|/\*.*?\*/|//[^\n]*',
-                               re.DOTALL)
-TYPE = re.compile(r'\b(?:struct|class|enum|actor|extension)\s+(?!func\b|var\b)([\w.]+)[^{;]*?\{')
-FUNCTION = re.compile(
-    r'\b(?:func\s+\w+|init[?!]?)\s*(?:<[^>]*>)?\(((?:[^()]|\([^()]*\))*)\)[^{;]*?\{')
 
 # A type's `title` property or function listing a title for each case, as a menu, picker, screen
 # or tour step shows it.
@@ -83,62 +76,8 @@ def title_case_problems(label):
     return problems
 
 
-def blanked(source):
-    """The source with strings and comments blanked, so their braces don't count."""
-    return STRING_OR_COMMENT.sub(lambda match: re.sub(r'[^\n]', ' ', match.group()), source)
-
-
-def body_end(code, start):
-    """Where the body whose `{` is at `start` ends."""
-    depth = 0
-    for index in range(start, len(code)):
-        depth += {'{': 1, '}': -1}.get(code[index], 0)
-        if depth == 0:
-            return index
-    return len(code)
-
-
-def scopes(code, pattern):
-    """Each declaration `pattern` finds, as (body start, body end, its first group)."""
-    return [(match.end() - 1, body_end(code, match.end() - 1), match.group(1))
-            for match in pattern.finditer(code)]
-
-
-def innermost(found, position):
-    around = [scope for scope in found if scope[0] < position < scope[1]]
-    return max(around) if around else None
-
-
-def parameter_names(parameters):
-    """The names a function's body uses for its parameters: `_ title: String` gives `title`."""
-    return {words[-1] for words in (part.split(':')[0].split() for part in parameters.split(','))
-            if words}
-
-
-def property_strings(source, code, name, position):
-    """The strings returned by the computed `String` property `name` used at `position`: one
-    declared in the same type or an extension of it, unless a parameter of that name hides it."""
-    function = innermost(scopes(code, FUNCTION), position)
-    if function and name in parameter_names(function[2]):
-        return []
-    types = scopes(code, TYPE)
-    owner = innermost(types, position)
-    if owner and owner[2] in STATUS_TITLES:
-        return []
-    owner_name = owner and owner[2]
-    for declaration in re.finditer(rf'\bvar {name}: String \{{', code):
-        # The type's own body or an extension of it.
-        declared_in = innermost(types, declaration.start())
-        if (declared_in and declared_in[2]) == owner_name:
-            body = declaration.end() - 1
-            return [(match.start(1), match.group(1))
-                    for match in LITERAL.finditer(source, body, body_end(code, body))]
-    return []
-
-
 def prefixed_strings(source):
-    """The labels that follow a prefix, as a string, a choice of strings or a `String` property."""
-    code = blanked(source)
+    """The labels that follow a prefix, as a string or a choice of strings."""
     for prefix in LABEL_PREFIX.finditer(source):
         start = prefix.end()
         if match := LITERAL.match(source, start):
@@ -146,8 +85,6 @@ def prefixed_strings(source):
         elif match := CHOICE.match(source, start):
             yield match.start(1), match.group(1)
             yield match.start(2), match.group(2)
-        elif match := NAME.match(source, start):
-            yield from property_strings(source, code, match.group(1), start)
 
 
 def labels():
@@ -193,14 +130,6 @@ class TitleCaseRuleTests(unittest.TestCase):
             'Button(action: finish) { Text("go back") }',
             'Button(isLast ? "done" : "next") { }',
             'Link("open settings", destination: url)',
-            'struct Controls {', '  var action: String { running ? "end it" : "start it" }',
-            '  var body: some View { Label(action, systemImage: "play") }',
-            '  func row(_ action: String) -> some View { Label(action, systemImage: "x") }', '}',
-            'struct Other {', '  var body: some View { Label(action, systemImage: "y") }', '}',
-            'struct Panel {', '  var body: some View { Label(caption, systemImage: "z") }', '}',
-            'extension Panel {', '  var caption: String { "panel caption" }', '}',
-            'extension HeadingController.Status {', '  var title: String { "Finding north" }',
-            '  var row: some View { Label(title, systemImage: "location") }', '}',
             'var title: Text { Text("tip title") }',
             'enum Option {', '  var title: String {', '    switch self {',
             '    case .a: "Minor ticks"', '    }', '  }', '}',
@@ -210,8 +139,8 @@ class TitleCaseRuleTests(unittest.TestCase):
         found += [case.group(1) for match in TITLE_PROPERTY.finditer(source)
                   for case in CASE_TITLE.finditer(match.group(3))]
         self.assertEqual(sorted(found), [
-            'Minor ticks', 'Text size', 'Welcome to the app', 'done', 'end it', 'go back', 'next',
-            'open settings', 'panel caption', 'skip', 'start it', 'tip title'])
+            'Minor ticks', 'Text size', 'Welcome to the app', 'done', 'go back', 'next',
+            'open settings', 'skip', 'tip title'])
 
 
 class UICapitalizationTests(unittest.TestCase):

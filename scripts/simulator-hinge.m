@@ -82,9 +82,9 @@ static void appendString(NSMutableData *data, const char *value, BOOL last) {
   appendAligned(data, value, length);
 }
 
-static void appendDouble(NSMutableData *data, double value, BOOL last) {
+static void appendDouble(NSMutableData *data, double value) {
   // Device Hub marks its 64-bit angle with a width of 0x3f.
-  appendWord(data, SerializedTagNumber | 0x3f | (last ? SerializedTagLast : 0));
+  appendWord(data, SerializedTagNumber | 0x3f);
   appendAligned(data, &value, sizeof(value));
 }
 
@@ -95,7 +95,7 @@ static NSData *hingeEventData(double degrees) {
   appendKey(data, "type");
   appendString(data, "range", NO);
   appendKey(data, "value");
-  appendDouble(data, degrees, NO);
+  appendDouble(data, degrees);
   appendKey(data, "source");
   appendString(data, "hinge-slider-control", NO);
   appendKey(data, "provider");
@@ -103,7 +103,6 @@ static NSData *hingeEventData(double degrees) {
   return data;
 }
 
-// Whether object answers selector; names the missing private interface when it doesn't.
 static BOOL responds(id object, NSString *selector) {
   if ([object respondsToSelector:NSSelectorFromString(selector)]) {
     return YES;

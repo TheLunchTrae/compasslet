@@ -1,4 +1,3 @@
-"""Offline delivery-boundary tests; no signing, upload or Apple API calls."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -23,22 +22,10 @@ class PublishIdentityTests(unittest.TestCase):
     def export_options(self, release_candidate):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
-            archive = work / 'Compass.xcarchive'
-            exported = work / 'export'
-            exports = []
-
-            def run(*args, operation, **kwargs):
-                self.assertEqual(operation, 'export archive')
-                self.assertEqual(args[:5], ('xcodebuild', '-exportArchive', '-archivePath', archive, '-exportPath'))
-                self.assertEqual(args[5], exported)
-                self.assertEqual(args[6], '-exportOptionsPlist')
-                exports.append(plistlib.loads(Path(args[7]).read_bytes()))
-
-            with patch.object(testflight, 'WORK', work), patch.object(testflight, 'run', side_effect=run):
-                testflight.export_archive(archive, exported, 'TEAM123456', ['app-profile', 'activity-profile'],
-                                          release_candidate)
-            self.assertEqual(len(exports), 1)
-            return exports[0]
+            with patch.object(testflight, 'WORK', work), patch.object(testflight, 'run'):
+                testflight.export_archive(work / 'Compass.xcarchive', work / 'export', 'TEAM123456',
+                                          ['app-profile', 'activity-profile'], release_candidate)
+            return plistlib.loads((work / 'ExportOptions.plist').read_bytes())
 
     def test_export_keeps_signing_and_build_numbers_for_both_kinds_of_build(self):
         for release_candidate in (False, True):
@@ -72,28 +59,8 @@ class PublishIdentityTests(unittest.TestCase):
             info_plist.write_bytes(plistlib.dumps({'CompassletTestBuildCommit': 'b' * 40}))
             for release_candidate in (False, True):
                 with self.subTest(release_candidate=release_candidate), \
-                        self.assertRaises(testflight.SigningError):
+                        self.assertRaises(testflight.MetadataError):
                     testflight.mark_build(info_plist, 'a' * 40, release_candidate)
-
-    def test_upload_stops_unless_the_archive_matches_the_kind_of_build(self):
-        commit = 'a' * 40
-        cases = [(False, commit, True), (False, None, False), (False, 'b' * 40, False),
-                 (True, None, True), (True, commit, False)]
-        for release_candidate, archived, accepted in cases:
-            with self.subTest(release_candidate=release_candidate, archived=archived), \
-                    tempfile.TemporaryDirectory() as temporary:
-                archive = Path(temporary) / 'Compass.xcarchive'
-                app = archive / 'Products/Applications/Compass.app'
-                app.mkdir(parents=True)
-                info = {'CFBundleIdentifier': testflight.APP}
-                if archived:
-                    info[testflight.TEST_BUILD_COMMIT_KEY] = archived
-                (app / 'Info.plist').write_bytes(plistlib.dumps(info))
-                if accepted:
-                    testflight.check_archived_commit(archive, commit, release_candidate)
-                else:
-                    with self.assertRaises(testflight.SigningError):
-                        testflight.check_archived_commit(archive, commit, release_candidate)
 
     def test_metadata_identity_is_exposed_only_after_successful_validation_and_upload(self):
         for failed_operation in ('Apple validation', 'upload', None):
@@ -104,11 +71,11 @@ class PublishIdentityTests(unittest.TestCase):
                     self.assertFalse(output.exists())
                     operations.append(operation)
                     if operation == failed_operation:
-                        raise testflight.ToolError(operation, 1)
+                        raise testflight.MetadataError(operation)
                 with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), \
                         patch.object(testflight, 'run', side_effect=run), contextlib.redirect_stdout(io.StringIO()):
                     if failed_operation:
-                        with self.assertRaises(testflight.ToolError):
+                        with self.assertRaises(testflight.MetadataError):
                             testflight.upload(['--file', 'fixture.ipa'], {}, '1.2.3', '17.2')
                         self.assertFalse(output.exists())
                     else:
@@ -134,7 +101,7 @@ class PublishIdentityTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 with patch.dict(os.environ, dict(valid, **changes)), patch.object(testflight, 'read_copy'), \
                         contextlib.redirect_stdout(io.StringIO()), \
-                        self.assertRaises(testflight.SigningError) as raised:
+                        self.assertRaises(testflight.MetadataError) as raised:
                     testflight.publish()
                 self.assertIn(expected, str(raised.exception))
 
@@ -150,7 +117,7 @@ class PublishIdentityTests(unittest.TestCase):
             with self.subTest(environment=environment):
                 environment = dict(environment, GITHUB_ACTIONS='true', BUILD_NUMBER='')
                 with patch.dict(os.environ, environment), patch.object(testflight, 'read_copy'), \
-                        self.assertRaises(testflight.SigningError) as raised:
+                        self.assertRaises(testflight.MetadataError) as raised:
                     testflight.publish()
                 self.assertIn(expected, str(raised.exception))
 

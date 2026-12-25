@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { data, Evaluator, Lexer, Parser } from '@actions/expressions';
-import { parse } from 'yaml';
+import { evaluate, loadWorkflow } from './workflow.mjs';
 
-const workflow = parse(readFileSync(new URL('../../../.github/workflows/wiki.yml', import.meta.url), 'utf8'));
-const condition = new Parser(new Lexer(workflow.jobs.sync.if).lex().tokens, ['github'], []).parse();
+const workflow = loadWorkflow('wiki');
 
 function publishes(eventName, ref) {
   if (!Object.hasOwn(workflow.on, eventName)) return false;
   const branches = workflow.on[eventName]?.branches;
   if (branches && !branches.includes(ref.replace('refs/heads/', ''))) return false;
-  const context = JSON.parse(JSON.stringify({ github: { event_name: eventName, ref } }), data.reviver);
-  return new Evaluator(condition, context).evaluate().value;
+  return evaluate(workflow.jobs.sync.if, { github: { event_name: eventName, ref } });
 }
 
 for (const [eventName, ref, expected] of [

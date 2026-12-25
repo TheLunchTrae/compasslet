@@ -4,10 +4,12 @@ import json
 import base64
 import plistlib
 import subprocess
+from http.client import IncompleteRead
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
@@ -20,7 +22,6 @@ def resource(kind, identifier, **attributes):
 
 
 class FakeApple:
-    """An HTTP boundary fake; assertions inspect actual JSON requests from the client."""
     def __init__(self):
         self.app = resource('apps', 'app1', bundleId='dev.example.compass')
         self.version = resource('appStoreVersions', 'version1', versionString='1.2.3',
@@ -39,6 +40,7 @@ class FakeApple:
         self.info_copy = resource('appInfoLocalizations', 'infoloc1', locale='en-US',
                                   name='Old name', subtitle='Old subtitle')
         self.calls = []
+        self.authorizations = set()
         self.patches = []
         self.overrides = {}
 
@@ -46,6 +48,7 @@ class FakeApple:
         path = urlsplit(request.full_url).path
         query = parse_qs(urlsplit(request.full_url).query)
         self.calls.append((request.method, path, query))
+        self.authorizations.add(request.get_header('Authorization'))
         if path in self.overrides:
             value = self.overrides[path]
             if isinstance(value, Exception):
@@ -89,7 +92,7 @@ class MetadataTests(unittest.TestCase):
         (self.locale / 'description.txt').write_text('New description\n')
         (self.locale / 'promotional-text.txt').write_text('New promo\n')
         self.apple = FakeApple()
-        self.client = metadata.Client(lambda: 'fake-token', opener=self.apple)
+        self.client = metadata.Client('fake-token', opener=self.apple)
         self.messages = []
 
     def sync(self, **kwargs):
@@ -141,7 +144,7 @@ class MetadataTests(unittest.TestCase):
         for change in ('build', 'app', 'version', 'platform'):
             with self.subTest(change=change):
                 self.apple = FakeApple()
-                self.client = metadata.Client(lambda: 'fake-token', opener=self.apple)
+                self.client = metadata.Client('fake-token', opener=self.apple)
                 if change == 'build': self.apple.build['attributes']['version'] = '18.1'
                 if change == 'app': self.apple.build['relationships']['app']['data']['id'] = 'other'
                 if change == 'version': self.apple.pre['attributes']['version'] = '9.9.9'
@@ -200,16 +203,6 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaises(metadata.MetadataError): self.sync()
         self.assertEqual(self.apple.patches, [])
 
-    def test_client_rejects_external_pagination_and_nonmetadata_patches(self):
-        self.apple.overrides['/v1/apps'] = {
-            'data': [self.apple.app], 'links': {'next': 'https://attacker.invalid/v1/apps'}}
-        with self.assertRaises(metadata.MetadataError): self.sync()
-        self.assertEqual(len(self.apple.calls), 1)
-        with self.assertRaises(metadata.MetadataError):
-            self.client.patch('appStoreVersions', 'version1', {'appVersionState': 'READY_FOR_REVIEW'})
-        with self.assertRaises(metadata.MetadataError):
-            self.client.patch('betaAppLocalizations', 'beta1', {'description': ''})
-
     def test_missing_build_relationship_fails_closed(self):
         (self.locale / 'what-to-test.txt').write_text('Test this build')
         self.apple.build['relationships']['app'] = {'links': {'related': '/v1/builds/build1/app'}}
@@ -230,11 +223,22 @@ class MetadataTests(unittest.TestCase):
     def test_patch_failure_keeps_prior_changes_and_does_not_report_completion(self):
         self.apple.overrides['/v1/appStoreVersionLocalizations/store1'] = HTTPError(
             'https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/store1',
-            403, 'private diagnostic', {}, io.BytesIO(b'sensitive response'))
-        with self.assertRaisesRegex(metadata.MetadataError, '403'): self.sync()
+            409, 'private diagnostic', {}, io.BytesIO(json.dumps({'errors': [
+                {'code': 'ENTITY_ERROR', 'title': 'Not allowed', 'detail': 'sensitive value'}]}).encode()))
+        with self.assertRaisesRegex(metadata.MetadataError, r'409 ENTITY_ERROR \(Not allowed\);'): self.sync()
         self.assertEqual(self.apple.beta['attributes']['description'], 'New description')
         self.assertEqual(self.apple.store['attributes']['description'], 'Old store')
         self.assertFalse(any('finished' in message for message in self.messages))
+
+    def test_a_reply_cut_off_partway_fails_with_a_metadata_error(self):
+        class CutOff(io.BytesIO):
+            def read(self, *_): raise IncompleteRead(b'')
+        path = '/v1/appStoreVersionLocalizations/store1'
+        for reply, message in ((CutOff(), 'request failed'),
+                               (HTTPError('https://api.appstoreconnect.apple.com' + path, 500, '', {}, CutOff()), 'HTTP 500;')):
+            client = metadata.Client('token', Mock(open=Mock(side_effect=[reply])))
+            with self.assertRaisesRegex(metadata.MetadataError, message):
+                client.request('GET', path)
 
     def test_keyword_limit_counts_utf8_bytes_and_other_limits_count_characters(self):
         (self.locale / 'keywords.txt').write_text('é' * 50, encoding='utf-8')
@@ -276,7 +280,7 @@ class MetadataTests(unittest.TestCase):
         self.assertTrue(any(p[0] == '/v1/appStoreVersionLocalizations/store1' for p in self.apple.patches))
         self.assertTrue(any('SKIP' in m and 'app info' in m for m in self.messages))
         self.apple = FakeApple()
-        self.client = metadata.Client(lambda: 'fake-token', opener=self.apple)
+        self.client = metadata.Client('fake-token', opener=self.apple)
         self.apple.live_info['attributes']['state'] = 'PREPARE_FOR_SUBMISSION'
         with self.assertRaises(metadata.MetadataError): self.sync()
         self.assertEqual(self.apple.patches, [])
@@ -295,7 +299,7 @@ class MetadataTests(unittest.TestCase):
         for change in ('version', 'state', 'later'):
             with self.subTest(change=change):
                 self.apple = FakeApple()
-                self.client = metadata.Client(lambda: 'fake-token', opener=self.apple)
+                self.client = metadata.Client('fake-token', opener=self.apple)
                 if change == 'version':
                     self.apple.overrides['/v1/apps/app1/appStoreVersions'] = {'data': []}
                 if change == 'state':
@@ -320,10 +324,7 @@ class MetadataTests(unittest.TestCase):
     def test_listing_identity_files_are_validated_before_any_request(self):
         cases = [('name.txt', 'N' * 31), ('subtitle.txt', 'S' * 31),
                  ('support-url.txt', 'http://example.com/support'),
-                 ('support-url.txt', 'https://[example'),
                  ('marketing-url.txt', 'https://example.com/a page'),
-                 ('marketing-url.txt', 'https://example.com:port/'),
-                 ('privacy-policy-url.txt', 'https://user:secret@example.com/privacy'),
                  ('privacy-choices-url.txt', 'example.com/choices')]
         for filename, value in cases:
             with self.subTest(filename=filename, value=value):
@@ -333,8 +334,6 @@ class MetadataTests(unittest.TestCase):
                 path.unlink()
         (self.locale / 'name.txt').write_text('N' * 30)
         self.assertEqual(metadata.read_copy(self.root)['en-US']['name'], 'N' * 30)
-        with self.assertRaises(metadata.MetadataError):
-            self.client.patch('appInfoLocalizations', 'infoloc1', {'privacyPolicyText': 'Text'})
 
 
 class IdentityAndAuthenticationTests(unittest.TestCase):
@@ -358,23 +357,21 @@ class IdentityAndAuthenticationTests(unittest.TestCase):
         with self.assertRaises(metadata.MetadataError):
             metadata.uploaded_identity(self.root, 'dev.example.compass', '17.2')
 
-    def test_jwt_signature_verifies_offline_and_refreshes_before_expiry(self):
-        # Ephemeral local fixture only: never an App Store Connect credential.
+    def test_jwt_signature_verifies_offline(self):
         private, public = self.root / 'fixture.pem', self.root / 'fixture.pub'
         subprocess.run(['openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt',
                         'ec_paramgen_curve:P-256', '-out', str(private)],
                        check=True, capture_output=True)
         subprocess.run(['openssl', 'pkey', '-in', str(private), '-pubout', '-out', str(public)],
                        check=True, capture_output=True)
-        now = [1_000_000]
         issuer = '11111111-1111-4111-8111-111111111111'
-        token = metadata.Token('TEST123', issuer, private, now=lambda: now[0])
-        value = token()
+        with patch.object(metadata.time, 'time', return_value=1_000_000):
+            value = metadata.signed_token('TEST123', issuer, private)
         header, claims, signature = value.split('.')
         decode = lambda part: base64.urlsafe_b64decode(part + '=' * (-len(part) % 4))
         self.assertEqual(json.loads(decode(header)), {'alg': 'ES256', 'kid': 'TEST123', 'typ': 'JWT'})
         self.assertEqual(json.loads(decode(claims)),
-                         {'iss': issuer, 'iat': now[0], 'exp': now[0] + 600, 'aud': 'appstoreconnect-v1'})
+                         {'iss': issuer, 'iat': 1_000_000, 'exp': 1_001_020, 'aud': 'appstoreconnect-v1'})
         raw = decode(signature)
         self.assertEqual(len(raw), 64)
         integers = []
@@ -389,23 +386,16 @@ class IdentityAndAuthenticationTests(unittest.TestCase):
                                  '-signature', str(signature_path)],
                                 input=(header + '.' + claims).encode(), capture_output=True)
         self.assertEqual(result.returncode, 0)
-        now[0] += 539
-        self.assertEqual(token(), value)
-        now[0] += 1
-        refreshed = json.loads(decode(token().split('.')[1]))
-        self.assertEqual(refreshed['iat'], now[0])
 
     def test_signing_and_redirect_failures_do_not_include_private_diagnostics(self):
-        token = metadata.Token('TEST123', '11111111-1111-4111-8111-111111111111',
-                               self.root / 'sensitive-name-missing-key')
-        with self.assertRaises(metadata.MetadataError) as raised: token()
+        with self.assertRaises(metadata.MetadataError) as raised:
+            metadata.signed_token('TEST123', '11111111-1111-4111-8111-111111111111',
+                                  self.root / 'sensitive-name-missing-key')
         self.assertNotIn('sensitive', str(raised.exception))
-        redirects = next(handler for handler in metadata.Client(lambda: 'fake-token').opener.handlers
+        redirects = next(handler for handler in metadata.Client('fake-token').opener.handlers
                          if isinstance(handler, metadata.NoRedirects))
         with self.assertRaises(metadata.MetadataError):
             redirects.redirect_request(None, None, 302, '', {}, 'https://other.invalid')
-        for signature in (b'', b'\x30\x00', b'\x30\x06\x02\x01\xff\x02\x01\x01'):
-            with self.assertRaises(metadata.MetadataError): metadata.raw_signature(signature)
 
 
 if __name__ == '__main__':

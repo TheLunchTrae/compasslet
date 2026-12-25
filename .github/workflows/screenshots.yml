@@ -6,8 +6,6 @@ on:
     inputs:
       ref:
         description: Branch, tag, commit or pull request number to capture (empty for this run's branch)
-        required: false
-        default: ""
       set:
         description: What to capture; the accessibility and listing sets choose their own simulators and appearances
         type: choice
@@ -15,7 +13,6 @@ on:
         default: every screen
       devices:
         description: Simulators, as largest, smallest or exact names, separated by commas
-        required: false
         default: largest,smallest
       appearances:
         description: Appearances to capture
@@ -24,8 +21,6 @@ on:
         default: light and dark
       filter:
         description: Screen name prefixes, separated by commas (empty for every screen)
-        required: false
-        default: ""
       max-parts:
         description: Most captures of each screen that scrolls, counting the first; 1 captures only the top
         type: choice
@@ -37,11 +32,8 @@ on:
         default: false
 permissions:
   contents: read
-# A newer capture request for a labeled pull request (a push, a reopen or re-adding the label)
-# cancels that pull request's older run, every job in it, since only its newest head needs
-# screenshots. Every other run, including each manual run and each run that captures nothing,
-# such as one for an unrelated label, gets a group of its own, so it never cancels or replaces
-# another run. The condition here must match the build job's if.
+# A run that captures nothing gets its own group so it can't cancel a capture. Keep the
+# condition the same as the build job's if.
 concurrency:
   group: >-
     screenshots-${{ github.event_name == 'pull_request' &&
@@ -50,8 +42,6 @@ concurrency:
     format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Builds the app and its tests once, for every capture job to share, and lists one capture
-  # job per simulator.
   build:
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -65,7 +55,6 @@ jobs:
     outputs:
       revision: ${{ steps.source.outputs.revision }}
       devices: ${{ steps.devices.outputs.devices }}
-      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Choose what to check out
         id: target
@@ -113,16 +102,6 @@ jobs:
             devices=$(python3 scripts/screenshots devices --devices "$DEVICES" --filter "$SCREEN_FILTER")
           fi
           echo "devices=$devices" >> "$GITHUB_OUTPUT"
-      # The capture matrix carries only each simulator's request, which GitHub then shows in the
-      # job's name. Each capture job looks up its file label in the devices output.
-      - name: Make the capture matrix
-        id: matrix
-        env:
-          DEVICES: ${{ steps.devices.outputs.devices }}
-        run: |
-          python3 -c 'import json, os
-          matrix = [{"devices": device["devices"]} for device in json.loads(os.environ["DEVICES"])]
-          print("matrix=" + json.dumps(matrix))' >> "$GITHUB_OUTPUT"
       - name: Build the app and its tests
         run: python3 scripts/screenshots build --derived-data "$RUNNER_TEMP/xcode"
       # Upload doesn't keep file modes, so the products go in a tarball to keep the app's
@@ -140,9 +119,7 @@ jobs:
           overwrite: true
   # One job per simulator, all from the one build. Appearances stay together in a simulator's
   # job, since switching appearance on a booted simulator is quick.
-  # The job has no name of its own, so GitHub names each job after its one matrix value, as in
-  # "capture (largest)", and names a skipped job plain "capture". GitHub shows a skipped job's name
-  # unexpanded, so a name with an expression would read "capture (${{ matrix.devices }})".
+  # No name: GitHub shows a skipped job's name unexpanded, as in "capture (${{ matrix.devices }})".
   capture:
     needs: build
     runs-on: xcode-27
@@ -150,30 +127,17 @@ jobs:
       # Each simulator's images are worth keeping when another simulator's capture fails.
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.build.outputs.matrix) }}
-    # The accessibility set took about 42 minutes on hosted runners before screens were captured
-    # in parts, mostly simulator boots and captures, all in one job. Up to nine parts per screen
-    # hasn't been timed yet, so this leaves room for those parts and for a slow runner.
+        include: ${{ fromJSON(needs.build.outputs.devices) }}
+    # Leaves room for nine parts per screen on a slow runner.
     timeout-minutes: 120
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
-      - name: Look up the simulator's file label
-        id: simulator
-        env:
-          DEVICES: ${{ needs.build.outputs.devices }}
-          DEVICE: ${{ matrix.devices }}
-        run: |
-          python3 -c 'import json, os
-          devices = json.loads(os.environ["DEVICES"])
-          label = next(item["label"] for item in devices if item["devices"] == os.environ["DEVICE"])
-          print("label=" + label)' >> "$GITHUB_OUTPUT"
-      # The images go in a folder named for the simulator, so the collect job finds each
-      # simulator's images in its own folder however many captures uploaded. A job that fails
-      # before capturing still uploads an empty list, which replaces an earlier attempt's images.
+      # A job that fails before capturing uploads an empty list, replacing an earlier attempt's
+      # images.
       - name: Start an empty capture
         env:
-          LABEL: ${{ steps.simulator.outputs.label }}
+          LABEL: ${{ matrix.label }}
         run: |
           mkdir -p "$RUNNER_TEMP/capture/$LABEL"
           echo "[]" > "$RUNNER_TEMP/capture/$LABEL/screenshots.json"
@@ -193,7 +157,7 @@ jobs:
         env:
           CAPTURE_SET: ${{ inputs.set }}
           DEVICE: ${{ matrix.devices }}
-          LABEL: ${{ steps.simulator.outputs.label }}
+          LABEL: ${{ matrix.label }}
           APPEARANCES: ${{ inputs.appearances == 'light' && 'light' || inputs.appearances == 'dark' && 'dark' || 'light,dark' }}
           SCREEN_FILTER: ${{ inputs.filter }}
           MAX_PARTS: ${{ inputs.max-parts || '9' }}
@@ -212,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: screenshots-part-${{ github.run_number }}-${{ steps.simulator.outputs.label }}
+          name: screenshots-part-${{ github.run_number }}-${{ matrix.label }}
           path: ${{ runner.temp }}/capture
           if-no-files-found: error
           # Kept as long as the run's images, so a re-run of another simulator can collect these.
@@ -220,8 +184,6 @@ jobs:
           # A re-run of a failed capture replaces its own images and keeps the other
           # simulators' images from the earlier attempt for the collect job.
           overwrite: true
-  # Gathers every simulator's images and screenshots.json into the run's one artifact, in the
-  # order the simulators were listed, including what a failed capture saved.
   collect:
     needs: [build, capture]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
@@ -232,12 +194,10 @@ jobs:
         with:
           pattern: screenshots-part-${{ github.run_number }}-*
           path: ${{ runner.temp }}/parts
-          # Each artifact holds one folder named for its simulator.
           merge-multiple: true
       # Fails, uploading nothing, when no simulator captured anything, so a re-run can't replace
       # the run's images with an empty list.
       - name: Combine the simulators' captures
-        id: combine
         env:
           DEVICES: ${{ needs.build.outputs.devices }}
         run: |
@@ -252,7 +212,6 @@ jobs:
               part = parts / device["label"]
               listed = part / "screenshots.json"
               entries = json.loads(listed.read_text(encoding="utf-8")) if listed.exists() else []
-              # A capture that failed before saving anything uploads an empty list.
               if not entries:
                   missing.append(device["devices"])
                   continue
@@ -267,8 +226,6 @@ jobs:
               sys.exit("No simulator captured anything")
           (output / "screenshots.json").write_text(json.dumps(manifest, indent=2) + "\n",
                                                    encoding="utf-8")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
-              file.write("missing=" + ", ".join(missing) + "\n")
           PYTHON
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -287,11 +244,3 @@ jobs:
             echo
             echo "SCREENSHOT-END $(basename "$image")"
           done
-      # After the upload, so the other simulators' images are kept.
-      - name: Fail when a simulator captured nothing
-        if: steps.combine.outputs.missing != ''
-        env:
-          MISSING: ${{ steps.combine.outputs.missing }}
-        run: |
-          echo "Nothing was captured on $MISSING" >&2
-          exit 1

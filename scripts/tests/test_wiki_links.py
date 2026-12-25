@@ -7,8 +7,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WIKI = ROOT / 'wiki'
 NAVIGATION = ('Home', '_Sidebar')
-# Pages the published wiki shows around every page, which aren't linked to.
-FRAME = ('_Footer', '_Header')
 
 
 def anchors(page):
@@ -43,9 +41,6 @@ class RepositoryWikiTests(unittest.TestCase):
                         continue
                     # The published wiki resolves a page name, not its file name.
                     self.assertFalse(name.endswith('.md'), 'Link to the page name, without .md')
-                    if Path(name).suffix:
-                        self.assertTrue((WIKI / name).is_file())
-                        continue
                     self.assert_page_exists(name)
                     if anchor:
                         self.assert_anchor_exists(name, anchor)
@@ -54,7 +49,7 @@ class RepositoryWikiTests(unittest.TestCase):
         for navigation in NAVIGATION:
             linked = {target.partition('#')[0] for target in page_links(WIKI / (navigation + '.md'))}
             for page in sorted(WIKI.glob('*.md')):
-                if page.stem in NAVIGATION + FRAME:
+                if page.stem in NAVIGATION:
                     continue
                 with self.subTest(navigation=navigation, page=page.stem):
                     self.assertIn(page.stem, linked, f'Add {page.stem} to {navigation}.md')

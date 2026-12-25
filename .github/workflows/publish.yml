@@ -1,8 +1,6 @@
 name: Publish
 run-name: Publish ${{ inputs.release_candidate && 'release candidate' || 'test build' }}
 on:
-  # Run by hand from main. A release candidate also creates or updates its version's draft
-  # GitHub Release; publishing that release (which creates the tag) never starts an upload.
   workflow_dispatch:
     inputs:
       release_candidate:
@@ -13,14 +11,12 @@ permissions:
   contents: read
 concurrency:
   group: publish
-  cancel-in-progress: false
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     outputs:
       marketing_version: ${{ steps.upload.outputs.marketing_version }}
       build_number: ${{ steps.upload.outputs.build_number }}
-      source_sha: ${{ github.sha }}
     runs-on: xcode-27
     timeout-minutes: 60
     environment: app-store-publish
@@ -29,7 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Archive, validate and upload build
         id: upload
@@ -51,20 +46,16 @@ jobs:
         run: python3 scripts/testflight cleanup
   metadata:
     needs: publish
-    if: >-
-      needs.publish.result == 'success' &&
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: app-store-metadata
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.publish.outputs.source_sha }}
           persist-credentials: false
       - name: Sync supplied listing and TestFlight metadata
         env:
-          METADATA_SOURCE_SHA: ${{ needs.publish.outputs.source_sha }}
+          METADATA_SOURCE_SHA: ${{ github.sha }}
           METADATA_BUILD_NUMBER: ${{ needs.publish.outputs.build_number }}
           METADATA_MARKETING_VERSION: ${{ needs.publish.outputs.marketing_version }}
           METADATA_RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
@@ -74,9 +65,7 @@ jobs:
         run: python3 scripts/metadata_sync.py
   release-draft:
     needs: publish
-    if: >-
-      needs.publish.result == 'success' && inputs.release_candidate &&
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: inputs.release_candidate
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -85,7 +74,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.publish.outputs.source_sha }}
           sparse-checkout: scripts/release_draft.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -94,5 +82,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_MARKETING_VERSION: ${{ needs.publish.outputs.marketing_version }}
           RELEASE_BUILD_NUMBER: ${{ needs.publish.outputs.build_number }}
-          RELEASE_SOURCE_SHA: ${{ needs.publish.outputs.source_sha }}
+          RELEASE_SOURCE_SHA: ${{ github.sha }}
         run: python3 scripts/release_draft.py

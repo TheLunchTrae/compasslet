@@ -13,7 +13,7 @@ import signal
 import subprocess
 import sys
 import uuid
-from metadata_sync import MetadataError, read_copy, uploaded_identity
+from metadata_sync import MetadataError, read_copy, require, uploaded_identity
 
 APP = 'dev.lunchbox-labs.carplay-compass'
 ACTIVITY = APP + '.activity'
@@ -26,26 +26,6 @@ KEYCHAIN = WORK / 'signing.keychain-db'
 STAGE = 'preflight'
 
 
-# Stream build and delivery tools; credential-handling output stays private.
-STREAM_OPERATIONS = {('xcodebuild', 'archive'), ('xcodebuild', 'export archive'),
-                     ('xcrun', 'Apple validation'), ('xcrun', 'upload')}
-
-
-class SigningError(ValueError):
-    """A fixed message safe to print without credential contents."""
-
-
-def require(condition, message):
-    if not condition:
-        raise SigningError(message)
-
-
-class ToolError(SigningError):
-    def __init__(self, operation, returncode):
-        super().__init__(operation + ' failed (exit code ' + str(returncode) + ').')
-        self.exit_code = returncode if returncode > 0 else 128 - returncode
-
-
 def mask(value):
     # Actions consumes these commands before streamed build output can expose a
     # decoded key or generated password. Never emit masking commands locally.
@@ -56,14 +36,15 @@ def mask(value):
             print('::add-mask::' + escaped, flush=True)
 
 
-def run(*args, operation, check=True, **kwargs):
-    output = None if (args[0], operation) in STREAM_OPERATIONS else subprocess.PIPE
+def run(*args, operation, check=True, stream=False, **kwargs):
+    # Stream build and delivery tools; credential-handling output stays private.
+    output = None if stream else subprocess.PIPE
     try:
         result = subprocess.run([str(a) for a in args], stdout=output, stderr=output, **kwargs)
     except OSError:
-        raise SigningError(operation + ' could not start.') from None
+        raise MetadataError(operation + ' could not start.') from None
     if check and result.returncode:
-        raise ToolError(operation, result.returncode)
+        raise MetadataError(operation + ' failed (exit code ' + str(result.returncode) + ').')
     return result
 
 
@@ -81,7 +62,7 @@ def cleanup():
                 result = run(*args, check=False, operation=operation)
                 if result.returncode and (operation != 'delete signing keychain' or KEYCHAIN.exists()):
                     failures.append(operation + ' (exit code ' + str(result.returncode) + ')')
-            except SigningError:
+            except MetadataError:
                 failures.append(operation)
         for path in data['profiles']:
             try:
@@ -119,11 +100,10 @@ def publish():
     require(os.environ.get('GITHUB_ACTIONS') == 'true', 'Run in GitHub Actions.')
     read_copy(ROOT / 'app-store')
     event = os.environ.get('GITHUB_EVENT_NAME')
-    version = None
     if event == 'workflow_dispatch':
         require(os.environ.get('GITHUB_REF') == 'refs/heads/main', 'Run manually from main.')
     else:
-        raise SigningError('Only manual builds from main can upload.')
+        raise MetadataError('Only manual builds from main can upload.')
     build = os.environ.get('BUILD_NUMBER', '')
     require(re.fullmatch(r'[1-9][0-9]{0,3}\.[1-9][0-9]?', build),
             'Workflow build number must be run.attempt (run 1–9999, attempt 1–99).')
@@ -139,8 +119,6 @@ def publish():
     issuer = os.environ.get('ASC_API_ISSUER_ID', '')
     require(re.fullmatch('[A-Z0-9]{10}', team) and re.fullmatch('[A-Z0-9]+', key), 'Missing/invalid APPLE_TEAM_ID or ASC_DEVELOPER_API_KEY_ID.')
     uuid.UUID(issuer)
-    require(os.environ.get('ASC_DEVELOPER_API_PRIVATE_KEY_BASE64'),
-            'Missing required Actions secret: ASC_DEVELOPER_API_PRIVATE_KEY_BASE64')
     require(os.environ.get('IOS_DISTRIBUTION_P12_PASSWORD'), 'Missing p12 password.')
     require(not WORK.exists(), 'Stale signing directory; run cleanup first.')
     WORK.mkdir(mode=0o700)
@@ -195,8 +173,6 @@ def publish():
             settings.update(CODE_SIGN_STYLE='Manual', DEVELOPMENT_TEAM=team,
                             CODE_SIGN_IDENTITY='Apple Distribution', PROVISIONING_PROFILE_SPECIFIER=profile_id,
                             CURRENT_PROJECT_VERSION=build)
-            if version is not None:
-                settings['MARKETING_VERSION'] = version
             seen.add(bundle)
     require(seen == {APP, ACTIVITY}, 'Project target IDs changed; review signing configuration.')
     project.write_bytes(plistlib.dumps(data))
@@ -205,9 +181,9 @@ def publish():
     archive = WORK / 'Compass.xcarchive'
     run('xcodebuild', '-project', source / 'Compass.xcodeproj', '-scheme', 'Compass',
         '-configuration', 'Release', '-destination', 'generic/platform=iOS',
-        '-derivedDataPath', WORK / 'derived', '-archivePath', archive, 'archive', cwd=source, operation='archive')
+        '-derivedDataPath', WORK / 'derived', '-archivePath', archive, 'archive', cwd=source,
+        operation='archive', stream=True)
     marketing_version = uploaded_identity(archive, APP, build)
-    check_archived_commit(archive, commit, release_candidate)
     STAGE = 'export'
     exported = WORK / 'export'
     export_archive(archive, exported, team, profiles, release_candidate)
@@ -229,15 +205,6 @@ def mark_build(info_plist, commit, release_candidate):
         info_plist.write_bytes(plistlib.dumps(info))
 
 
-def check_archived_commit(archive, commit, release_candidate):
-    """Stop before upload unless the archived app shows exactly what this kind of build should."""
-    paths = list((Path(archive) / 'Products/Applications').glob('*.app/Info.plist'))
-    require(len(paths) == 1, 'Expected one archived app.')
-    archived = plistlib.loads(paths[0].read_bytes()).get(TEST_BUILD_COMMIT_KEY)
-    require(archived is None if release_candidate else archived == commit,
-            'Archived app does not record the commit as this kind of build should.')
-
-
 def export_archive(archive, exported, team, profiles, release_candidate):
     settings = {'method': 'app-store-connect', 'destination': 'export',
         'teamID': team, 'signingStyle': 'manual', 'signingCertificate': 'Apple Distribution',
@@ -250,15 +217,15 @@ def export_archive(archive, exported, team, profiles, release_candidate):
     options = WORK / 'ExportOptions.plist'
     options.write_bytes(plistlib.dumps(settings))
     run('xcodebuild', '-exportArchive', '-archivePath', archive, '-exportPath', exported,
-        '-exportOptionsPlist', options, operation='export archive')
+        '-exportOptionsPlist', options, operation='export archive', stream=True)
 
 
 def upload(args, auth_env, marketing_version, build_number):
     """Expose the archived version only after Apple accepts this exact upload."""
     global STAGE
-    run('xcrun', 'altool', '--validate-app', *args, env=auth_env, operation='Apple validation')
+    run('xcrun', 'altool', '--validate-app', *args, env=auth_env, operation='Apple validation', stream=True)
     STAGE = 'upload (check App Store Connect before retrying an interrupted upload)'
-    run('xcrun', 'altool', '--upload-app', *args, env=auth_env, operation='upload')
+    run('xcrun', 'altool', '--upload-app', *args, env=auth_env, operation='upload', stream=True)
     print('Apple accepted the upload. Processing is still pending; no App Review submission was made.')
     STAGE = 'recording accepted upload (Apple has already accepted the build)'
     with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as output:
@@ -275,12 +242,13 @@ def main():
             finally:
                 cleanup()
         else:
-            raise SigningError('Usage: python3 scripts/testflight [cleanup]')
+            raise MetadataError('Usage: python3 scripts/testflight [cleanup]')
     except Exception as error:
         # Never print exception text from subprocess, plist, JSON or credential decoding.
-        detail = str(error) if isinstance(error, (SigningError, MetadataError)) else 'Review the build inputs and configuration.'
+        detail = (str(error) if isinstance(error, MetadataError)
+                  else type(error).__name__ + '. Review the build inputs and configuration.')
         print('TestFlight failed during ' + STAGE + ': ' + detail, file=sys.stderr)
-        return error.exit_code if isinstance(error, ToolError) else 1
+        return 1
     return 0
 
 

@@ -8,9 +8,7 @@ on:
   workflow_dispatch:
 permissions: {}
 concurrency:
-  # Queued syncs collapse into the newest one; a running sync is never cancelled.
   group: wiki
-  cancel-in-progress: false
 jobs:
   sync:
     # Only main is published, so a manual run from another branch can't publish unmerged pages.
