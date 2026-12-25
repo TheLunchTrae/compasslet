@@ -19,13 +19,10 @@ struct CompassView: View {
   /// True from opening Settings until its sheet has fully gone, unlike `showingSettings`, which
   /// turns false as the sheet starts to close.
   @State private var settingsOnScreen: Bool
-  /// Whether the gear opened Settings, so VoiceOver focus goes back to it afterwards.
   @State private var settingsOpenedFromGear = false
-  /// Set when Settings asks for the tour, which starts once the sheet has gone.
   @State private var tourAfterSettings = false
   @State private var showingHeadingStatus = false
   @State private var showingLiveActivityFailure = false
-  /// The Live Activity button's frame in global coordinates, for the tour's spotlight.
   @State private var liveActivityButtonFrame: CGRect?
   @ScaledMetric(relativeTo: .body) private var compactStatusSize = 17
   @ScaledMetric(relativeTo: .body) private var floatingControlDiameter: CGFloat = 52
@@ -49,7 +46,6 @@ struct CompassView: View {
     _settingsOnScreen = State(initialValue: showingSettings)
   }
 
-  /// Reduce Motion replaces the rotating dial with steady text unless Appearance keeps the dial.
   private var presentation: PhoneCompassPresentation {
     PhoneCompassPresentation(
       appearance: appearanceStore.preferences.values(for: .phone), reduceMotion: reduceMotion)
@@ -57,7 +53,6 @@ struct CompassView: View {
   private var appearance: AppearanceValues { presentation.appearance }
   /// Only a rotating dial shown under Reduce Motion steps; steady text keeps smoothed headings.
   private var stepsHeading: Bool { reduceMotion && presentation.showsDial }
-  /// The readout's text size, from the system's and the Appearance setting.
   private var readoutTextSize: DynamicTypeSize {
     appearance.readoutTextSize(system: dynamicTypeSize)
   }
@@ -72,7 +67,6 @@ struct CompassView: View {
     .allowsHitTesting(!onboarding.isTouring)
     .accessibilityHidden(onboarding.isTouring)
     .overlay {
-      // Over the navigation bar too, so the tour dims the whole screen.
       GeometryReader { overlay in
         let origin = overlay.frame(in: .global).origin
         WelcomeTourOverlay(
@@ -122,18 +116,14 @@ struct CompassView: View {
             .fixedSize(horizontal: false, vertical: true)
             information(details: false, width: textWidth)
               .fixedSize(horizontal: false, vertical: true)
-            // At extreme text sizes, keep the reading or critical status readable.
-            // Location preferences remain available in the scrollable Settings.
-            // This last layout is the one place the main screen limits the user's size: the
-            // reading is capped to the screen so it stays whole rather than clipped, which
-            // is a deliberate non-scrolling design choice rather than a Dynamic Type gap.
+            // The last resort at extreme text sizes: the reading or status is capped to the
+            // screen, so it stays whole rather than clipped.
             essentialReading(height: content.size.height)
           }
           .padding(.horizontal, margin)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // Measured below the 44pt navigation bar, so the same phones count as short as when
-        // the whole screen was measured against 700pt.
+        // A 700pt-tall screen less its 44pt navigation bar.
         floatingControls(compact: geometry.size.height < 656, margin: margin)
       }
       .frame(width: geometry.size.width, height: geometry.size.height)
@@ -146,10 +136,9 @@ struct CompassView: View {
         if scenePhase == .background { drive.phoneEnteredBackground() }
         return
       }
-      // The phone readouts don't depend on ending leftover Live Activities, so the sensors
-      // start without waiting for it. Cleanup still runs if this task is already cancelled.
-      // The location and Motion & Fitness prompts wait for the first-launch tour so they don't
-      // cover it.
+      // The sensors don't wait for leftover Live Activities to end, and those end even if this task
+      // is already cancelled. The location and Motion & Fitness prompts wait for the first-launch
+      // tour, so they don't cover it.
       async let activation: Void = drive.phoneBecameActive(
         requestingPermission: !onboarding.isTouring)
       guard !Task.isCancelled else { return }
@@ -195,19 +184,14 @@ struct CompassView: View {
     (drive.isCarPlayConnected || drive.isCarAudioConnected) && drive.setupStatus == .ready
   }
 
-  /// The Live Activity button shows while the car does, and while a Live Activity runs without
-  /// it, as one started from Shortcuts before CarPlay connects or kept by Auto-Stop, so the
-  /// drive can always be ended from here.
+  /// A Live Activity can run without the car, and the drive can always be ended from here.
   private var showsLiveActivityButton: Bool { carPlayReady || drive.isLiveActivityRunning }
 
   /// The tour shows the button for its step without CarPlay. When the step ends, the button
   /// merges back into the gear, which keeps its place, so nothing else moves.
   private var tourShowsLiveActivityControl: Bool { onboarding.step == .liveActivity }
 
-  /// The screen's floating controls on glass in the bottom-right corner: Settings, and the
-  /// Live Activity button beside it while CarPlay is connected or a Live Activity runs. One
-  /// glass container, so the two render as a group and the button can appear and leave beside
-  /// the gear.
+  /// One glass container, so the Live Activity button can appear and leave beside the gear.
   private func floatingControls(compact: Bool, margin: CGFloat) -> some View {
     // Capped below the guide's 80pt so the row leaves the compass room at the largest text
     // sizes; the large content viewer shows each control's name instead.
@@ -254,8 +238,6 @@ struct CompassView: View {
     .accessibilityFocused($settingsButtonFocused)
   }
 
-  /// The manual fallback for the automatic CarPlay start, shown while CarPlay is connected, and
-  /// the way to end a Live Activity running without it.
   private func liveActivityButton(diameter: CGFloat) -> some View {
     Button(action: toggleLiveActivity) {
       FloatingControlLabel(
@@ -329,11 +311,10 @@ struct CompassView: View {
     }
   }
 
-  /// The readout keeps its one-line width, so a reading too wide for the screen still moves to
-  /// a smaller layout. The text below it is measured at `width` instead: `ViewThatFits` compares
-  /// ideal sizes, and a sentence's ideal width is one unbroken line, which would otherwise push
-  /// a long status hint into the small-dial layout without its hint. `width` must not exceed the
-  /// width `ViewThatFits` offers, or every layout but the last fails to fit.
+  /// `ViewThatFits` compares ideal sizes, and a sentence's ideal width is one unbroken line, so
+  /// the text below the readout is measured at `width`, which must not exceed the width offered,
+  /// or every layout but the last fails to fit. The readout keeps its own width, so a reading too
+  /// wide for the screen still moves to a smaller layout.
   private func information(details: Bool, width: CGFloat) -> some View {
     VStack(spacing: details ? 16 : 8) {
       if compass.hasSample, appearance.hasReadout {
@@ -415,8 +396,6 @@ struct CompassView: View {
         .accessibilityLabel(notice)
       }
     }
-    // A readable compact status is the last resort, rather than clipping a
-    // full explanation. Settings retains unrestricted Dynamic Type details.
     .font(.system(size: min(compactStatusSize, max(17, height / 6))))
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
@@ -430,7 +409,6 @@ struct CompassView: View {
     }
   }
 
-  /// Undecided permission asks for location right away; anything else needs Settings.
   private func locationNoticeTapped() {
     if drive.setupStatus == .permissionRequired {
       drive.askForLocationPermission()
@@ -464,7 +442,6 @@ struct CompassView: View {
 }
 
 extension HeadingController {
-  /// What VoiceOver reads for the heading, or the status without a reading.
   var accessibilitySummary: String {
     guard let sample else { return status.title }
     let degrees = CompassAngle.spokenDegrees(sample.angle.roundedDegrees)
@@ -476,9 +453,6 @@ extension HeadingController {
   }
 }
 
-// The views below read the heading's sample, so its updates redraw only them.
-
-/// The rotating dial. It repeats the readout visually, so the caller hides it from VoiceOver.
 private struct HeadingDial: View {
   let compass: HeadingController
   let appearance: AppearanceValues
@@ -488,8 +462,6 @@ private struct HeadingDial: View {
   }
 }
 
-/// The large reading, one VoiceOver stop for the whole heading. With `filling`, it caps its text
-/// at that size and fills the space offered, as the last-resort layout needs.
 private struct HeadingReadout: View {
   let compass: HeadingController
   let appearance: AppearanceValues
@@ -535,7 +507,6 @@ private struct HeadingAccuracy: View {
   }
 }
 
-/// When the shown sample was taken, while diagnostics are on.
 private struct HeadingSampleTime: View {
   let compass: HeadingController
 
@@ -551,7 +522,6 @@ private enum SettingsTransition {
   static let source = "settings"
 }
 
-/// An icon-only circle on regular glass, sized by the caller within 44 to 60 points.
 private struct FloatingControlLabel: View {
   let systemImage: String
   let diameter: CGFloat
@@ -578,8 +548,6 @@ private struct FloatingControlStyle: ButtonStyle {
   }
 }
 
-/// The phone's large reading, in the bold SF Pro Rounded display voice that the organisation's
-/// iOS guide gives brand moments.
 struct PhoneCompassReadout: View {
   let bearing: Double
   let appearance: AppearanceValues

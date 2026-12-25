@@ -2,15 +2,9 @@ import Foundation
 import Observation
 import Synchronization
 
-/// Local timing evidence only. An event never proves that CarPlay painted a frame.
-///
-/// Only the app's own process writes it: from the main actor on drive heartbeats and CarPlay
-/// passes and ticks, and from Live Activity updates off it. Every call runs under one lock and
-/// returns once written, so a session's start, pause and total land in the order the calls were
-/// made.
-/// The store is two files in the app's Application Support: `settings.json` holds the switch,
-/// each surface's clock and the next sequence number, and `events.jsonl` holds one event per
-/// line, appended as it is recorded.
+/// Timing evidence only: an event never proves that CarPlay painted a frame. Only the app's own
+/// process writes it, and each call writes before it returns, rather than hopping to an actor, so
+/// events land in call order.
 final class CompassDiagnostics: Observable, Sendable {
   enum Surface: String, Codable, CaseIterable { case activity, fullscreen }
   enum Kind: String, Codable {
@@ -53,7 +47,6 @@ final class CompassDiagnostics: Observable, Sendable {
 
   /// The writes the store makes, so a test can make one fail part-way.
   struct Storage: Sendable {
-    /// Replaces a whole file atomically.
     var replace: @Sendable (Data, URL) throws -> Void = { data, url in
       try data.write(
         to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -96,7 +89,6 @@ final class CompassDiagnostics: Observable, Sendable {
     try? FileManager.default.removeItem(at: folder)
   }
 
-  /// One surface's active-time clock, as of its last observation.
   private struct Clock: Codable {
     var total: Double
     var wall: Double
@@ -106,8 +98,6 @@ final class CompassDiagnostics: Observable, Sendable {
     var session: String
     var active: Bool
   }
-  /// One stored event. A line naming a surface or kind this version doesn't record doesn't
-  /// decode, so it's dropped when the store opens.
   private struct Record: Codable {
     let sequence: Int64
     let surface: Surface
@@ -169,9 +159,8 @@ final class CompassDiagnostics: Observable, Sendable {
   private let registrar = ObservationRegistrar()
   private let state: Mutex<State>
 
-  /// Opens the store in `directory`, which must exist. Files that can't be read leave it
-  /// unopened. A settings file that reads but doesn't decode can't say whether Debug Mode is on,
-  /// so both files are deleted and the store starts off.
+  /// Settings that don't decode can't say whether Debug Mode is on, so both files are deleted and
+  /// it starts off.
   init(directory: URL, retainedEvents: Int = 50_000, storage: Storage = Storage()) throws {
     let manager = FileManager.default
     let settingsURL = directory.appendingPathComponent("settings.json")
@@ -217,7 +206,6 @@ final class CompassDiagnostics: Observable, Sendable {
     self.state = Mutex(state)
   }
 
-  /// Whether Debug Mode is on. A view that reads it updates when it changes.
   var isEnabled: Bool {
     registrar.access(self, keyPath: \.isEnabled)
     return state.withLock { $0.settings.enabled }
@@ -242,9 +230,7 @@ final class CompassDiagnostics: Observable, Sendable {
     }
   }
 
-  /// Called by existing lifecycle ticks, and by CarPlay's one-second tick only while Debug Mode is
-  /// on, a drive runs and Compasslet is in front on CarPlay. Gaps are not assumed active: a gap
-  /// over 2 seconds from the last call seen, a repeat included, starts a new session.
+  /// A gap over 2 seconds from the last call seen, a repeat included, starts a new session.
   func observe(
     _ surface: Surface, active: Bool,
     wall: Double = Date().timeIntervalSince1970,
@@ -389,9 +375,8 @@ final class CompassDiagnostics: Observable, Sendable {
     return try encoder.encode(snapshot())
   }
 
-  /// Saves `settings` unless told not to, then appends `added`. Each write is applied to `state`
-  /// as soon as it succeeds, so memory always matches the files, even when a later write fails.
-  /// Unsaved, the next sequence number is in the last appended line, which opening reads back.
+  /// Applies each write to `state` as it succeeds, so memory matches the files when a later one
+  /// fails. An unsaved next sequence number is read back from the last line.
   private func commit(
     _ settings: Settings, appending added: [Record] = [], pruning surface: Surface? = nil,
     savingSettings: Bool = true, to state: inout State

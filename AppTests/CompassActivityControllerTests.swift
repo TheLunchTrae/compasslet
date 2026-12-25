@@ -417,7 +417,6 @@ struct CompassActivityControllerTests {
     system.resume?.resume()
     try await startup.value
     await controller.waitForPendingOperations()
-    // Only the latest presentation is written.
     #expect(system.handle.updates.map(\.bearing) == [42])
     await controller.end().value
   }
@@ -455,7 +454,6 @@ struct CompassActivityControllerTests {
     system.handle.resumeUpdate?.resume()
     await controller.waitForPendingOperations()
     #expect(system.handle.updates.map(\.bearing) == [42, nil])
-    // A reading handed over after the clear is written.
     await controller.showAndWait(reading(90))
     #expect(system.handle.updates.map(\.bearing) == [42, nil, 90])
     await controller.end().value
@@ -526,7 +524,6 @@ struct CompassActivityControllerTests {
     var time = Date(timeIntervalSince1970: 100)
     let controller = CompassActivityController(system: system, now: { time })
     try await controller.start()
-    // New accepted input remains fresh, but unchanged displayed directions aren't rewritten.
     for delivery in 0..<6 {
       time = Date(timeIntervalSince1970: 100 + Double(delivery))
       let sample = try #require(
@@ -696,16 +693,13 @@ struct CompassActivityControllerTests {
     try await waitUntil { system.handle.resumeUpdate != nil }
     time = time.addingTimeInterval(1)
     controller.show(reading(270))
-    // The first write is still suspended, and only the latest reading waits behind it.
     #expect(system.handle.updates.map(\.bearing) == [300])
     system.handle.resumeUpdate?.resume()
     await controller.waitForPendingOperations()
     #expect(system.handle.updates.map(\.bearing) == [300, 270])
     time = time.addingTimeInterval(1)
-    // The return to 300 differs from the 270 written last, so it isn't suppressed.
     await controller.showAndWait(reading(300))
     #expect(system.handle.updates.map(\.bearing) == [300, 270, 300])
-    // Readings handed over during one write leave only the newest.
     system.handle.resumeUpdate = nil
     system.handle.suspendNextUpdate = true
     time = time.addingTimeInterval(1)
@@ -720,8 +714,7 @@ struct CompassActivityControllerTests {
   }
 
   /// ActivityKit keeps an activity's content as JSON, so an activity started before an update
-  /// must still decode after it. These literals are the encoding before the status moved to
-  /// CompassCore's `TravelStatus`.
+  /// must still decode after it.
   @Test func contentStateJSONStaysTheSame() throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
@@ -767,8 +760,6 @@ struct CompassActivityControllerTests {
     #expect(usable.spokenDescription.contains("last recorded"))
     #expect(presentation(.usable, bearing: 359.6).bearing == "N 0°")
     #expect(presentation(.usable, bearing: 1).spokenDescription.hasPrefix("1 degree, north,"))
-    // A stale payload, any non-usable status, or an out-of-range bearing is never spoken as a
-    // recorded travel direction; each falls back to its spoken status.
     let withoutReading =
       [presentation(.usable, bearing: 45, isStale: true)]
       + [TravelStatus.waiting, .slow, .unreliable, .unavailable].map {
@@ -792,7 +783,6 @@ struct CompassActivityControllerTests {
     for status in [TravelStatus.slow, .unreliable] {
       #expect(presentation(status).spokenStatus != presentation(status).status)
     }
-    // Shorter forms are offered only when both fields are shown, and never without a reading.
     #expect(usable.bearingCandidates == ["NE 45°", "45°", "NE"])
     var keepsDirection = AppearanceValues()
     keepsDirection.shortReadout = .direction
@@ -897,7 +887,6 @@ struct CompassActivityControllerTests {
     system.resume?.resume()
     await startup.value
     await drive.waitForPendingOperations()
-    // The clear from startup is written first, and the newer reading after it.
     #expect(system.handle.updates.map(\.bearing) == [nil, 90])
     await drive.endDrive()
   }
@@ -927,7 +916,6 @@ struct CompassActivityControllerTests {
     for course in 30...100 { send(Double(course)) }
     system.handle.resumeUpdate?.resume()
     await drive.waitForPendingOperations()
-    // The suspended reading, the clear, then only the latest reading handed over after it.
     let written = Array(system.handle.updates.dropFirst(initialCount))
     #expect(written.map { $0.bearing == nil } == [false, true, false])
     #expect(written[1].status == .unavailable)
@@ -1213,14 +1201,12 @@ struct CompassActivityControllerTests {
     time = start + 15
     controller.renew()
     await controller.waitForPendingOperations()
-    // Only the newest change is written, with the time it was recorded.
     #expect(system.handle.updates.map(\.bearing) == [42, 180])
     #expect(system.handle.updates.last?.sampleTime == start + 2)
     #expect(system.handle.updates.last?.status == .usable)
     #expect(
       system.handle.updates.last?.expiry
         == time.addingTimeInterval(CompassActivityController.staleInterval))
-    // The write starts a new interval, and nothing is left to write at the next beat.
     time = start + 16
     await controller.showAndWait(travel(270, at: time))
     controller.renew()
@@ -1294,7 +1280,6 @@ struct CompassActivityControllerTests {
     time = start + 2
     await controller.showAndWait(travel(90, at: time))
     #expect(system.handle.updates.map(\.bearing) == [42, nil, 90])
-    // The direction shown starts a new interval for the next change.
     time = start + 3
     await controller.showAndWait(travel(180, at: time))
     #expect(system.handle.updates.map(\.bearing) == [42, nil, 90])
@@ -1315,13 +1300,11 @@ struct CompassActivityControllerTests {
     time = start + 2
     await controller.showAndWait(travel(90, at: time))
     #expect(system.handle.updates.map(\.bearing) == [42])
-    // Back to the standard rate: the held reading is written at the next beat.
     settings.update { $0.updateFrequency = .everySecond }
     time = start + 3
     controller.renew()
     await controller.waitForPendingOperations()
     #expect(system.handle.updates.map(\.bearing) == [42, 90])
-    // A slower rate limits the next change from the last write.
     settings.update { $0.updateFrequency = .everyFiveSeconds }
     time = start + 6
     await controller.showAndWait(travel(180, at: time))
@@ -1380,14 +1363,12 @@ struct CompassActivityControllerTests {
     system.fail = false
     try await controller.start()
     #expect(observed.values == [true])
-    // Each renewal keeps it running, though it writes nothing new to the activity.
     let writes = system.handle.updates.count
     controller.renew()
     controller.renew()
     await controller.waitForPendingOperations()
     #expect(system.handle.updates.count == writes)
     #expect(observed.values == [true, true, true])
-    // A dismissal pauses it, and nothing runs it again until a new activity shows.
     system.handle.onDismiss?()
     controller.renew()
     #expect(observed.values == [true, true, true, false])
@@ -1436,7 +1417,6 @@ struct CompassActivityControllerTests {
       sensor: TestTravelSensor(), activity: activity, clock: clock)
     await drive.carPlayActivated()
     clock.run(until: start + 5.5)
-    // The user dismisses the activity, and starts it again during the drive.
     system.handle.onDismiss?()
     await drive.waitForPendingOperations()
     clock.run(until: start + 8)
@@ -1457,12 +1437,10 @@ struct CompassActivityControllerTests {
   }
 }
 
-/// What a controller has told diagnostics about its activity, in order.
 @MainActor private final class ClockObservations {
   var values: [Bool] = []
 }
 
-/// A usable travel presentation recorded at `time`.
 private func travel(_ degrees: Double, at time: Date) -> TravelPresentation {
   .init(
     sample: CompassSample(
@@ -1532,13 +1510,11 @@ private func travel(_ degrees: Double, at time: Date) -> TravelPresentation {
 }
 
 extension CompassActivityController {
-  /// Hands over a presentation and waits until it has been written or passed over.
   fileprivate func showAndWait(_ presentation: TravelPresentation) async {
     show(presentation)
     await waitForPendingOperations()
   }
 
-  /// Clears the retained reading and waits until the clear has been written.
   fileprivate func invalidateAndWait() async {
     invalidateReading()
     await waitForPendingOperations()

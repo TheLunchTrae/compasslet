@@ -5,10 +5,8 @@ import Testing
 import UIKit
 @testable import Compass
 
-// Two of these tests show a window in the app's one scene and wait, against a deadline, for it to
-// draw, and one also makes its window key. Swift Testing runs a suite's tests in parallel, and
-// main-actor tests still interleave at each await, so run them one at a time: neither then shares
-// the scene, key status or the main actor's drawing time with the other while it waits.
+// Two tests show a window in the app's one scene and wait for it to draw. Main-actor tests still
+// interleave at each await, so run them one at a time.
 @Suite(.serialized) @MainActor
 struct AppearanceStoreTests {
   @Test func readoutPickerFillsFormRowAndFallsBackWhenNeeded() async throws {
@@ -206,8 +204,7 @@ struct AppearanceStoreTests {
         host.rootView = AnyView(
           CompassActivityCard(state: state, isStale: test.stale)
             .environment(\.legibilityWeight, weight))
-        // Narrower than any supported banner (a 375-point screen less 22), for margin, and the
-        // widest iPhone banners, where the reading is limited by the card's height, not width.
+        // Banners of a 375-point iPhone with Display Zoom, a 402-point iPhone and a 440-point one.
         for width in [298.0, 380, 418] {
           let size = host.sizeThatFits(in: CGSize(width: width, height: 1000))
           // The card reports its full height above 160 points, so an overflow shows here.
@@ -284,7 +281,6 @@ struct AppearanceStoreTests {
       appearance.lastUpdated = mode
       let state = CompassActivityAttributes.ContentState(
         bearing: 315, status: .usable, sampleTime: sample, expiry: nil, appearance: appearance)
-      // At its own height.
       let renderer = ImageRenderer(
         content: CompassActivityCard(state: state)
           .frame(width: width)
@@ -347,7 +343,6 @@ struct AppearanceStoreTests {
   /// CarPlay Dashboard's Live Activity card inside its insets.
   private static let carPlayContent = CGSize(width: 224, height: 70)
 
-  /// The size of a CarPlay reading laid out for the card's content size.
   private func carPlayReadingSize(
     weight: LegibilityWeight = .regular, showsTimestamp: Bool = true
   ) -> CGSize {
@@ -399,8 +394,6 @@ struct AppearanceStoreTests {
     #expect(short.readingHeight == 40)
   }
 
-  /// The Live Activity is laid out for its space alone: the system text size changes nothing in
-  /// it, on the Lock Screen, in CarPlay or in the expanded Dynamic Island.
   @Test func liveActivityIgnoresTheSystemTextSize() throws {
     let sample = Date(timeIntervalSince1970: 100)
     var appearance = AppearanceValues()
@@ -585,7 +578,6 @@ struct AppearanceStoreTests {
   }
 
   @Test func elapsedLineIsCenteredLikeTheLastUpdatedTime() throws {
-    // The same space on each side of what the line draws, at a short time and past an hour.
     for age: TimeInterval in [12, 3_723] {
       let renderer = ImageRenderer(
         content: ActivityTimestamp(sample: .now.addingTimeInterval(-age), mode: .elapsed)
@@ -784,7 +776,6 @@ struct AppearanceStoreTests {
       $0.autoStop = .never
     }
     #expect(store.preferences.updateFrequency == .everyFifteenSeconds)
-    // A relaunch reads the saved choices.
     let reopened = LiveActivitySettingsStore(defaults: defaults)
     #expect(reopened.preferences == store.preferences)
     #expect(reopened.preferences.autoStop == .never)
@@ -814,7 +805,6 @@ struct AppearanceStoreTests {
     #expect(defaults.data(forKey: "liveActivitySettings") == current)
   }
 
-  /// Earlier versions saved a summary of the car's CarPlay screen that nothing reads any more.
   @Test func withdrawnCarPlayDisplaySummaryIsDeleted() throws {
     let name = "withdrawn-carplay-display-summary-tests-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: name))
@@ -825,7 +815,6 @@ struct AppearanceStoreTests {
   }
 }
 
-/// Lays `view` out every 10 ms until `condition` holds or `timeout` passes.
 @MainActor
 private func waitUntil(
   _ timeout: Duration, layingOut view: UIView, _ condition: () -> Bool

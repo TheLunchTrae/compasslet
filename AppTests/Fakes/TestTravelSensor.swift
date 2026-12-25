@@ -1,7 +1,6 @@
 import CoreLocation
 @testable import Compass
 
-/// Travel location whose access a test sets, recording what the drive asks of it.
 @MainActor
 final class TestTravelSensor: TravelLocationSensor {
   enum Failure: Error { case unavailable }
@@ -38,7 +37,6 @@ final class TestTravelSensor: TravelLocationSensor {
   /// Whether `requestAuthorization()` also asks the system while access is undecided, so the
   /// simulator shows its prompt.
   var showsSystemPrompt: Bool
-  /// Makes `start()` throw instead of starting.
   var fails = false
   var requests = 0
   var starts = 0

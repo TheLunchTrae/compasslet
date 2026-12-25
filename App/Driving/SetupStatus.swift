@@ -4,10 +4,6 @@ extension DriveSessionController {
     case ready, permissionRequired, denied, restricted, servicesDisabled, preciseLocationRequired,
       unavailable
 
-    /// Reads the sensor, checking in order: Location Services, whether the app can run travel
-    /// location at all, the permission, then precise location. The first check that fails names
-    /// the status.
-    ///
     /// Location Services being off also denies the app's own access, so an authorized app skips
     /// that question: answering it blocks the main thread on another process.
     @MainActor

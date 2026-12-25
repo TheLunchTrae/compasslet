@@ -5,9 +5,7 @@ import CoreLocation
 /// lookup with it at once.
 @MainActor
 final class TestCityLookup: PhoneCityLookup {
-  /// The city every lookup answers with at once, or nil to hold each lookup.
   var city: String?
-  /// The completions of the held lookups, in the order they were asked.
   var completions: [@MainActor (String?) -> Void] = []
 
   init(city: String? = nil) { self.city = city }

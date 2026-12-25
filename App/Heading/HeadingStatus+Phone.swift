@@ -1,4 +1,3 @@
-/// The phone's copy for each heading status.
 extension HeadingController.Status {
   var title: String {
     switch self {
@@ -13,7 +12,6 @@ extension HeadingController.Status {
     }
   }
 
-  /// The title in the compact layout, shortened where the full title runs long.
   var compactTitle: String {
     switch self {
     case .stale: "Waiting for heading"

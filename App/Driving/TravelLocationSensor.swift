@@ -2,7 +2,6 @@ import CompassCore
 import CoreLocation
 import Foundation
 
-/// Authorization needed for foreground-created, When In Use travel acquisition.
 enum TravelAuthorization { case notDetermined, authorized, denied, restricted }
 enum TravelSensorEvent {
   case reading(TravelReading)
@@ -83,7 +82,6 @@ final class DeviceTravelLocationSensor: NSObject, TravelLocationSensor,
     manager.pausesLocationUpdatesAutomatically = false
     manager.allowsBackgroundLocationUpdates = true
     manager.showsBackgroundLocationIndicator = true
-    // The caller revalidates drive eligibility immediately before this call.
     let session = CLBackgroundActivitySession()
     backgroundSession = session
     self.manager = manager
@@ -91,7 +89,6 @@ final class DeviceTravelLocationSensor: NSObject, TravelLocationSensor,
     manager.startUpdatingLocation()
   }
 
-  /// A When In Use session started in the background reports that the app isn't in use.
   private func watchDiagnostics(of session: CLBackgroundActivitySession) {
     diagnostics = Task { @MainActor [weak self] in
       do {

@@ -48,7 +48,6 @@ struct CarPlayPresentation: Equatable {
 
 }
 
-/// Publishes explicitly sampled course while checking current input on every render.
 struct CarPlayUpdateGate {
   /// How long a shown bearing stays before another bearing may replace it.
   static let slot: TimeInterval = 10
@@ -61,10 +60,7 @@ struct CarPlayUpdateGate {
   mutating func update(_ value: CarPlayPresentation, now: Date) -> CarPlayPresentation? {
     heldUntil = nil
     guard value != latest else { return nil }
-    // A fresh input sample is required even while retaining the previous snapshot.
-    // Its original timestamp stays visible. Ten-second slots plus the five-second
-    // input freshness limit bound snapshot age to fifteen seconds while rendering. A clock set
-    // back before the last bearing ends its slot, rather than adding that time to the wait.
+    // A clock set back before the last bearing ends its slot, rather than lengthening the wait.
     if value.courseDegrees != nil, let lastBearingUpdate, now >= lastBearingUpdate {
       // The same date is compared and reported, so a pass at `heldUntil` is never held again.
       let slotEnd = lastBearingUpdate.addingTimeInterval(Self.slot)
@@ -79,10 +75,7 @@ struct CarPlayUpdateGate {
   }
 }
 
-/// Passes the drive to the CarPlay template through the update gate: once at the start, again
-/// whenever a value the template reads from the drive changes or Debug Mode is switched, and once
-/// more when a slot that held a bearing back ends, so that bearing still shows when nothing else
-/// changes.
+/// The slot timer shows a held bearing even when the drive doesn't change again.
 @MainActor
 final class CarPlayTemplateUpdates {
   private let drive: DriveSessionController
@@ -91,7 +84,6 @@ final class CarPlayTemplateUpdates {
   private let pass: @MainActor (CarPlayPresentation?) -> Void
   private var gate = CarPlayUpdateGate()
   private var observing: Task<Void, Never>?
-  /// The one timer for the end of the slot holding a bearing back, and when it fires.
   private var slotEnd: (date: Date, timer: DriveTimer)?
 
   /// `pass` runs on every pass, with the value to show or nil when the template keeps its own.
@@ -109,8 +101,7 @@ final class CarPlayTemplateUpdates {
 
   isolated deinit { stop() }
 
-  /// Follows the drive until `stop`. The sequence's first value makes a pass once the task starts,
-  /// after any pass the caller made itself, and each later change makes another.
+  /// The first pass comes once the task starts, after any pass the caller made itself.
   func start() {
     guard observing == nil else { return }
     let drive = drive
@@ -127,8 +118,6 @@ final class CarPlayTemplateUpdates {
     }
   }
 
-  /// Passes the drive as it is now through the gate, keeping one timer for the end of the slot
-  /// while the gate holds a bearing back.
   func update() {
     let now = clock.now
     let value = CarPlayPresentation(
@@ -139,16 +128,13 @@ final class CarPlayTemplateUpdates {
     pass(next)
   }
 
-  /// Shows the drive as it is now and follows it again after `stop`. While already following, it
-  /// does nothing. A new bearing still waits for the slot of the last one shown.
+  /// A new bearing still waits for the slot of the last one shown.
   func resume() {
     guard observing == nil else { return }
     update()
     start()
   }
 
-  /// Stops following the drive and drops a pending slot end, as when the CarPlay scene enters the
-  /// background or disconnects.
   func stop() {
     observing?.cancel()
     observing = nil
@@ -160,7 +146,6 @@ final class CarPlayTemplateUpdates {
       cancelSlotEnd()
       return
     }
-    // Changes within the slot hold their value until the same time, so the timer stays.
     guard slotEnd?.date != date else { return }
     cancelSlotEnd()
     let timer = clock.timer(at: date) { [weak self] in

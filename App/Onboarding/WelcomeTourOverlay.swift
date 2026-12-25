@@ -70,8 +70,7 @@ struct WelcomeTourOverlay: View {
   }
 
   private func card(_ step: OnboardingState.Step) -> some View {
-    // When the step doesn't fit, the whole card scrolls with its controls, as an alert does at
-    // the largest text sizes, so the explanation gets the card's full height to show in.
+    // The controls scroll too, so the explanation gets the whole card at the largest text sizes.
     ViewThatFits(in: .vertical) {
       cardContent(step)
       ScrollingCardContent { cardContent(step) }.id(step)
@@ -114,8 +113,7 @@ struct WelcomeTourOverlay: View {
     .fixedSize(horizontal: false, vertical: true)
   }
 
-  /// The step's title. When the welcome title wraps, the app name gets a line of its own and
-  /// shrinks a little if it must, so the largest text sizes never hyphenate it.
+  /// Keeps the largest text sizes from hyphenating the app name.
   @ViewBuilder private func heading(_ step: OnboardingState.Step) -> some View {
     if step == .compass {
       ViewThatFits(in: .horizontal) {
@@ -213,8 +211,7 @@ struct WelcomeTourOverlay: View {
   }
 }
 
-/// A tour step too long for the card, which fades at the bottom edge while more of it is below,
-/// so it doesn't read as if the sentence just stops.
+/// Fades at the bottom while more is below, so the text doesn't read as if it just stops.
 private struct ScrollingCardContent<Content: View>: View {
   @ViewBuilder let content: Content
   // Starts true: the card only scrolls when its step overflows, and it opens at the top.

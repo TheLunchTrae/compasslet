@@ -7,7 +7,6 @@ public struct TravelReading: Sendable, Equatable {
   public let courseAccuracyDegrees: Double
   public let speedMetersPerSecond: Double
   public let speedAccuracyMetersPerSecond: Double
-  /// Only the uncertainty is kept; no position is retained.
   public let horizontalAccuracyMeters: Double
   public let timestamp: Date
 
@@ -33,48 +32,38 @@ extension TravelReading {
   /// almost all running, and slow enough that crawling traffic still reaches it now and then.
   public static let drivingSpeedMetersPerSecond: Double = 4.5
 
-  /// Whether the speed shows driving: at least `drivingSpeedMetersPerSecond` even at the low end
-  /// of its accuracy. Speed alone can't tell a car from a train, a bus or a bicycle.
+  /// Speed alone can't tell a car from a train, a bus or a bicycle.
   public var isAtDrivingSpeed: Bool {
     speedMetersPerSecond.isFinite && speedAccuracyMetersPerSecond.isFinite
       && speedAccuracyMetersPerSecond >= 0
       && speedMetersPerSecond - speedAccuracyMetersPerSecond >= Self.drivingSpeedMetersPerSecond
   }
 
-  /// Whether the position is known, and to within 50 meters.
   public var hasUsablePositionAccuracy: Bool { (0...50).contains(horizontalAccuracyMeters) }
 }
 
-/// Whether a vehicle travel direction can currently be presented. Its raw values are the Live
-/// Activity's stored content, so changing a case name breaks activities started before an update.
+/// Running Live Activities store the raw values, so renaming a case breaks them after an update.
 public enum TravelStatus: String, Codable, Hashable, Sendable {
   case waiting, usable, slow, unreliable, unavailable
 }
 
 extension CompassSample {
-  /// How long a travel sample stays a current bearing.
   public static let travelLifetime: TimeInterval = 5
 
-  /// Whether this is a current travel bearing at `now`: the vehicle's course against true north,
-  /// a finite heading in 0..<360, taken no more than `travelLifetime` before `now`. A sample dated
-  /// after `now`, or a nonfinite `now`, is not current. Every surface that shows travel uses it.
   public func isCurrent(at now: Date) -> Bool {
     source == .vehicleCourse && reference == .trueNorth && angle.degrees.isFinite
       && (0..<360).contains(angle.degrees)
       && isFresh(now: now, maximumAge: Self.travelLifetime)
   }
 
-  /// Whether this was a current travel bearing and is now more than `travelLifetime` old, unlike
-  /// a sample that was never one, or one dated after `now`, which isn't current but hasn't aged.
+  /// Not the opposite of `isCurrent`: a sample dated ahead of the clock hasn't expired.
   public func hasExpired(at now: Date) -> Bool {
     isCurrent(at: timestamp) && now.timeIntervalSince1970.isFinite
       && now.timeIntervalSince(timestamp) > Self.travelLifetime
   }
 }
 
-/// A bearing is present only when the travel measurements are usable.
 public struct TravelPresentation: Sendable, Equatable {
-  /// The usable smoothed direction, or nil when unavailable.
   public let sample: CompassSample?
   public let status: TravelStatus
 
@@ -84,7 +73,6 @@ public struct TravelPresentation: Sendable, Equatable {
   }
 }
 
-/// Validates travel measurements and smooths usable true-north vehicle course.
 public struct TravelCourseFilter: Sendable {
   /// One more than a smooth swing of 3 degrees every 10 seconds puts to one side of the direction
   /// shown, so that swing stays smoothed. A slower swing, or one that turns at a constant rate,
@@ -123,8 +111,6 @@ public struct TravelCourseFilter: Sendable {
     readingsToOneSide = 0
   }
 
-  /// Rejects missing, old, future, inaccurate, or insufficient movement measurements.
-  /// Non-increasing timestamps and gaps over five seconds start a new sequence.
   public mutating func update(_ reading: TravelReading?, now: Date) -> TravelPresentation {
     guard let reading, now.timeIntervalSince1970.isFinite,
       reading.timestamp.timeIntervalSince1970.isFinite
@@ -163,13 +149,11 @@ public struct TravelCourseFilter: Sendable {
     return TravelPresentation(sample: smoothed, status: .usable)
   }
 
-  /// Whether to show `course` as it is instead of smoothing it. A bend starts once
-  /// `readingsThatStartABend` readings in a row lie to one side of the direction shown, each
-  /// further from it than three times the readings' wobble and than a sideways GPS speed error of
-  /// 0.75 m/s would put it: 1.5 degrees at highway speed, 8.5 at 5 m/s. It lasts while each
-  /// reading turns further the same way. The two factors were set on simulated drives, not logged
-  /// ones: twice the wobble follows swings of 5 degrees every 10 seconds, and 0.5 m/s follows 2
-  /// degrees every 12.
+  /// Each reading in a bend's start must lie further from the direction shown than three times the
+  /// readings' wobble and than a sideways GPS speed error of 0.75 m/s would put it: 1.5 degrees at
+  /// highway speed, 8.5 at 5 m/s. The two factors were set on simulated drives, not logged ones:
+  /// twice the wobble follows swings of 5 degrees every 10 seconds, and 0.5 m/s follows 2 degrees
+  /// every 12.
   private mutating func followsBend(to course: CompassAngle, metersPerSecond: Double) -> Bool {
     guard let previousShown, let previousCourse else { return false }
     let step = previousCourse.shortestDelta(to: course)

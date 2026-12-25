@@ -1,7 +1,6 @@
 import CarPlay
 import UIKit
 
-/// A native summary header. CarPlay owns all layout, text and interaction.
 @MainActor
 final class CarPlayCompassTemplate {
   let template: CPListTemplate
@@ -16,7 +15,6 @@ final class CarPlayCompassTemplate {
 
   private var rendered: (value: CarPlayPresentation, traits: UITraitCollection)?
 
-  /// Renders for the car display described by `traits`, which CarPlay supplies per connection.
   func update(_ value: CarPlayPresentation, traits: UITraitCollection) {
     rendered = (value, traits)
     let subtitle = value.sampleTimestamp.map {
@@ -106,11 +104,9 @@ final class CarPlayCompassTemplate {
       string.draw(at: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2))
       return
     }
-    // North remains at the top; only the travel-course arrow rotates.
     context.saveGState()
     context.translateBy(x: center.x, y: center.y)
     context.rotate(by: CGFloat(course) * .pi / 180)
-    // The app's accent, resolved like the colours above for the car's appearance.
     (UIColor(named: "AccentColor") ?? .tintColor).setFill()
     context.move(to: CGPoint(x: 0, y: -radius * 0.78))
     context.addLine(to: CGPoint(x: radius * 0.26, y: -radius * 0.25))

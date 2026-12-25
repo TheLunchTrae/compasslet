@@ -7,7 +7,6 @@ struct RenderedPixels: Equatable, CustomStringConvertible {
   let height: Int
   let bytes: [UInt8]
 
-  /// Draws into a bitmap of the given size, or gives nil when the bitmap can't be made.
   init?(width: Int, height: Int, draw: (CGContext) -> Void) {
     guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else {
       return nil
@@ -60,15 +59,13 @@ struct RenderedPixels: Equatable, CustomStringConvertible {
 }
 
 extension UIImage {
-  /// The image's pixels, or nil when it has no bitmap to read.
   var renderedPixels: RenderedPixels? { cgImage.flatMap { RenderedPixels($0) } }
 }
 
 @MainActor
 extension ImageRenderer {
-  /// The content drawn straight into a bitmap at the renderer's scale, or nil when it has no size.
-  /// This doesn't read `cgImage` or `uiImage`: on a busy simulator their image provider can time
-  /// out and hand back an unfinished image, which fails to encode or compares as the wrong pixels.
+  /// Not `cgImage` or `uiImage`: on a busy simulator their image provider can time out and hand
+  /// back an unfinished image.
   var renderedPixels: RenderedPixels? {
     var pixels: RenderedPixels?
     let scale = self.scale

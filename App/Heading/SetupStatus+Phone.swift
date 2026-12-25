@@ -1,6 +1,5 @@
 /// The phone's copy for each location setup status. CarPlay and Shortcuts word their own.
 extension DriveSessionController.SetupStatus {
-  /// The compass screen's location notice, or nil when location needs nothing.
   var notice: String? {
     switch self {
     case .ready: nil
@@ -26,7 +25,6 @@ extension DriveSessionController.SetupStatus {
     }
   }
 
-  /// The status beside "Location" in Settings.
   var permissionValue: String {
     switch self {
     case .ready: "Allowed"
@@ -40,7 +38,6 @@ extension DriveSessionController.SetupStatus {
     }
   }
 
-  /// The line beneath "Location" in Settings: what location is for, or what to do to allow it.
   var permissionDetail: String {
     switch self {
     case .ready: "Coordinates, elevation and direction"

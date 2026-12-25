@@ -35,9 +35,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     self.updates = updates
     updates.update()
     interfaceController.setRootTemplate(screen.template, animated: false, completion: nil)
-    // The template draws only what the updates read from the drive, so following those values
-    // covers every change; course still shows in ten-second slots. Their first value makes a
-    // second pass, now that the template is shown.
+    // Starting makes a second pass, now that the template is shown.
     updates.start()
     // Connection itself is not activation; use UISceneDelegate's foreground callback.
   }
@@ -101,7 +99,6 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     styleCheck?.check()
   }
 
-  /// Redraws the current content when the car's style or scale differs from what it was drawn for.
   private func refreshStyle() {
     guard let compass, let interfaceController else { return }
     compass.refresh(traits: interfaceController.carTraitCollection)

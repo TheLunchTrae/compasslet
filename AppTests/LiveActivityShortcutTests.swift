@@ -12,11 +12,8 @@ private final class FakeDrive: ShortcutDrive {
   var setupStatus: DriveSessionController.SetupStatus = .ready
   /// Whether the drive waits for the car, as one started away from it does.
   var isAwaitingTheCar = true
-  /// How long the drive waits for the car while it awaits it.
   var carWaitDelay: TimeInterval? = DriveSessionController.shortcutCarWait
-  /// Whether the drive reads motion activity.
   var readsMotion = false
-  /// The wait each start asked for.
   private(set) var startWaits: [TimeInterval] = []
   var hasLiveActivity = false
   /// What a start leaves the Live Activity as; nil leaves no drive running.
@@ -25,8 +22,6 @@ private final class FakeDrive: ShortcutDrive {
   var startEndsDrive = false
   var needsForeground = false
   private(set) var calls: [Call] = []
-  /// Whether Motion & Fitness requests are held, and whether they were at each foreground
-  /// continuation and start.
   private(set) var holdsMotionAccessRequest = false
   private(set) var heldAtForeground: [Bool] = []
   private(set) var heldAtStart: [Bool] = []
@@ -243,10 +238,7 @@ struct LiveActivityShortcutTests {
 @MainActor
 private final class CarAudioRoute { var connected = false }
 
-/// The Start shortcut on the real drive, away from the car or as the car comes and goes, with
-/// what it says checked against when the drive ends. Where it says the drive ends after 15 minutes
-/// without driving, that wait runs from the shortcut, whatever Auto-Stop is set to, until the car
-/// shows, and where the drive ends on Auto-Stop instead, it doesn't say so
+/// The Start shortcut on the real drive, checking what it says against when the drive ends
 /// ([#357](https://github.com/TheLunchTrae/compasslet/issues/357)).
 @Suite(.timeLimit(.minutes(5))) @MainActor
 struct StartShortcutAwayFromTheCarTests {
@@ -306,8 +298,6 @@ struct StartShortcutAwayFromTheCarTests {
     #expect(drive.compactStatus == .dismissed)
   }
 
-  /// Checks that the drive ends just after the shortcut's wait for the car from `start`, and not
-  /// before: a parked start keeps running well past the minute a start from the app gets.
   private func expectEndAfterTheStartWindow(
     of drive: DriveSessionController, from start: Date
   ) async {
@@ -321,8 +311,6 @@ struct StartShortcutAwayFromTheCarTests {
     #expect(sensor.stops == 1)
   }
 
-  /// Checks that the drive ends just after five minutes from `left` with Auto-Stop at 5 Minutes,
-  /// and keeps running with Never.
   private func expectAutoStop(
     _ autoStop: LiveActivityAutoStop, of drive: DriveSessionController, from left: Date
   ) async {
@@ -374,8 +362,6 @@ struct StartShortcutAwayFromTheCarTests {
     }
   }
 
-  /// A shorter Wait Time on the shortcut ends a parked start sooner, and each start uses the wait
-  /// its own shortcut sets, whatever Auto-Stop is.
   @Test func shortcutStartEndsAfterTheChosenWait() async throws {
     let drive = makeDrive(autoStop: .fifteenMinutes)
     for choice in [ShortcutCarWait.oneMinute, .fiveMinutes, .oneMinute] {

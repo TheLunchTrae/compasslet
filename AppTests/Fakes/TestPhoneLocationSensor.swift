@@ -37,7 +37,6 @@ final class TestPhoneLocationSensor: PhoneLocationSensor {
   private var hasAccess: Bool
   var precise = true
   var receive: ((PhoneLocationEvent) -> Void)?
-  /// The fix repeated while the sensor runs, or nil to leave fixes to the test.
   let fix: Fix?
   var starts = 0
   var stops = 0

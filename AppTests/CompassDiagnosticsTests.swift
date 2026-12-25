@@ -352,7 +352,6 @@ final class CompassDiagnosticsTests: XCTestCase {
   }
 }
 
-/// Makes the store's settings saves fail after a number of them, or its appends stop half-way.
 private final class Faults: @unchecked Sendable {
   var settingsSavesBeforeFailure: Int?
   var cutAppends = false

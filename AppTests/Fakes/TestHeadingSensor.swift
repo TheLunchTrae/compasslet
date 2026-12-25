@@ -16,7 +16,6 @@ final class TestHeadingSensor: HeadingSensor {
 
   var available = true
   var receive: ((HeadingEvent) -> Void)?
-  /// The reading repeated while the sensor runs, or nil to leave readings to the test.
   let reading: Reading?
   var starts = 0
   var stops = 0

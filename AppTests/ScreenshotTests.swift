@@ -17,24 +17,18 @@ final class ScreenshotTests: XCTestCase {
     let name: String
     var increasedContrast = false
     var showsLastRow = false
-    /// Scrolls the screen's one Form to its end, below its last footer.
     var showsEnd = false
-    /// The Live Activity button's tip is up, rather than invalidated, when captured.
     var showsTip = false
-    /// A popover the screen opens with, such as an info popover, is up when captured.
     var showsPopover = false
     /// Captured only when a capture set names it, as for a screen that needs simulator state the
     /// set prepares, such as location access that hasn't been decided.
     var onlyWhenNamed = false
-    /// Presents the system share sheet, whose content loads after the sheet appears.
     var presentsSheet = false
     /// Scrolls through the rest of the screen after its first capture, when it has more than
     /// fits, and captures each part. Off for a screen whose point is what is over it.
     var scrollsInParts = true
     let content: @MainActor () async -> AnyView
 
-    /// A screen shown at a chosen scroll position, or with a tip or sheet over it, is captured
-    /// only as it is.
     var capturesScrolledParts: Bool {
       scrollsInParts && !showsEnd && !showsLastRow && !showsTip && !showsPopover && !presentsSheet
     }
@@ -122,7 +116,6 @@ final class ScreenshotTests: XCTestCase {
           .environment(\.dynamicTypeSize, .accessibility5))
     },
     Screen(name: "compass-live-activity-end") { await ScreenshotTests.compass(carPlay: .driving) },
-    // A Live Activity started from Shortcuts before CarPlay connects, which the button can end.
     Screen(name: "compass-live-activity-end-without-carplay") {
       await ScreenshotTests.compass(carPlay: .awayFromTheCar)
     },
@@ -161,7 +154,6 @@ final class ScreenshotTests: XCTestCase {
           .environment(\.dynamicTypeSize, .accessibility5))
     },
     Screen(name: "settings-bottom", showsEnd: true) { ScreenshotTests.settings() },
-    // A TestFlight test build, which ends Settings with its version and commit.
     Screen(name: "settings-test-build", showsEnd: true) {
       ScreenshotTests.settings(testBuild: ScreenshotTests.sampleTestBuild)
     },
@@ -170,16 +162,12 @@ final class ScreenshotTests: XCTestCase {
         ScreenshotTests.settings(testBuild: ScreenshotTests.sampleTestBuild)
           .environment(\.dynamicTypeSize, .accessibility5))
     },
-    // Location is undecided, as after Allow Once ends.
     Screen(name: "settings-location-undecided") {
       ScreenshotTests.settings(location: .notDetermined)
     },
-    // Motion & Fitness is undecided, as after its prompt closed unanswered, and refused.
     Screen(name: "settings-motion-undecided") { ScreenshotTests.settings(motion: .notDetermined) },
     Screen(name: "settings-motion-denied") { ScreenshotTests.settings(motion: .denied) },
-    // Location refused with motion allowed.
     Screen(name: "settings-location-denied") { ScreenshotTests.settings(location: .denied) },
-    // Location refused with motion undecided.
     Screen(name: "settings-location-denied-motion-undecided") {
       ScreenshotTests.settings(location: .denied, motion: .notDetermined)
     },
@@ -232,14 +220,12 @@ final class ScreenshotTests: XCTestCase {
       AnyView(
         ScreenshotTests.liveActivitySettings().environment(\.dynamicTypeSize, .accessibility5))
     },
-    // Choices other than the standard ones, with the lowest update frequency and no auto-stop.
     Screen(name: "settings-live-activity-never") {
       ScreenshotTests.liveActivitySettings {
         $0.updateFrequency = .everyFifteenSeconds
         $0.autoStop = .never
       }
     },
-    // The popover that explains when the Auto-Stop time starts.
     Screen(name: "settings-live-activity-auto-stop-info", showsPopover: true) {
       ScreenshotTests.liveActivitySettings(showingAutoStopInfo: true)
     },
@@ -320,8 +306,6 @@ final class ScreenshotTests: XCTestCase {
       .filter { !$0.isEmpty }
   }
 
-  /// Fails before any capture when the simulator doesn't report a setting the run asked for, or
-  /// reports one it didn't, so no image claims a setting it wasn't taken with.
   private func checkSystemSettings(expectedOn: [String]) throws {
     struct SystemSettingMismatch: Error {}
     for name in expectedOn where Self.systemSettings[name] == nil {
@@ -465,8 +449,6 @@ final class ScreenshotTests: XCTestCase {
     return max(-inset.top, scroll.contentSize.height + inset.bottom - scroll.bounds.height)
   }
 
-  /// The scroll view showing the most of the screen whose content runs past its visible area,
-  /// such as a Form or a tour card at the largest text sizes, or nil when everything fits.
   private func overflowingScrollView(in window: UIWindow) -> UIScrollView? {
     func scrollViews(in view: UIView) -> [UIScrollView] {
       guard !view.isHidden, view.alpha > 0 else { return [] }
@@ -486,9 +468,6 @@ final class ScreenshotTests: XCTestCase {
       .max { visibleArea($0) < visibleArea($1) }
   }
 
-  /// After a screen's first capture, scrolls its main scroll view by about one visible height at
-  /// a time, keeping a little of the previous part, and captures each part as `name-partN` until
-  /// the end is on screen or `maxParts` captures are taken.
   private func captureParts(of name: String, in window: UIWindow, to folder: URL) async throws {
     guard maxParts > 1, let scroll = overflowingScrollView(in: window) else { return }
     var part = 1
@@ -727,7 +706,6 @@ final class ScreenshotTests: XCTestCase {
     try Data("{\"entries\":[]}\n".utf8).write(to: sampleDiagnosticsExport, options: .atomic)
   }
 
-  /// The Live Activity settings with their own unsaved choices, standard unless `change` sets them.
   private static func liveActivitySettings(
     showingAutoStopInfo: Bool = false, _ change: (inout LiveActivityPreferences) -> Void = { _ in }
   ) -> AnyView {
@@ -759,7 +737,6 @@ private struct LiveActivityScreen: View {
   var mode: ActivityTimestampMode = .time
   var bearing: Double = 47
   var shortReadout = ShortReadout.degrees
-  /// Anything but `.usable` shows that status instead of a reading.
   var status: TravelStatus = .usable
 
   private var state: CompassActivityAttributes.ContentState {
@@ -802,7 +779,6 @@ private struct LiveActivityScreen: View {
   }
 }
 
-/// The CarPlay dial thumbnail as the car receives it, drawn in the window's appearance.
 private struct CarPlayDialScreen: View {
   @Environment(\.colorScheme) private var colorScheme
 

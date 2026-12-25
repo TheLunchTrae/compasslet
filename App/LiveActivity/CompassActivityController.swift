@@ -16,12 +16,9 @@ protocol CompassActivitySystem: AnyObject {
   func request(_ state: CompassActivityAttributes.ContentState) async throws
     -> any CompassActivityHandle
   func endSurvivors(_ finalState: CompassActivityAttributes.ContentState) async
-  /// Whether any Compasslet Live Activity is showing, including one left from an earlier launch.
   var hasActivities: Bool { get }
 }
 
-/// Owns only the current compact presentation. Call start from an eligible drive start.
-///
 /// Starts, writes, rewrites and ends run in order on one queue, `operation`, each joining it when
 /// it is called. A drive hands over only its latest presentation (`show`) and a clear that stays
 /// pending until written (`invalidateReading`); one queued drain writes them once an activity
@@ -39,7 +36,6 @@ final class CompassActivityController: CompassActivityPresenting {
   /// Changes when the reading is cleared, so queued rewrites of older content stop.
   private var validity = UUID()
   private var lastUsableWrite: Date?
-  /// When the activity's content and stale date were last written.
   private var lastWrite: Date?
   private var operation: Task<Void, Never>?
   private var appearance: AppearanceValues
@@ -48,18 +44,14 @@ final class CompassActivityController: CompassActivityPresenting {
   private var lastContent: CompassActivityAttributes.ContentState?
   /// The bearing the card shows, kept through stops until a changed reading or a clear.
   private var retainedBearing: Double?
-  /// The newest presentation handed over and not yet written.
   private var pendingPresentation: TravelPresentation?
-  /// Whether a clear of the retained reading waits to be written.
   private var pendingInvalidation = false
-  /// Whether a drain of the pending clear and presentation is queued or running.
   private var drainQueued = false
-  /// The shortest time between two changed readings written, from the update frequency. It is
-  /// read at each write, so a change applies at once.
+  /// Read at each write, so a changed update frequency applies at once.
   private let refreshInterval: @MainActor () -> TimeInterval
   /// The newest changed reading that came before the refresh interval ended. It is written when
-  /// the interval ends, unless a newer write, a return to the direction shown or a clear replaces
-  /// it first, so the card doesn't run a reading behind in a turn or through a stop that follows.
+  /// the interval ends, so the card doesn't run a reading behind in a turn or through a stop that
+  /// follows.
   private var heldReading: CompassActivityAttributes.ContentState? {
     didSet {
       if heldReading == nil {
@@ -74,18 +66,15 @@ final class CompassActivityController: CompassActivityPresenting {
       }
     }
   }
-  /// The one wait for the held reading's interval to end. A drive's renewal stands in for it when
-  /// it fires before the interval has ended on `now`'s clock, as after the update frequency or
-  /// the clock changes.
+  /// A drive's renewal stands in for it when it fires before the interval has ended on `now`'s
+  /// clock, as after the update frequency or the clock changes.
   private var heldReadingTimer: DriveTimer?
   private let timer: @MainActor (Date, @escaping @MainActor () -> Void) -> DriveTimer
-  /// Whether VoiceOver is on, which speaks the degrees even when the card hides them.
+  /// VoiceOver speaks the degrees even when the card hides them.
   private let voiceOverRunning: @MainActor () -> Bool
   /// When the direction showing first showed, or the appearance last changed.
   private var directionShownAt = Date.distantPast
-  /// Tells diagnostics whether an activity shows. The controller is the only writer of the
-  /// `activity` surface's active-time clock, because it holds the activity: the clock runs from a
-  /// successful request, through each renewal, until a dismissal or an end.
+  /// The only writer of the `activity` surface's active-time clock in diagnostics.
   private let observeDiagnostics: @MainActor (Bool) -> Void
 
   var canStartActivities: Bool { system.enabled }
@@ -160,7 +149,6 @@ final class CompassActivityController: CompassActivityPresenting {
     try await requesting.value
   }
 
-  /// Requests the activity at the head of the queue, then writes what was handed over meanwhile.
   private func request(_ token: UUID) async throws {
     do {
       // An end called while this waited in the queue cancels it before anything shows.
@@ -205,10 +193,7 @@ final class CompassActivityController: CompassActivityPresenting {
     onDismiss?()
   }
 
-  /// This is a sampled last-reading display, not a promise of live vehicle orientation.
-  /// Unchanged readings and statuses without a bearing get only the slow stale-date renewal;
-  /// changed readings remain rate-limited, to this standard interval unless a lower update
-  /// frequency is chosen.
+  /// The limit on changed readings unless a lower update frequency is chosen.
   static let changedReadingInterval = LiveActivityUpdateFrequency.everySecond.interval
   /// The longest a changed reading waits for the standard interval to end, so the longest the
   /// card can run behind the readings because of the wait.
@@ -239,9 +224,7 @@ final class CompassActivityController: CompassActivityPresenting {
     }
   }
 
-  /// Writes the pending clear, then the latest presentation, then a held reading whose interval
-  /// has passed, until nothing waits or the activity is gone. A clear that arrives during a write
-  /// is written before anything handed over with it.
+  /// A clear that arrives during a write is written before anything handed over with it.
   private func drain() async {
     let token = generation
     while generation == token, let handle {
@@ -260,8 +243,6 @@ final class CompassActivityController: CompassActivityPresenting {
     }
   }
 
-  /// Whether a changed reading can be written at `date`: none has been yet, or the refresh
-  /// interval has passed since the last one.
   private func refreshIntervalHasPassed(at date: Date) -> Bool {
     guard let lastUsableWrite else { return true }
     return Self.hasPassed(refreshInterval(), since: lastUsableWrite, at: date)
@@ -285,15 +266,12 @@ final class CompassActivityController: CompassActivityPresenting {
     return elapsed >= interval || elapsed < 0
   }
 
-  /// Whether a held reading is still worth writing: recorded no longer ago than the refresh
-  /// interval and a reading's lifetime. A held reading is written up to an interval after it was
-  /// recorded, past the lifetime a handed-over reading has, but one held longer, as when the app
-  /// was suspended meanwhile, or one dated after `date`, is passed over.
+  /// A held reading waits up to an interval, so it may outlive a reading's lifetime by that much.
+  /// One dated after `date`, as when the clock was set back since, is passed over.
   private func isRecentEnough(
     _ held: CompassActivityAttributes.ContentState, at date: Date
   ) -> Bool {
     guard let sampleTime = held.sampleTime else { return false }
-    // One recorded after `date`, as when the clock was set back since, would be dated ahead of it.
     let age = date.timeIntervalSince(sampleTime)
     return (0...(refreshInterval() + CompassSample.travelLifetime)).contains(age)
   }
@@ -337,10 +315,8 @@ final class CompassActivityController: CompassActivityPresenting {
     await commit(content, at: date, on: handle)
   }
 
-  /// Writes content with the current appearance and a new stale date. A bearing becomes the one
-  /// retained and starts a new refresh interval; content without one clears the retained reading.
-  /// Either replaces a held reading. A reading that would draw the card already showing is only
-  /// kept as the last content, for the next renewal, until a repeat is due.
+  /// A reading that would draw the card already showing is only kept, for the next renewal, until
+  /// a repeat is due.
   private func commit(
     _ content: CompassActivityAttributes.ContentState, at date: Date,
     on handle: any CompassActivityHandle
@@ -374,8 +350,7 @@ final class CompassActivityController: CompassActivityPresenting {
     rewriteLastContent()
   }
 
-  /// Whether a new reading can leave the card as it is: the degrees are hidden, and so is the
-  /// elapsed timer, which restarts with each reading.
+  /// The elapsed timer restarts with each reading, so it always changes the card.
   private var skipsUnchangedCards: Bool {
     !appearance.showDegrees && appearance.lastUpdated != .elapsed
   }
@@ -399,10 +374,6 @@ final class CompassActivityController: CompassActivityPresenting {
     rewriteLastContent()
   }
 
-  /// Writes a held reading once its refresh interval has passed. Otherwise rewrites the current
-  /// content with a new stale date once the last write is older than the renewal interval, or
-  /// sooner after a new direction, so a long stop with nothing new to show doesn't make the
-  /// activity stale.
   func renew() {
     guard handle != nil else { return }
     // Each renewal keeps the diagnostics clock running, since writes alone can be further apart
@@ -435,8 +406,7 @@ final class CompassActivityController: CompassActivityPresenting {
 
   func waitForPendingOperations() async { await operation?.value }
 
-  /// Writes the last content again with the current appearance and a new stale date. The
-  /// retained content keeps its original sample time, because a rewrite is not a new sample.
+  /// The content keeps its original sample time, because a rewrite is not a new sample.
   private func rewriteLastContent() {
     guard let handle else { return }
     let token = generation
@@ -478,7 +448,6 @@ final class CompassActivityController: CompassActivityPresenting {
     }
   }
 
-  /// Runs `work` after everything queued before it.
   @discardableResult
   private func enqueue(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
     let previous = operation

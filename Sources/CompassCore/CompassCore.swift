@@ -4,7 +4,6 @@ import Foundation
 public struct CompassAngle: Sendable, Equatable {
   public let degrees: Double
 
-  /// Creates an angle, rejecting nonfinite input.
   public init?(degrees: Double) {
     guard degrees.isFinite else { return nil }
     let remainder = degrees.truncatingRemainder(dividingBy: 360)
@@ -12,7 +11,6 @@ public struct CompassAngle: Sendable, Equatable {
     self.degrees = normalized == 360 ? 0 : normalized
   }
 
-  /// The whole degrees a reading shows, 0 to 359; an angle that rounds up to 360 shows 0.
   public var roundedDegrees: Int { Int(degrees.rounded()) % 360 }
 
   public static func spokenDegrees(_ count: Int) -> String {
@@ -28,10 +26,8 @@ public struct CompassAngle: Sendable, Equatable {
   }
 }
 
-/// The physical quantity represented by a compass sample.
 public enum CompassSource: Sendable, Equatable {
   case deviceHeading
-  /// The vehicle's direction of travel, which is distinct from device orientation.
   case vehicleCourse
 }
 
@@ -40,19 +36,14 @@ public enum NorthReference: Sendable, Equatable {
   case trueNorth
 }
 
-/// A validated sensor reading retaining its source, north reference, and measurement metadata.
 public struct CompassSample: Sendable, Equatable {
-  /// The measured or smoothed direction.
   public let angle: CompassAngle
   public let source: CompassSource
   public let reference: NorthReference
   public let accuracyDegrees: Double
   public let timestamp: Date
 
-  /// Creates a sensor sample, rejecting sentinel angles, invalid accuracy, and invalid timestamps.
-  ///
-  /// Sensor angles must lie in 0...360; 360 is normalized to zero. Negative values are
-  /// treated as unavailable sensor sentinels rather than normalized directions.
+  /// Core Location reports an unavailable direction as a negative angle.
   public init?(
     degrees: Double, source: CompassSource, reference: NorthReference,
     accuracyDegrees: Double, timestamp: Date
@@ -75,9 +66,6 @@ public struct CompassSample: Sendable, Equatable {
     timestamp = sample.timestamp
   }
 
-  /// Returns whether the sample is no older than the inclusive maximum age and is not future-dated.
-  ///
-  /// Both the supplied clock and maximum age must be finite; maximum age must be nonnegative.
   public func isFresh(now: Date, maximumAge: TimeInterval) -> Bool {
     guard now.timeIntervalSince1970.isFinite, maximumAge.isFinite, maximumAge >= 0 else {
       return false
@@ -115,10 +103,6 @@ public struct CompassSmoother: Sendable {
     previous = nil
   }
 
-  /// Accepts a fresh sample, returning a smoothed sample with the new reading's metadata.
-  ///
-  /// Missing or stale input clears state and returns nil. Source/reference changes,
-  /// stale previous readings, and reversed timestamps begin a new smoothing sequence.
   public mutating func update(
     _ sample: CompassSample?, now: Date,
     maximumAge: TimeInterval
