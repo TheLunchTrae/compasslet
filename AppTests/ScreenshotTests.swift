@@ -353,10 +353,17 @@ final class ScreenshotTests: XCTestCase {
       namedScreens.isEmpty
       ? Self.screens.filter { !$0.onlyWhenNamed }
       : namedScreens.compactMap { name in Self.screens.first { $0.name == name } }
-    let selected = listed.filter { screen in
+    func matchesFilter(_ screen: Screen) -> Bool {
       nameFilter.isEmpty || nameFilter.contains { screen.name.hasPrefix($0) }
     }
-    XCTAssertFalse(selected.isEmpty, "No screen name starts with \(nameFilter)")
+    let selected = listed.filter { matchesFilter($0) }
+    let needingACaptureSet = Self.screens.filter { $0.onlyWhenNamed && matchesFilter($0) }
+      .map(\.name)
+    XCTAssertFalse(
+      selected.isEmpty,
+      needingACaptureSet.isEmpty
+        ? "No screen name starts with \(nameFilter)"
+        : "Only a capture set, such as accessibility, can capture \(needingACaptureSet)")
     if selected.contains(where: { $0.name == "settings-diagnostics-export" }) {
       try Self.writeSampleDiagnosticsExport()
     }
@@ -696,7 +703,7 @@ final class ScreenshotTests: XCTestCase {
     defaults.set(Int.random(in: 1...Int(Int32.max)), forKey: OnboardingState.tipGenerationKey)
     let onboarding = OnboardingState(defaults: defaults)
     while let current = onboarding.step, let step, current.rawValue < step.rawValue {
-      onboarding.advance(carPlayConnected: false)
+      onboarding.advance(liveActivityButtonShows: false)
     }
     return onboarding
   }

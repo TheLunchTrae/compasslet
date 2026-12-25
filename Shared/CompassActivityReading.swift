@@ -82,6 +82,6 @@ struct CompassActivityReading {
   var spokenDescription: String {
     guard let reading else { return spokenStatus }
     return
-      "\(reading.roundedDegrees) degrees, \(reading.point.name), last recorded travel direction"
+      "\(CompassAngle.spokenDegrees(reading.roundedDegrees)), \(reading.point.name), last recorded travel direction"
   }
 }

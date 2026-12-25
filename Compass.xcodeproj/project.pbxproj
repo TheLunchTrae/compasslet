@@ -62,6 +62,7 @@
 		CA4D10A0000000000000B004 /* MotionActivitySensor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4D10A0000000000000B003 /* MotionActivitySensor.swift */; };
 		BDA9B299C2EB6FF52080780E /* AppearanceStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477ECA488466B5E09ABBE0F2 /* AppearanceStoreTests.swift */; };
 		9A3C5E7F1B2D4F6081A3C5E8 /* RenderedPixels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3C5E7F1B2D4F6081A3C5E7 /* RenderedPixels.swift */; };
+		7E2B9C4D1A6F4835B0D9E3C2 /* WaitUntil.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2B9C4D1A6F4835B0D9E3C1 /* WaitUntil.swift */; };
 		5C4EE0A1D2B3C4D5E6F70811 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C4EE0A1D2B3C4D5E6F70812 /* ScreenshotTests.swift */; };
 		C0A000000000000000000001 /* CarPlayCompassTemplate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000002 /* CarPlayCompassTemplate.swift */; };
 		D204473737DF36F5712B0D3E /* DiagnosticsSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4EE64525C86691D6CBD629 /* DiagnosticsSettingsSection.swift */; };
@@ -150,6 +151,7 @@
 		43DECBF43D00BEAEEF7E2CD8 /* DriveSessionControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveSessionControllerTests.swift; sourceTree = "<group>"; };
 		477ECA488466B5E09ABBE0F2 /* AppearanceStoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppearanceStoreTests.swift; sourceTree = "<group>"; };
 		9A3C5E7F1B2D4F6081A3C5E7 /* RenderedPixels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RenderedPixels.swift; sourceTree = "<group>"; };
+		7E2B9C4D1A6F4835B0D9E3C1 /* WaitUntil.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WaitUntil.swift; sourceTree = "<group>"; };
 		5C4EE0A1D2B3C4D5E6F70812 /* ScreenshotTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
 		CA4D10A0000000000000A001 /* CarAudioRouteMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarAudioRouteMonitor.swift; sourceTree = "<group>"; };
 		4B8C91614F79675159741862 /* TravelLocationSensor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelLocationSensor.swift; sourceTree = "<group>"; };
@@ -393,6 +395,7 @@
 				5C4EE0A1D2B3C4D5E6F70812 /* ScreenshotTests.swift */,
 				477ECA488466B5E09ABBE0F2 /* AppearanceStoreTests.swift */,
 				9A3C5E7F1B2D4F6081A3C5E7 /* RenderedPixels.swift */,
+				7E2B9C4D1A6F4835B0D9E3C1 /* WaitUntil.swift */,
 				8D91B4E0D371503B99ECD765 /* OnboardingStateTests.swift */,
 				E3C7D38FA0A3F689C02EB557 /* LiveActivityShortcutTests.swift */,
 				78E8F7DF1DA199233119AA4F /* SetupStatusTests.swift */,
@@ -570,6 +573,7 @@
 				5C4EE0A1D2B3C4D5E6F70811 /* ScreenshotTests.swift in Sources */,
 				BDA9B299C2EB6FF52080780E /* AppearanceStoreTests.swift in Sources */,
 				9A3C5E7F1B2D4F6081A3C5E8 /* RenderedPixels.swift in Sources */,
+				7E2B9C4D1A6F4835B0D9E3C2 /* WaitUntil.swift in Sources */,
 				814D98C01D583BC2119C8FAA /* TestActivityPresenter.swift in Sources */,
 				D3D406269FD2EB09BC9078EA /* TestCityLookup.swift in Sources */,
 				2586BCCCF047AB549733A3A2 /* TestDriveClock.swift in Sources */,

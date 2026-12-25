@@ -96,10 +96,10 @@ eight-hour limit clears and ends it. After a disconnect, Auto-Stop decides when 
 ends. Dismissal also ends the drive unless Compasslet's CarPlay scene is connected.
 A changed reading replaces the one showing no more often than Update Frequency allows;
 after a minute without a write, the activity is renewed so it doesn't go stale.
-When the card hides the degrees, a new direction is sent twice, in case
-iOS drops an update, and a later reading that changes only the degrees waits for the next
-change on the card or the once-a-minute renewal, unless VoiceOver, which speaks them, or
-Debug Mode is on. No prior-drive reading is restored.
+When the card hides the degrees and doesn't show the time since the reading, readings that
+change only the degrees aren't sent. iOS can drop an update, so a new direction is sent again
+after waits that grow from the update frequency to a minute. While VoiceOver, which speaks the
+degrees, is on, readings aren't skipped. No prior-drive reading is restored.
 
 ## Storage
 

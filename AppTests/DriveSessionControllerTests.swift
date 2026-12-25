@@ -427,13 +427,13 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(sensor.requests, 0)
   }
 
-  func testPhoneForegroundCancelledDuringPreparationDoesNotPrompt() async {
+  func testPhoneForegroundCancelledDuringPreparationDoesNotPrompt() async throws {
     let sensor = Sensor(), activity = Activity()
     sensor.authorization = .notDetermined
     activity.pauseEnd = true
     let controller = make(sensor, activity)
     let opening = Task { await controller.phoneBecameActive() }
-    while activity.endContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.endContinuation != nil }
     opening.cancel()
     activity.endContinuation?.resume()
     await opening.value
@@ -614,11 +614,11 @@ final class DriveSessionControllerTests: XCTestCase {
     }
   }
 
-  func testResignationDuringSurvivorCleanupDoesNotStartLocation() async {
+  func testResignationDuringSurvivorCleanupDoesNotStartLocation() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     activity.pauseEnd = true
     let activation = Task { await controller.carPlayActivated() }
-    while activity.endContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.endContinuation != nil }
     controller.carPlayResignedActive()
     activity.endContinuation?.resume()
     await activation.value
@@ -626,18 +626,18 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(sensor.starts, 0)
   }
 
-  func testDisconnectDuringActivityStartCannotAffectNewDrive() async {
+  func testDisconnectDuringActivityStartCannotAffectNewDrive() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     activity.pauseStart = true
     let first = Task { await controller.carPlayActivated() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     controller.carPlayDisconnected()
     time += DriveSessionController.carPlayAbsenceLimit + 1
     tick()
     XCTAssertFalse(controller.isDriving)
     activity.pauseStart = false
     let next = Task { await controller.carPlayActivated() }
-    while sensor.starts < 2 { await Task.yield() }
+    try await waitUntil { sensor.starts >= 2 }
     activity.startContinuation?.resume()
     await first.value
     await next.value
@@ -687,11 +687,11 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(controller.compactStatus, .inactive)
   }
 
-  func testDismissalDuringActivityStartupCannotPublishLaterActiveState() async {
+  func testDismissalDuringActivityStartupCannotPublishLaterActiveState() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     activity.pauseStart = true
     let activation = Task { await controller.carPlayActivated() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     sensor.receive?(reading())
     activity.onDismiss?()
     let handedOver = activity.updates.count
@@ -918,7 +918,7 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertFalse(controller.locationNeedsForeground)
   }
 
-  func testLateNotInUseWithoutLaterReadingsEndsTheDrive() async {
+  func testLateNotInUseWithoutLaterReadingsEndsTheDrive() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     setCarAudio(true, controller)
     await controller.startLiveActivity()
@@ -935,7 +935,7 @@ final class DriveSessionControllerTests: XCTestCase {
     activity.pauseEnd = true
     tick()
     XCTAssertFalse(controller.isDriving)
-    while activity.endContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.endContinuation != nil }
     // The background time lasts until the Live Activity has ended.
     XCTAssertEqual(backgroundReleases, 0)
     activity.endContinuation?.resume()
@@ -1372,11 +1372,11 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(activity.renewals, 1)
   }
 
-  func testHeartbeatRenewsAStartingActivity() async {
+  func testHeartbeatRenewsAStartingActivity() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     activity.pauseStart = true
     let activation = Task { await controller.carPlayActivated() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     XCTAssertEqual(controller.compactStatus, .starting)
     // A starting activity may already show, so the renewal keeps its diagnostics clock running.
     time += DriveSessionController.heartbeatInterval
@@ -1395,15 +1395,15 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertTrue(controller.hasLiveActivity)
   }
 
-  func testEndingDuringAnActivityRestartLeavesTheDriveEnded() async {
+  func testEndingDuringAnActivityRestartLeavesTheDriveEnded() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     await controller.carPlayActivated()
     activity.onDismiss?()
     activity.pauseStart = true
     let restart = Task { await controller.startLiveActivity() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     let ending = Task { await controller.endDrive() }
-    while controller.isDriving { await Task.yield() }
+    try await waitUntil { !controller.isDriving }
     activity.startContinuation?.resume()
     await restart.value
     await ending.value
@@ -1413,11 +1413,11 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(activity.ends, 2)
   }
 
-  func testRepeatedStartsDuringActivityStartupStartOnce() async {
+  func testRepeatedStartsDuringActivityStartupStartOnce() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     activity.pauseStart = true
     let first = Task { await controller.startLiveActivity() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     await controller.startLiveActivity()
     await controller.carPlayActivated()
     XCTAssertEqual(controller.compactStatus, .starting)
@@ -1612,12 +1612,12 @@ final class DriveSessionControllerTests: XCTestCase {
     await controller.endDrive()
   }
 
-  func testLiveActivityRunningFollowsTheDrivesActivity() async {
+  func testLiveActivityRunningFollowsTheDrivesActivity() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     XCTAssertFalse(controller.isLiveActivityRunning)
     activity.pauseStart = true
     let starting = Task { await controller.carPlayActivated() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     XCTAssertEqual(controller.compactStatus, .starting)
     XCTAssertTrue(controller.isLiveActivityRunning)
     activity.startContinuation?.resume()
@@ -1671,11 +1671,11 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(sensor.starts, 0)
   }
 
-  func testInterruptionHandsOverAClearOnlyWhileTheActivityRuns() async {
+  func testInterruptionHandsOverAClearOnlyWhileTheActivityRuns() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     activity.pauseStart = true
     let starting = Task { await controller.carPlayActivated() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     // A clear during startup is handed over, so it reaches the activity once it shows.
     sensor.receive?(.interrupted)
     XCTAssertEqual(activity.invalidations, 1)
@@ -1844,10 +1844,10 @@ struct StartShortcutAfterNotInUseTests {
     await controller.endDrive()
   }
 
-  @Test func freshStartWithAReportThenANewerReadingContinuesInTheForeground() async {
+  @Test func freshStartWithAReportThenANewerReadingContinuesInTheForeground() async throws {
     activity.pauseStart = true
     let shortcut = Task { await runStartShortcut() }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     // As the drive starts, location reports that the app isn't in use and a newer reading
     // follows at once, which doesn't yet show that location carries on.
     sensor.receive?(.notInUse)
@@ -2309,6 +2309,18 @@ struct CarWaitTests {
     clock.fireDue()
     #expect(controller.isDriving)
     await expectEnd(justAfter: setBack + minute)
+  }
+
+  /// The wait for a reading after a not-in-use report counts from the clock's new time too.
+  @Test func aClockSetBackAfterANotInUseReportCountsItsWaitFromThen() async {
+    await controller.startLiveActivity(carWait: shortcutWait)
+    clock.run(until: clock.now + 60)
+    sensor.receive?(.notInUse)
+    clock.now -= 5
+    let setBack = clock.now
+    sensor.receive?(reading(speed: 0, speedAccuracy: 0.5))
+    clock.fireDue()
+    await expectEnd(justAfter: setBack + DriveSessionController.notInUseLimit)
   }
 
   /// Driving doesn't keep a drive whose location has stopped: after a report that the app isn't in
@@ -2798,6 +2810,22 @@ struct MotionDetectionTests {
     await controller.endLiveActivity()
   }
 
+  /// Choosing a shorter Auto-Stop once its time and the stop allowance have both passed ends the
+  /// drive, though walking showed only after the allowance.
+  @Test func aShorterAutoStopChosenLongAfterWalkingAwayEndsTheDrive() async {
+    choices.autoStop = .never
+    let left = await startThenLoseCarAudio()
+    motion.send(stoppedAtALight)
+    clock.run(until: left + stopAllowance + 60)
+    motion.send(walking)
+    clock.run(until: clock.now + 30)
+    #expect(controller.isDriving)
+    choices.autoStop = .oneMinute
+    clock.run(until: clock.now + 1)
+    #expect(!controller.isDriving)
+    await controller.waitForPendingOperations()
+  }
+
   /// While the car shows, motion ends nothing, and the car leaving counts from when it leaves.
   @Test func walkingWhileTheCarShowsEndsNothing() async {
     choices.carAudio = true
@@ -2893,7 +2921,7 @@ struct MotionDetectionTests {
   /// The Start shortcut doesn't state a one-minute wait for a drive that reads motion, which keeps
   /// a stop in a vehicle going for longer.
   @Test(arguments: [false, true])
-  func theStartShortcutGivesBothTimesForAOneMinuteWaitWithMotion(readsMotion: Bool) async {
+  func theStartShortcutGivesBothTimesForAOneMinuteWaitWithMotion(readsMotion: Bool) async throws {
     if !readsMotion { motion.authorization = .denied }
     let controller = controller
     let shortcut = Task {
@@ -2901,7 +2929,7 @@ struct MotionDetectionTests {
         controller, carWait: 60, canContinueInForeground: true, waitingUpTo: .seconds(5)
       ) { Issue.record("The shortcut asked to continue in the foreground") }
     }
-    while !controller.isDriving { await Task.yield() }
+    try await waitUntil { controller.isDriving }
     sensor.receive?(reading())
     let stated = await shortcut.value
     #expect(

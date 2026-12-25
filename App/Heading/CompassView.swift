@@ -82,7 +82,7 @@ struct CompassView: View {
         WelcomeTourOverlay(
           onboarding: onboarding,
           buttonFrame: liveActivityButtonFrame?.offsetBy(dx: -origin.x, dy: -origin.y),
-          carPlayConnected: carPlayReady)
+          liveActivityButtonShows: showsLiveActivityButton)
       }
       .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: onboarding.step)
     }
@@ -469,13 +469,14 @@ struct CompassView: View {
 
 extension HeadingController {
   /// What VoiceOver reads for the heading, or the status without a reading.
-  fileprivate var accessibilitySummary: String {
+  var accessibilitySummary: String {
     guard let sample else { return status.title }
-    let degrees = sample.angle.roundedDegrees
+    let degrees = CompassAngle.spokenDegrees(sample.angle.roundedDegrees)
+    let accuracy = CompassAngle.spokenDegrees(Int(min(sample.accuracyDegrees, 360).rounded()))
     let direction = CompassPoint(angle: sample.angle).name
     let prefix = status == .inactive ? "Last reading. " : ""
     return
-      "\(prefix)\(degrees) degrees, \(direction), magnetic heading. Accuracy plus or minus \(Int(min(sample.accuracyDegrees, 360).rounded())) degrees."
+      "\(prefix)\(degrees), \(direction), magnetic heading. Accuracy plus or minus \(accuracy)."
   }
 }
 
