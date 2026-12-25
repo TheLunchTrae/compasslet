@@ -15,6 +15,10 @@ public struct CompassAngle: Sendable, Equatable {
   /// The whole degrees a reading shows, 0 to 359; an angle that rounds up to 360 shows 0.
   public var roundedDegrees: Int { Int(degrees.rounded()) % 360 }
 
+  public static func spokenDegrees(_ count: Int) -> String {
+    count == 1 ? "1 degree" : "\(count) degrees"
+  }
+
   /// Returns the shortest signed rotation to another angle; exact half-turns are +180.
   public func shortestDelta(to other: Self) -> Double {
     let delta = other.degrees - degrees
