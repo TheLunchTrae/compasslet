@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import sys
 import unittest
@@ -176,6 +177,42 @@ class MainTests(unittest.TestCase):
             self.assertEqual(release_draft.main(), 1)
         self.assertIn('HTTP 403', errors.getvalue())
         self.assertNotIn('PRIVATE', errors.getvalue())
+        self.assertNotIn(SHA, errors.getvalue())
+
+    def errors_when_the_release_write_returns(self, status, releases):
+        from urllib.error import HTTPError
+
+        def respond(request, timeout):
+            path = request.full_url.split('/repos/owner/repo')[1]
+            if path.startswith('/releases?'):
+                return io.BytesIO(json.dumps(releases).encode())
+            if path == '/releases/generate-notes':
+                return io.BytesIO(b'{"body": "Notes"}')
+            code = 404 if request.method == 'GET' else status
+            raise HTTPError(request.full_url, code, 'PRIVATE_REASON', {}, io.BytesIO(b'PRIVATE_BODY'))
+
+        with patch.dict(os.environ, self.ENV, clear=True), \
+                patch.object(release_draft, 'urlopen', side_effect=respond), \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(release_draft.main(), 1)
+        self.assertNotIn('PRIVATE', errors.getvalue())
+        return errors.getvalue()
+
+    WRITES = [('POST', []), ('PATCH', [{'id': 7, 'tag_name': 'v1.1.0', 'draft': True}])]
+
+    def test_a_refused_release_write_gives_what_to_put_on_the_draft_by_hand(self):
+        for status in (403, 404):
+            for method, releases in self.WRITES:
+                with self.subTest(status=status, method=method):
+                    errors = self.errors_when_the_release_write_returns(status, releases)
+                    self.assertIn('HTTP ' + str(status) + ' for ' + method, errors)
+                    self.assertIn(SHA, errors)
+                    self.assertIn('**Build:** 51.1 (aaaaaaa)', errors.splitlines())
+
+    def test_another_failed_release_write_reports_only_its_status(self):
+        errors = self.errors_when_the_release_write_returns(500, [])
+        self.assertIn('HTTP 500 for POST', errors)
+        self.assertNotIn(SHA, errors)
 
 
 if __name__ == '__main__':
