@@ -5,7 +5,8 @@ struct WelcomeTourOverlay: View {
   let onboarding: OnboardingState
   /// The button's frame in this view's coordinates, while the button is on screen.
   let buttonFrame: CGRect?
-  let carPlayConnected: Bool
+  /// Whether the button shows outside the tour too, rather than only for its step.
+  let liveActivityButtonShows: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var colorScheme
   @AccessibilityFocusState private var titleFocused: Bool
@@ -157,7 +158,7 @@ struct WelcomeTourOverlay: View {
     .disabled(isLast)
     .accessibilityHidden(isLast)
     let next = Button(isLast ? "Done" : "Next") {
-      animated { onboarding.advance(carPlayConnected: carPlayConnected) }
+      animated { onboarding.advance(liveActivityButtonShows: liveActivityButtonShows) }
     }
     .buttonStyle(PrimaryActionButtonStyle())
     return ViewThatFits(in: .horizontal) {
@@ -179,7 +180,7 @@ struct WelcomeTourOverlay: View {
   }
 
   private func finish() {
-    animated { onboarding.finish(carPlayConnected: carPlayConnected) }
+    animated { onboarding.finish(liveActivityButtonShows: liveActivityButtonShows) }
   }
 
   /// Animates the compass screen too, which gains or loses the button between steps.
@@ -202,8 +203,8 @@ struct WelcomeTourOverlay: View {
         "Compasslet shows your heading from magnetic north on iPhone, and your travel direction on CarPlay."
     case .liveActivity:
       let shown =
-        "When you open Compasslet on CarPlay, the Live Activity starts on its own and shows your travel direction on the Lock Screen and in the Dynamic Island. While CarPlay is connected, this button appears beside Settings in the bottom-right corner so you can end the Live Activity or start it again. Without CarPlay, it shows only while the Live Activity runs, to end it."
-      return carPlayConnected
+        "When you open Compasslet on CarPlay, the Live Activity starts on its own and shows your travel direction on the Lock Screen and in the Dynamic Island. Once you open Compasslet on CarPlay, or while something plays through the car, this button appears beside Settings in the bottom-right corner so you can end the Live Activity or start it again. Otherwise, it shows only while the Live Activity runs, to end it."
+      return liveActivityButtonShows
         ? shown : shown + " You’re seeing a preview. It hides when you move on."
     case .shortcuts:
       return

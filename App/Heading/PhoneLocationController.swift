@@ -123,8 +123,8 @@ final class PhoneLocationController {
   private(set) var city: String?
   private let cityLookup: any PhoneCityLookup
   @ObservationIgnored private var lastFoundCity: (name: String, place: CLLocation)?
-  @ObservationIgnored private var cityToken: UUID?
   @ObservationIgnored private var cityLookupPlace: CLLocation?
+  @ObservationIgnored private var lastCityLookupFailed = false
   @ObservationIgnored private var lastCityAttempt: Date?
   private let sensor: any PhoneLocationSensor
   private let now: () -> Date
@@ -260,35 +260,39 @@ final class PhoneLocationController {
   }
 
   private func cancelCityLookup() {
-    cityToken = nil
     cityLookupPlace = nil
     cityLookup.cancel()
   }
 
   private func updateCity(for fix: CLLocation) {
-    if let lastFoundCity, fix.distance(from: lastFoundCity.place) < 500 {
-      city = lastFoundCity.name
-    } else {
-      city = nil
+    if let cityLookupPlace, fix.distance(from: cityLookupPlace) >= 500 {
+      cancelCityLookup()
+      lastCityLookupFailed = true
     }
-    if let cityLookupPlace, fix.distance(from: cityLookupPlace) >= 500 { cancelCityLookup() }
-    guard cityToken == nil else { return }
+    showCity(at: fix)
+    guard cityLookupPlace == nil else { return }
     let elapsed = lastCityAttempt.map { now().timeIntervalSince($0) } ?? .infinity
-    guard elapsed >= (city == nil ? 60 : 600) else { return }
-    let token = UUID()
-    cityToken = token
+    guard elapsed >= (isNearLastFoundCity(fix) ? 600 : 60) else { return }
     cityLookupPlace = fix
     lastCityAttempt = now()
     cityLookup.lookup(fix) { [weak self] foundCity in
-      guard let self, self.active, self.cityToken == token,
-        let current = self.location, current.distance(from: fix) < 500
-      else { return }
-      self.cityToken = nil
+      guard let self, self.cityLookupPlace === fix, let location = self.location else { return }
       self.cityLookupPlace = nil
-      guard let foundCity else { return }
-      self.lastFoundCity = (foundCity, fix)
-      self.city = foundCity
+      self.lastCityLookupFailed = foundCity == nil
+      if let foundCity { self.lastFoundCity = (foundCity, fix) }
+      self.showCity(at: location)
     }
   }
 
+  private func isNearLastFoundCity(_ place: CLLocation) -> Bool {
+    lastFoundCity.map { place.distance(from: $0.place) < 500 } ?? false
+  }
+
+  private func showCity(at place: CLLocation) {
+    if isNearLastFoundCity(place) {
+      city = lastFoundCity?.name
+    } else if lastCityLookupFailed {
+      city = nil
+    }
+  }
 }
