@@ -16,7 +16,6 @@ final class TestActivityPresenter: CompassActivityPresenting {
   var invalidations = 0
   func invalidateReading() { invalidations += 1 }
   var ends = 0
-  /// Every presentation handed over, in order.
   var updates: [TravelPresentation] = []
   var fails = false
   var pauseStart = false

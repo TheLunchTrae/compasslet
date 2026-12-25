@@ -1,31 +1,24 @@
 import CompassCore
 import SwiftUI
 
-/// The phone and settings previews use the same dial geometry.
-///
-/// North is marked by shape as well as color: its rim tick is a pointed marker, longer and
-/// wider than the other major ticks, so it stays identifiable with cardinal labels hidden, in
-/// grayscale and with Differentiate Without Color on. Increase Contrast darkens the labels and
-/// rim and thickens the minor ticks without promoting decorative marks to the primary color.
+/// North is marked by shape as well as color: its rim tick is a pointed marker, so it stays
+/// identifiable with cardinal labels hidden, in grayscale and with Differentiate Without Color on.
 struct CompassDial: View {
   let bearing: Double?
   let appearance: AppearanceValues
   var unavailableSymbol = "safari"
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.colorScheme) private var colorScheme
-  /// The text size's factor relative to the default size, applied to the dial-relative labels.
-  /// It follows the system text size, not the readout's custom size.
+  /// Follows the system text size, not the readout's custom size.
   @ScaledMetric(relativeTo: .caption) private var labelScale: CGFloat = 1
 
   private var increasedContrast: Bool { contrast == .increased }
   private var labelColor: Color { increasedContrast ? .primary : .secondary }
   private var north: Color { .north(for: colorScheme) }
 
-  /// Labels scale with the dial, then with Dynamic Type, and stop growing at 12% of the diameter.
-  /// The 11-point floor, unchanged from before, wins over that cap on dials under about 92
-  /// points. Labels don't rotate, so at a diagonal heading a glyph's corner reaches about 0.46 em
-  /// ("N") or 0.58 em ("W") from its center. Inside labels move inward by half their growth, so
-  /// at the cap they stay clear of the north marker (0.80r) and major ticks (0.84r).
+  /// Labels don't rotate, and inside ones move inward by half their growth, so capped at 12% of
+  /// the diameter their corners stay clear of the north marker (0.80r) and the major ticks (0.84r)
+  /// at any heading.
   private static func labelSize(diameter: CGFloat, scale: CGFloat) -> CGFloat {
     let dialRelative = max(11, min(18, diameter * 0.085))
     return max(11, min(dialRelative * scale, diameter * 0.12))
@@ -35,7 +28,6 @@ struct CompassDial: View {
     GeometryReader { geometry in
       let available = max(0, min(geometry.size.width, geometry.size.height))
       let outside = appearance.cardinalLabels == .outside
-      // Labels are sized from the dial as drawn at the default text size.
       let baseDiameter = max(0, available - (outside ? 42 : 12))
       let labelSize = Self.labelSize(diameter: baseDiameter, scale: labelScale)
       // Growth past the default text size. Labels move away from the rim by half of it, so their
@@ -48,8 +40,6 @@ struct CompassDial: View {
       let rim: HierarchicalShapeStyle = increasedContrast ? .tertiary : .quaternary
       ZStack {
         Circle().stroke(rim, lineWidth: increasedContrast ? 1.5 : 1)
-        // The ticks turn as one layer, so a new bearing changes its rotation and redraws none of
-        // them.
         DialTicks(
           minorTicks: appearance.minorTicks, diameter: diameter,
           increasedContrast: increasedContrast, colorScheme: colorScheme
@@ -82,7 +72,6 @@ struct CompassDial: View {
           Image(systemName: unavailableSymbol).font(.largeTitle).foregroundStyle(.tertiary)
         }
       }
-      // Without a reading the dial is dimmed; status text carries the explanation.
       .opacity(bearing == nil ? (increasedContrast ? 0.6 : 0.35) : 1)
       .frame(width: diameter, height: diameter)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -130,16 +119,14 @@ private struct DialTicks: View, Equatable {
 }
 
 extension Color {
-  /// Functional north red. Neither value changes under Increase Contrast.
   fileprivate static func north(for colorScheme: ColorScheme) -> Color {
     switch colorScheme {
-    case .dark: Color(.sRGB, red: 1, green: 0x69 / 255, blue: 0x61 / 255)  // #FF6961
-    default: Color(.sRGB, red: 0xD7 / 255, green: 0, blue: 0x15 / 255)  // #D70015
+    case .dark: Color(.sRGB, red: 1, green: 0x69 / 255, blue: 0x61 / 255)
+    default: Color(.sRGB, red: 0xD7 / 255, green: 0, blue: 0x15 / 255)
     }
   }
 }
 
-/// A rim marker pointing outward: wider at the base than any tick and pointed at the rim.
 private struct NorthMarker: Shape {
   func path(in rect: CGRect) -> Path {
     var path = Path()

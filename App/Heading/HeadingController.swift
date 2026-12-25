@@ -3,7 +3,6 @@ import CoreLocation
 import Foundation
 import Observation
 
-/// Events contain magnetic device heading only; travel course never enters this pipeline.
 enum HeadingEvent {
   case reading(degrees: Double, accuracy: Double, timestamp: Date)
   case denied
@@ -18,13 +17,11 @@ protocol HeadingSensor: AnyObject {
   func stop()
 }
 
-// The manager is created and used on the main actor/main runloop, where it delivers
-// delegate callbacks. The legacy delegate protocol does not express that isolation.
+// Made on the main actor, the manager calls back there, which its delegate protocol can't express.
 @MainActor
 final class DeviceHeadingSensor: NSObject, HeadingSensor, @preconcurrency CLLocationManagerDelegate
 {
-  /// Made on the first start, so a sensor that never starts, such as one a view builds and
-  /// discards, allocates no manager.
+  /// Made on the first start, because views build sensors they discard.
   private var manager: CLLocationManager?
   var receive: ((HeadingEvent) -> Void)?
   var available: Bool { CLLocationManager.headingAvailable() }
@@ -59,7 +56,6 @@ final class DeviceHeadingSensor: NSObject, HeadingSensor, @preconcurrency CLLoca
   #endif
 }
 
-/// All visible readouts are removed on invalid, stale, or interrupted input.
 @MainActor @Observable
 final class HeadingController {
   enum Status: Equatable {
@@ -69,10 +65,8 @@ final class HeadingController {
   /// Set through `setStatus(_:)`, only when it changes, so a status that holds across readings
   /// doesn't redraw the views that show it at the heading rate.
   private(set) var status: Status = .inactive
-  /// The heading shown, which changes at the heading rate. Only the views that draw it read it;
-  /// the rest of the screen reads `hasSample`. Set through `setSample(_:)`.
+  /// Changes at the heading rate, so views that don't draw it read `hasSample`.
   private(set) var sample: CompassSample?
-  /// Whether there is a heading to show, which changes far less often than `sample`.
   private(set) var hasSample = false
   private let sensor: any HeadingSensor
   private let now: () -> Date
@@ -84,9 +78,8 @@ final class HeadingController {
   @ObservationIgnored private var reducedMotion = false
   @ObservationIgnored private var session: UUID?
   static let maximumAge: TimeInterval = 5
-  /// In stepped mode the shown heading holds until the sensor moves at least this far, so a
-  /// rotating dial steps between settled readings instead of drifting with every small sample.
-  /// A settled reading can therefore differ from the sensor by up to this many degrees.
+  /// How far the sensor moves before a stepped dial does, so it doesn't drift with every small
+  /// sample. A settled reading can differ from the sensor by up to this many degrees.
   static let reducedMotionStep: Double = 4
 
   init(sensor: any HeadingSensor, now: @escaping () -> Date = Date.init) {
@@ -95,8 +88,7 @@ final class HeadingController {
     sensor.receive = { [weak self] event in self?.receive(event) }
   }
 
-  /// Switches between smoothed headings and stepped headings. Pass true only while a rotating
-  /// dial is shown under Reduce Motion; a text reading is more accurate when smoothed.
+  /// Pass true only while a dial rotates; a text reading is more accurate when smoothed.
   func setReducedMotion(_ value: Bool) {
     reducedMotion = value
     smoother?.reset()
@@ -125,7 +117,6 @@ final class HeadingController {
     }
   }
 
-  /// Cancellation stops sensing; the phone may retain a last reading for its inactive preview.
   func run(preservingLastReadingOnStop: Bool = false) async {
     guard !Task.isCancelled else { return }
     let token = UUID()
@@ -183,8 +174,7 @@ final class HeadingController {
     }
   }
 
-  /// Keeps the displayed angle for a small change while adopting the new sample's metadata, so
-  /// freshness and accuracy stay current. Larger changes are shown directly without smoothing.
+  /// Holds the angle but adopts the new metadata, so freshness and accuracy stay current.
   private func heldReading(for reading: CompassSample) -> CompassSample? {
     guard let current = sample, reading.timestamp >= current.timestamp,
       abs(current.angle.shortestDelta(to: reading.angle)) < Self.reducedMotionStep

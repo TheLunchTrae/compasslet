@@ -37,11 +37,9 @@ struct AppearanceSettingsView: View {
   }
 }
 
-/// One surface's appearance, showing only the settings that surface uses.
 struct AppearanceDetailView: View {
   let surface: AppearanceSurface
   private let store = AppearanceStore.shared
-  /// When the Live Activity example's sample reading was taken.
   @State private var sampleTime = Date.now.addingTimeInterval(-12)
 
   private var value: AppearanceValues { store.preferences.values(for: surface) }
@@ -378,7 +376,6 @@ struct AppearanceOptionEditor: View {
   }
 }
 
-/// The In-App Compass as the settings leave it.
 struct AppearancePreview: View {
   let appearance: AppearanceValues
   var reduceMotion = false

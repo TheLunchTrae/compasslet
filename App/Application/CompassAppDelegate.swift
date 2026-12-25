@@ -4,7 +4,6 @@ import UIKit
 
 @MainActor
 final class CompassAppDelegate: NSObject, UIApplicationDelegate {
-  // One process-lifetime owner shared by the phone and all CarPlay callbacks.
   static let sharedDrive: DriveSessionController = {
     let settings = LiveActivitySettingsStore.shared
     let activity = CompassActivityController(
@@ -30,7 +29,6 @@ final class CompassAppDelegate: NSObject, UIApplicationDelegate {
   private static var carAudio: CarAudioRouteMonitor?
   private static var voiceOverObserver: (any NSObjectProtocol)?
 
-  /// Asks iOS for time to finish work in the background, and returns what gives it back.
   private static func holdBackgroundTime() -> @MainActor () -> Void {
     let time = BackgroundTime()
     time.identifier = UIApplication.shared.beginBackgroundTask(withName: "Drive") {

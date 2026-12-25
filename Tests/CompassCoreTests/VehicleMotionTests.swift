@@ -38,8 +38,6 @@ struct VehicleMotionTests {
     }
   }
 
-  /// A wrong reading of walking would end a drive early, so leaving the vehicle takes high
-  /// confidence. With medium confidence the vehicle only stops counting as moving.
   @Test func leavingAVehicleTakesHighConfidence() {
     let inVehicle = VehicleMotion.inVehicle(moving: true)
     let unsure = MotionActivityReading(walking: true, confidence: .low)

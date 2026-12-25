@@ -41,7 +41,6 @@ final class HeadingControllerTests: XCTestCase {
     XCTAssertFalse(controller.hasSample)
     XCTAssertTrue(notifies({ _ = controller.hasSample }, when: { read(10) }))
     XCTAssertTrue(controller.hasSample)
-    // Later readings change only the sample, so the screen around the dial keeps still.
     XCTAssertFalse(
       notifies({ _ = (controller.hasSample, controller.status) }, when: { read(20) }))
     XCTAssertTrue(notifies({ _ = controller.sample }, when: { read(30) }))
@@ -256,7 +255,6 @@ struct HeadingAfterATurnTests {
   }
 }
 
-/// Whether reading what `read` reads is told of a change when `change` runs.
 @MainActor
 func notifies(_ read: () -> Void, when change: () -> Void) -> Bool {
   let flag = ObservationFlag()

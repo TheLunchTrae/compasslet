@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import Compass
 
-/// How a surface's calls make up its sessions, with the clock injected as each call's times.
 @Suite
 struct CompassDiagnosticsSessionTests {
   /// A repeat under 1 s after the call written isn't written, so a beat that wakes late after it

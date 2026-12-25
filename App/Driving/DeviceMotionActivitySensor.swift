@@ -1,7 +1,6 @@
 import CompassCore
 import CoreMotion
 
-/// Core Motion's activity updates. Nothing is read until `start()` or `requestAuthorization()`.
 @MainActor
 final class DeviceMotionActivitySensor: MotionActivitySensor {
   static let shared = DeviceMotionActivitySensor()

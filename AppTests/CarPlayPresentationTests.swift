@@ -39,7 +39,6 @@ final class CarPlayPresentationTests: XCTestCase {
           updateTimes.append(elapsed)
         }
         XCTAssertNotNil(displayed?.courseDegrees)
-        // The visible timestamp belongs to the sampled slot, never to intervening input.
         let slot = floor(elapsed / 10) * 10
         XCTAssertEqual(displayed?.sampleTimestamp, start.addingTimeInterval(slot))
         XCTAssertEqual(displayed?.courseDegrees, changing ? slot * 4 : 59)
@@ -141,13 +140,11 @@ final class CarPlayPresentationTests: XCTestCase {
     receive(90, after: 0)
     receive(180, after: 3)
     XCTAssertEqual(clock.pending, [start.addingTimeInterval(CarPlayUpdateGate.slot)])
-    // Stopping shows at once, and leaves no bearing waiting for the slot's end.
     receive(180, after: 4, speed: 0)
     XCTAssertEqual(shown.last, "Stopped or moving too slowly")
     XCTAssertEqual(clock.pending, [])
     receive(180, after: 5)
     XCTAssertEqual(clock.pending, [start.addingTimeInterval(CarPlayUpdateGate.slot)])
-    // CarPlay disconnecting while the timer is pending cancels it.
     updates.stop()
     XCTAssertEqual(clock.pending, [])
     XCTAssertEqual(shown.count, 2)
@@ -265,7 +262,6 @@ final class CarPlayPresentationTests: XCTestCase {
     await drive.endDrive()
   }
 
-  /// What the updates pass to the template, with a wait for the next pass.
   @MainActor
   private final class Passes {
     private(set) var shown: [CarPlayPresentation] = []
@@ -295,7 +291,6 @@ final class CarPlayPresentationTests: XCTestCase {
     }
   }
 
-  /// Makes `change`, then waits for the next pass that shows a value, or for any pass.
   private func next(_ passes: Passes, showing: Bool = true, after change: () -> Void) async {
     let passed = expectation(description: showing ? "A value shows" : "A pass")
     passes.wait(for: passed, needsValue: showing)

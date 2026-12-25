@@ -23,7 +23,6 @@ private let commit = "0123456789abcdef0123456789abcdef01234567"
 }
 
 @Test func buildsWithoutARecordedCommitShowNothing() {
-  // Release candidates, App Store downloads and local builds have no commit key.
   #expect(
     TestBuildIdentity(infoDictionary: [
       "CFBundleShortVersionString": "1.0.1", "CFBundleVersion": "42.1",

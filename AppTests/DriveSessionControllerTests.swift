@@ -7,7 +7,6 @@ import XCTest
 /// the scene resigns, a report with no newer reading since starts the wait for one.
 @Suite @MainActor
 struct NotInUseReportWhileCarPlayIsActiveTests {
-  /// How often the drive held background time and released it.
   @MainActor final class BackgroundTime {
     var holds = 0
     var releases = 0
@@ -230,7 +229,6 @@ final class DriveSessionControllerTests: XCTestCase {
     set { clock.now = newValue }
   }
   var carAudio = false
-  /// The auto-stop choice the drive reads, the standard one unless a test changes it.
   var autoStop = LiveActivityAutoStop.oneMinute
   var backgroundHolds = 0
   var backgroundReleases = 0
@@ -550,7 +548,6 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(controller.compactStatus, .dismissed)
     XCTAssertTrue(controller.isDriving)
     XCTAssertNotNil(controller.presentation.sample)
-    // Nothing reaches the activity after its dismissal.
     XCTAssertEqual(activity.updates.count, handedOver)
     XCTAssertEqual(activity.ends, 1)
   }
@@ -592,7 +589,6 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertEqual(controller.compactStatus, .active)
   }
 
-  /// Changes the car audio route and delivers its notification.
   func setCarAudio(_ connected: Bool, _ controller: DriveSessionController) {
     carAudio = connected
     controller.carAudioChanged(connected: connected)
@@ -812,13 +808,11 @@ final class DriveSessionControllerTests: XCTestCase {
         controller.carPlayDisconnected()
         let left = time
         if carAudioLeaves {
-          // The car audio keeps the drive until it goes too.
           clock.run(until: left + 10 * 60)
           XCTAssertTrue(controller.isDriving)
           setCarAudio(false, controller)
         }
         let since = time
-        // The standard minute no longer ends it.
         clock.run(until: since + DriveSessionController.carPlayAbsenceLimit + 1)
         XCTAssertTrue(controller.isDriving)
         clock.run(until: since + delay)
@@ -842,7 +836,6 @@ final class DriveSessionControllerTests: XCTestCase {
     clock.run(until: start + 2 * 60 * 60)
     XCTAssertTrue(controller.isDriving)
     XCTAssertEqual(controller.compactStatus, .active)
-    // The eight-hour drive limit still ends it.
     time = start + DriveSessionController.driveLimit - 1
     tick()
     XCTAssertTrue(controller.isDriving)
@@ -877,7 +870,6 @@ final class DriveSessionControllerTests: XCTestCase {
       for dismissed in [true, false] {
         autoStop = choice
         let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
-        // Dismissed during the CarPlay drive, or unable to start: the drive goes on without it.
         activity.fails = !dismissed
         await controller.carPlayActivated()
         if dismissed { activity.onDismiss?() }
@@ -1016,12 +1008,10 @@ final class DriveSessionControllerTests: XCTestCase {
     let start = time
     await controller.carPlayActivated()
     sensor.receive?(reading(10))
-    // A newer reading arrives before the first expires, so travel stays current past it.
     clock.run(until: start + 4)
     sensor.receive?(reading(20))
     clock.run(until: start + 8)
     XCTAssertNotNil(controller.presentation.sample)
-    // The deadline comes first and only then a reading, which shows travel again.
     clock.run(until: start + 9.5)
     XCTAssertNil(controller.presentation.sample)
     sensor.receive?(reading(30))
@@ -1033,10 +1023,8 @@ final class DriveSessionControllerTests: XCTestCase {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     XCTAssertFalse(controller.isLiveActivityRunning)
     await controller.carPlayActivated()
-    // Each reading refreshes the setup, but only a change to it reaches the phone's screen.
     XCTAssertFalse(notifies({ _ = controller.setupStatus }, when: { sensor.receive?(reading(10)) }))
     XCTAssertTrue(notifies({ _ = controller.presentation }, when: { sensor.receive?(reading(20)) }))
-    // The status lives on the drive's session, and views still see it change.
     XCTAssertTrue(controller.isLiveActivityRunning)
     XCTAssertTrue(
       notifies({ _ = controller.isLiveActivityRunning }, when: { activity.onDismiss?() }))
@@ -1053,7 +1041,6 @@ final class DriveSessionControllerTests: XCTestCase {
     clock.run(until: start + 10.5)
     XCTAssertEqual(activity.renewals, 10)
     await controller.endDrive()
-    // The ended drive leaves no heartbeat or deadline behind.
     XCTAssertTrue(clock.pending.isEmpty)
     clock.run(until: start + 20)
     XCTAssertEqual(activity.renewals, 10)
@@ -1064,12 +1051,10 @@ final class DriveSessionControllerTests: XCTestCase {
     let start = time
     await controller.carPlayActivated()
     XCTAssertEqual(clock.pending, [start + 1])
-    // A beat that wakes late sets the next one a full interval after it ran.
     time = start + 1.4
     tick()
     XCTAssertEqual(activity.renewals, 1)
     XCTAssertEqual(clock.pending, [time.addingTimeInterval(1)])
-    // A wake that misses several intervals beats once, with no burst to catch up.
     time = start + 5.5
     tick()
     XCTAssertEqual(activity.renewals, 2)
@@ -1097,7 +1082,6 @@ final class DriveSessionControllerTests: XCTestCase {
     let controller = make(sensor, activity)
     await controller.startLiveActivity()
     XCTAssertEqual(controller.compactStatus, .unavailable)
-    // The next start fails at location instead, before any Live Activity is asked for.
     activity.fails = false
     sensor.fails = true
     await controller.startLiveActivity()
@@ -1114,7 +1098,6 @@ final class DriveSessionControllerTests: XCTestCase {
     let controller = make(sensor, activity)
     await controller.startLiveActivity()
     XCTAssertEqual(controller.setupStatus, .unavailable)
-    // The failed start left no drive, so the idle controller still follows permission.
     sensor.receive?(.authorizationChanged)
     XCTAssertEqual(controller.setupStatus, .ready)
     XCTAssertFalse(controller.isDriving)
@@ -1189,9 +1172,6 @@ final class DriveSessionControllerTests: XCTestCase {
   }
 }
 
-/// The Start shortcut on a drive whose location reported that the app isn't in use. Only a report
-/// from the shortcut's own start, or one location hasn't recovered from, sends it to the
-/// foreground.
 @Suite @MainActor
 struct StartShortcutAfterNotInUseTests {
   let clock: TestDriveClock
@@ -1218,8 +1198,6 @@ struct StartShortcutAfterNotInUseTests {
 
   private typealias Run = (outcome: LiveActivityShortcut.StartOutcome, continuedInForeground: Bool)
 
-  /// Runs the Start shortcut as from the background, recording whether it asked to continue in
-  /// the foreground.
   private func runStartShortcut() async -> Run {
     var continued = false
     let outcome = await LiveActivityShortcut.start(
@@ -1228,8 +1206,6 @@ struct StartShortcutAfterNotInUseTests {
     return (outcome, continued)
   }
 
-  /// A CarPlay drive gets a report and then newer readings and carries on; its Live Activity is
-  /// dismissed and CarPlay disconnects.
   private func driveThatRecovered(sceneActiveAtTheReport: Bool) async {
     await controller.carPlayActivated()
     if !sceneActiveAtTheReport { controller.carPlayResignedActive() }
@@ -1262,8 +1238,6 @@ struct StartShortcutAfterNotInUseTests {
     await controller.endDrive()
   }
 
-  /// A reading taken at or before the report, delivered after it, doesn't show that location
-  /// recovered.
   @Test(arguments: [0, 0.5])
   func readingNoNewerThanTheReportContinuesInTheForeground(secondsBefore: TimeInterval) async {
     await controller.carPlayActivated()
@@ -1352,7 +1326,6 @@ struct CarWaitTests {
   private let shortcutWait = DriveSessionController.shortcutCarWait
   private let minute = DriveSessionController.carPlayAbsenceLimit
 
-  /// A reading taken now, at a city driving speed with good accuracy unless a test says otherwise.
   private func reading(
     speed: Double = 10, speedAccuracy: Double = 1, horizontalAccuracy: Double = 5,
     age: TimeInterval = 0
@@ -1364,8 +1337,6 @@ struct CarWaitTests {
         timestamp: clock.now - age))
   }
 
-  /// Readings that show driving: as many at driving speed in a row as that takes, taken a second
-  /// apart with the last taken now, all arriving now.
   private func drive(speed: Double = 10, lastTakenBefore age: TimeInterval = 0) {
     let needed = DriveSessionController.drivingReadingsToShowDriving
     for index in 0..<needed {
@@ -1382,14 +1353,11 @@ struct CarWaitTests {
     #expect(sensor.stops == 1)
   }
 
-  /// A drive long past its wait keeps running while readings at driving speed come, through stops
-  /// shorter than the wait, and ends once the wait passes after the last of them.
   @Test func drivingKeepsADriveThatNeverSeesTheCarThroughStops() async {
     let start = clock.now
     await controller.startLiveActivity(carWait: shortcutWait)
     var drove = start
     while clock.now < start + 60 * 60 {
-      // Ten minutes at driving speed, then a stop of ten minutes with slow readings.
       for _ in 0..<600 {
         clock.run(until: clock.now + 1)
         sensor.receive?(reading())
@@ -1433,9 +1401,7 @@ struct CarWaitTests {
     await expectEnd(justAfter: start + 10 * 60 + shortcutWait)
   }
 
-  /// One reading delivered again and again is one reading, and a reading that comes long after a
-  /// run of them, before any timer has run to expire the last, starts a new run. Neither shows
-  /// driving.
+  /// The late reading comes before any timer has run to expire the last one.
   @Test(arguments: [false, true])
   func aRepeatedOrLateReadingDoesNotShowDriving(late: Bool) async {
     let start = clock.now
@@ -1454,9 +1420,6 @@ struct CarWaitTests {
     await expectEnd(justAfter: drove + shortcutWait)
   }
 
-  /// One stray speed, or a couple, doesn't show driving. A slower reading, an interruption or a
-  /// gap long enough for the last reading to expire starts the run of readings again, so the
-  /// readings either side of it don't add up to driving.
   @Test(arguments: 0..<3)
   func aBreakInTheReadingsAtDrivingSpeedStartsTheirRunAgain(breakKind: Int) async {
     let start = clock.now
@@ -1480,8 +1443,7 @@ struct CarWaitTests {
     await expectEnd(justAfter: start + shortcutWait)
   }
 
-  /// Readings that show driving after the wait has passed, before the timer that ends the drive has
-  /// run, as after the process was held up, end the drive as that timer would have.
+  /// As after the process was held up.
   @Test func drivingAfterTheWaitHasPassedEndsTheDriveThoughItsTimerHasNotRun() async {
     await controller.startLiveActivity(carWait: shortcutWait)
     clock.now += shortcutWait + 60 * 60
@@ -1540,8 +1502,6 @@ struct CarWaitTests {
     await expectEnd(justAfter: left + minute)
   }
 
-  /// The car showing after driving ends the wait as before, in either order with a reading, and
-  /// its leaving puts the drive on Auto-Stop from then.
   @Test(arguments: [false, true])
   func theCarShowingAfterDrivingEndsTheWait(readingFollowsTheCar: Bool) async {
     await controller.startLiveActivity(carWait: shortcutWait)
@@ -1575,7 +1535,6 @@ struct CarWaitTests {
     await expectEnd(justAfter: setBack + shortcutWait)
   }
 
-  /// The same once the car has left: Auto-Stop counts from the clock's new time.
   @Test(arguments: [false, true])
   func aClockSetBackAfterTheCarLeavesCountsAutoStopFromThen(drivingCameFirst: Bool) async {
     carAudio.connected = true
@@ -1604,8 +1563,6 @@ struct CarWaitTests {
     await expectEnd(justAfter: setBack + DriveSessionController.notInUseLimit)
   }
 
-  /// With Auto-Stop at Never nothing counts the car's absence once it has left, and driving
-  /// doesn't bring a limit back. A time chosen later counts from the last driving.
   @Test func drivingWithAutoStopAtNeverLeavesTheDriveWithoutALimit() async {
     @MainActor final class Choice { var autoStop = LiveActivityAutoStop.never }
     let carAudio = carAudio, choice = Choice()
@@ -1675,7 +1632,6 @@ struct MotionDetectionTests {
         timestamp: clock.now - age))
   }
 
-  /// Readings in a row, taken a second apart with the last taken now, all arriving now.
   private func readings(speed: Double = 10) {
     for age in [2.0, 1, 0] { sensor.receive?(reading(speed: speed, age: age)) }
   }
@@ -1685,7 +1641,6 @@ struct MotionDetectionTests {
     controller.carAudioChanged(connected: connected)
   }
 
-  /// A drive started from a CarPlay automation whose car shows through audio, which then stops.
   private func startThenLoseCarAudio() async -> Date {
     choices.carAudio = true
     await controller.startLiveActivity(carWait: shortcutWait)
@@ -1702,8 +1657,6 @@ struct MotionDetectionTests {
     await controller.waitForPendingOperations()
   }
 
-  /// Motion is read only with access granted, a phone that reports it and a Live Activity that
-  /// runs, and the drive's end stops it.
   @Test(arguments: 0..<3)
   func motionIsReadOnlyWhenAllowedAndAvailable(withheld: Int) async {
     switch withheld {
@@ -1719,7 +1672,6 @@ struct MotionDetectionTests {
     #expect(motion.stops == (withheld == 0 ? 1 : 0))
   }
 
-  /// Undecided or restricted access reads nothing, and the drive never asks for access itself.
   @Test(arguments: [MotionAuthorization.notDetermined, .restricted])
   func aDriveNeverAsksForMotionAccess(authorization: MotionAuthorization) async {
     motion.authorization = authorization
@@ -1729,8 +1681,6 @@ struct MotionDetectionTests {
     #expect(motion.requests == 0)
   }
 
-  /// Car audio that stops leaves the drive on Auto-Stop, a minute here. In a vehicle that isn't a
-  /// sign that the car left, so a stop at a light gets the stop allowance, and then the drive ends.
   @Test(arguments: [false, true])
   func aStopInAVehicleOutlastsAutoStopAfterCarAudioStops(vehicleShowsFirst: Bool) async {
     if vehicleShowsFirst { choices.carAudio = true }
@@ -1753,8 +1703,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: since + stopAllowance)
   }
 
-  /// Compasslet's CarPlay scene disconnecting shows for certain that the car left, so sitting in
-  /// the parked car gets Auto-Stop and no more, whether the scene began the drive or joined it.
   @Test(arguments: [false, true])
   func aCarThatTheCarPlaySceneShowsLeavingGetsNoStopAllowance(sceneJoinsLater: Bool) async {
     if sceneJoinsLater {
@@ -1773,8 +1721,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: clock.now + minute)
   }
 
-  /// iOS reports one disconnect to the scene and to car audio in either order, and it is certain
-  /// either way: sitting in the parked car gets Auto-Stop and no more.
   @Test(arguments: [false, true])
   func aDisconnectIsCertainWhicheverSignalComesFirst(sceneFirst: Bool) async {
     choices.carAudio = true
@@ -1807,8 +1753,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: clock.now + minute)
   }
 
-  /// A car that is driven on after the scene disconnected hasn't been left, as after wireless
-  /// CarPlay drops, so its next stop is a guess again and gets the allowance.
   @Test func drivingOnAfterTheSceneDisconnectsMakesTheNextStopAGuess() async {
     await controller.carPlayActivated()
     motion.send(driving)
@@ -1827,9 +1771,7 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: drove + stopAllowance)
   }
 
-  /// Car audio stopping is a guess even on a drive the scene joined: after the scene has gone while
-  /// car audio still showed the car, as when iOS closes it, audio pausing at a light gets the
-  /// allowance.
+  /// As when iOS closes the scene while CarPlay stays connected.
   @Test func carAudioStoppingAfterTheSceneHasGoneIsStillAGuess() async {
     choices.carAudio = true
     await controller.carPlayActivated()
@@ -1847,7 +1789,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: quiet + stopAllowance)
   }
 
-  /// A short Wait Time is a guess too, so a vehicle gets the allowance from when it shows.
   @Test func aVehicleDuringAShortWaitGetsTheStopAllowance() async {
     let start = clock.now
     await controller.startLiveActivity(carWait: 60)
@@ -1871,8 +1812,7 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: start + (vehicle == 1 ? 10 * 60 : 0) + shortcutWait)
   }
 
-  /// A vehicle that stops and moves on is one vehicle: only its coming to show counts the car's
-  /// absence again, so readings that flip between the two can't keep a drive.
+  /// Readings that flip between stopped and moving mustn't keep a drive.
   @Test func aVehicleStoppingAndMovingOnDoesNotStartTheWaitAgain() async {
     let start = clock.now
     await controller.startLiveActivity(carWait: shortcutWait)
@@ -1885,10 +1825,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: start + shortcutWait)
   }
 
-  /// Walking away during a stop that has outlasted a one-minute Auto-Stop, as the allowance lets
-  /// it, gets a minute in which a vehicle showing again can correct a wrong reading, within the
-  /// allowance. A longer Auto-Stop leaves the rest of its time as it is, since walking never ends a
-  /// drive sooner than that.
   @Test(arguments: [
     (3.0, LiveActivityAutoStop.oneMinute, 4.0), (4.5, .oneMinute, 5.0),
     (3.0, .fifteenMinutes, 15.0),
@@ -1905,8 +1841,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: left + minutesToTheEnd * 60)
   }
 
-  /// A vehicle showing within the minute after walking corrects a wrong reading of walking: the
-  /// drive is in the vehicle again, with the allowance counted from then.
   @Test func aVehicleWithinTheMinuteAfterWalkingKeepsTheDrive() async {
     let left = await startThenLoseCarAudio()
     motion.send(stoppedAtALight)
@@ -1920,8 +1854,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: backIn + stopAllowance)
   }
 
-  /// Walking that starts late in Auto-Stop's minute, after a disconnect the CarPlay scene saw,
-  /// leaves that minute as it was.
   @Test func walkingLateInAutoStopDoesNotExtendIt() async {
     await controller.carPlayActivated()
     motion.send(driving)
@@ -1934,7 +1866,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: disconnected + minute)
   }
 
-  /// A clock corrected backwards while on foot counts the minute from the clock's new time.
   @Test func aClockSetBackWhileOnFootCountsTheMinuteFromThen() async {
     let start = clock.now
     await controller.startLiveActivity(carWait: 60)
@@ -1949,7 +1880,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: setBack + onFootGrace)
   }
 
-  /// With Auto-Stop at Never nothing ends the drive for the car's absence, on foot or not.
   @Test func walkingAwayWithAutoStopAtNeverKeepsTheDrive() async {
     choices.autoStop = .never
     _ = await startThenLoseCarAudio()
@@ -1960,8 +1890,6 @@ struct MotionDetectionTests {
     await controller.endLiveActivity()
   }
 
-  /// Choosing a shorter Auto-Stop once its time and the stop allowance have both passed ends the
-  /// drive, though walking showed only after the allowance.
   @Test func aShorterAutoStopChosenLongAfterWalkingAwayEndsTheDrive() async {
     choices.autoStop = .never
     let left = await startThenLoseCarAudio()
@@ -1976,7 +1904,6 @@ struct MotionDetectionTests {
     await controller.waitForPendingOperations()
   }
 
-  /// While the car shows, motion ends nothing, and the car leaving counts from when it leaves.
   @Test func walkingWhileTheCarShowsEndsNothing() async {
     choices.carAudio = true
     await controller.startLiveActivity(carWait: shortcutWait)
@@ -1988,8 +1915,7 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: clock.now + minute)
   }
 
-  /// Losing access during a drive, where the process survives it, stops reading motion at the
-  /// next beat, and the drive goes back to its own time from when the car left.
+  /// Where the process survives losing access.
   @Test func motionWithdrawnDuringADriveFallsBackOnTheTimers() async {
     let left = await startThenLoseCarAudio()
     motion.send(stoppedAtALight)
@@ -2001,7 +1927,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: left + minute)
   }
 
-  /// Access granted in the Settings app during a drive starts reading motion at the next beat.
   @Test func motionAllowedDuringADriveIsReadFromTheNextBeat() async {
     motion.authorization = .denied
     let left = await startThenLoseCarAudio()
@@ -2013,8 +1938,6 @@ struct MotionDetectionTests {
     await expectEnd(justAfter: left + 32 + stopAllowance)
   }
 
-  /// A drive that starts while the Motion & Fitness prompt shows, as from the Start shortcut,
-  /// reads motion as soon as access is allowed, without waiting for a beat.
   @Test func motionAllowedWhileADriveStartsIsReadAtOnce() async {
     motion.authorization = .notDetermined
     motion.holdsPrompt = true
@@ -2029,7 +1952,6 @@ struct MotionDetectionTests {
     #expect(controller.motionAccess == .authorized)
   }
 
-  /// A dismissed Live Activity shows no travel, so motion isn't read until it starts again.
   @Test func motionIsReadOnlyWhileTheLiveActivityRuns() async {
     await controller.carPlayActivated()
     #expect(motion.isRunning)
@@ -2042,8 +1964,6 @@ struct MotionDetectionTests {
     #expect(!motion.isRunning)
   }
 
-  /// A vehicle showing after the wait has passed, before the timer that ends the drive has run,
-  /// ends the drive as that timer would have.
   @Test func aVehicleShowingAfterTheWaitHasPassedEndsTheDrive() async {
     await controller.startLiveActivity(carWait: shortcutWait)
     clock.now += shortcutWait + 60 * 60
@@ -2052,8 +1972,6 @@ struct MotionDetectionTests {
     #expect(!motion.isRunning)
   }
 
-  /// The Start shortcut doesn't state a one-minute wait for a drive that reads motion, which keeps
-  /// a stop in a vehicle going for longer.
   @Test(arguments: [false, true])
   func theStartShortcutGivesBothTimesForAOneMinuteWaitWithMotion(readsMotion: Bool) async throws {
     if !readsMotion { motion.authorization = .denied }
@@ -2071,8 +1989,6 @@ struct MotionDetectionTests {
     await controller.endLiveActivity()
   }
 
-  /// A reading on its way when the drive ended reaches no drive, and the next drive starts without
-  /// what motion showed during the last.
   @Test func motionFromAnEndedDriveReachesNoDrive() async {
     await controller.startLiveActivity(carWait: shortcutWait)
     motion.send(driving)
@@ -2090,14 +2006,10 @@ struct MotionDetectionTests {
   }
 }
 
-/// Motion & Fitness is a permission, asked for on opening the app as location is: once location
-/// is allowed, so on first launch the two prompts come one after the other.
-/// `requestPhoneAuthorization(isForeground:)` is what the compass screen calls on each
-/// activation, when the tour ends and when location comes to be allowed. Each check of what was
-/// asked follows `waitForMotionAccessRequest()` or `settle()`, since asking runs in a task.
+/// Each check of what was asked follows `waitForMotionAccessRequest()` or `settle()`, since asking
+/// runs in a task.
 @Suite @MainActor
 struct MotionAccessRequestTests {
-  /// Whether the audio route shows the car when the drive reads it.
   @MainActor final class Car {
     var audio = false
   }
@@ -2124,20 +2036,16 @@ struct MotionAccessRequestTests {
     for _ in 0..<100 { await Task.yield() }
   }
 
-  /// Lets the task that asks for motion reach the held prompt.
   private func waitForTheMotionPrompt() async {
     for _ in 0..<1000 where motion.promptsShowing == 0 { await Task.yield() }
     #expect(motion.promptsShowing == 1)
   }
 
-  /// Location's answer arriving, as iOS reports it.
   private func answerLocation(_ authorization: TravelAuthorization) {
     sensor.authorization = authorization
     sensor.receive?(.authorizationChanged)
   }
 
-  /// On first launch location is asked for first, and Motion & Fitness once location is allowed.
-  /// The prompts make the app inactive, and its return asks for neither again.
   @Test(arguments: [false, true])
   func motionIsAskedForOnceLocationIsAllowed(answerArrivesFirst: Bool) async {
     #expect(controller.motionAccess == .notDetermined)
@@ -2179,9 +2087,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 1)
   }
 
-  /// Motion is no use while location is refused, so it waits until location is allowed, as on a
-  /// return from the Settings app, whether the activation reads the change or iOS reports it
-  /// after.
   @Test(arguments: [false, true])
   func motionWaitsWhileLocationIsRefused(reportedAfterTheActivation: Bool) async {
     await controller.phoneBecameActive()
@@ -2203,7 +2108,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 1)
   }
 
-  /// Restricted location, or Location Services off, leaves motion unasked too.
   @Test func motionWaitsWhileLocationIsRestrictedOrOff() async {
     sensor.authorization = .restricted
     await controller.phoneBecameActive()
@@ -2214,9 +2118,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 0)
   }
 
-  /// With location already allowed, as for someone updating the app, opening it asks for motion
-  /// once. A prompt that closes without an answer isn't asked again by the activations it causes,
-  /// but is the next time the app is opened from the background, since nothing in the app asks.
   @Test func anUnansweredPromptIsAskedAgainOnTheNextOpening() async {
     sensor.authorization = .authorized
     motion.answer = .notDetermined
@@ -2235,8 +2136,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 2)
   }
 
-  /// Leaving the app while the prompt shows asks again on return, since its query may not return
-  /// once the app has left. A late answer to the first request doesn't end the second.
   @Test func leavingTheAppWhileThePromptShowsAsksAgainOnReturn() async {
     sensor.authorization = .authorized
     motion.holdsPrompt = true
@@ -2258,8 +2157,6 @@ struct MotionAccessRequestTests {
     #expect(controller.motionAccess == .authorized)
   }
 
-  /// Nothing is asked for in the background or during the welcome tour. Once the tour ends in
-  /// the foreground location is asked for, and motion once location is allowed.
   @Test func nothingIsAskedForUntilTheAppIsInFrontWithoutTheTour() async {
     await controller.phoneBecameActive(requestingPermission: false)
     controller.requestPhoneAuthorization(isForeground: false)
@@ -2278,8 +2175,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 1)
   }
 
-  /// Opening the app during a drive, as in the car, doesn't ask, and the first opening after the
-  /// drive ends does.
   @Test func motionIsNotAskedForDuringADrive() async {
     sensor.authorization = .authorized
     await controller.startLiveActivity(carWait: DriveSessionController.shortcutCarWait)
@@ -2293,9 +2188,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 1)
   }
 
-  /// Opening the app while CarPlay or car audio shows, with no drive, doesn't ask either, and the
-  /// first opening after the car goes does. Car audio is read from the route itself, since its
-  /// notification can be missed while the app is suspended.
   @Test(arguments: [false, true])
   func motionIsNotAskedForWhileTheCarShows(byAudio: Bool) async {
     sensor.authorization = .authorized
@@ -2317,9 +2209,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 1)
   }
 
-  /// While a Start shortcut brings the app to the front, its activation doesn't ask, and once the
-  /// shortcut is done the next activation does. A hold after asking doesn't let opening the app
-  /// ask again.
   @Test func aShortcutsHoldKeepsTheActivationFromAsking() async {
     sensor.authorization = .authorized
     motion.answer = .notDetermined
@@ -2338,8 +2227,6 @@ struct MotionAccessRequestTests {
     #expect(motion.requests == 1)
   }
 
-  /// Access changed in the Settings app is read again on return, and decided access, or a phone
-  /// that doesn't report motion, is never asked for.
   @Test func decidedOrUnavailableAccessIsNeverAskedFor() async {
     sensor.authorization = .authorized
     motion.authorization = .denied

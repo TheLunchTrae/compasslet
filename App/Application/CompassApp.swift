@@ -24,18 +24,15 @@ struct CompassApp: App {
   }
 }
 
-/// The summary of the car's CarPlay screen that earlier versions saved on each connection, for
-/// a Settings row removed before version 1.0. Nothing reads it, so the app deletes what they
-/// left when its phone screen appears or its CarPlay scene connects. It doesn't do so at
-/// launch: iOS can launch the app before the first unlock after a restart, when saved values
-/// can't be read or changed.
+/// Version 1.0.0 saved this value, and the privacy policy says later versions delete it. Not
+/// deleted at launch, because iOS can launch the app before the first unlock, when saved values
+/// can't be changed.
 enum WithdrawnCarPlayDisplaySummary {
   static func remove(from defaults: UserDefaults = .standard) {
     defaults.removeObject(forKey: "carPlayDisplaySummary")
   }
 }
 
-/// Applies the preference to this app presentation only, including its Settings navigation.
 struct AppThemeModifier: ViewModifier {
   let store: AppearanceStore
 
@@ -55,9 +52,7 @@ extension AppTheme {
 }
 
 extension Color {
-  /// The brand's primary action fill and its label, from the organisation's colour guidance.
-  /// White on this pink is only 2.14:1, so primary actions keep the dark label in both
-  /// appearances.
+  /// White on this pink is only 2.14:1, so the label is dark in both appearances.
   static let brandActionFill = Color("PrimaryActionFill")
   static let brandActionLabel = Color("PrimaryActionLabel")
   /// The label on a button filled with the accent: white on the light-mode plum (6.75:1), dark
@@ -65,10 +60,8 @@ extension Color {
   static let confirmActionLabel = Color("ConfirmActionLabel")
 }
 
-/// The brand's primary action button: a pink capsule with a dark label. On light backgrounds
-/// the pink alone is too pale to outline the button, so the darker accent draws its edge; in
-/// dark mode the accent and the fill match. Drawn here rather than tinting a system style, so
-/// the label colour and the pressed state don't depend on how the system renders a tint.
+/// Drawn here because the system could change a tinted style's pressed state and label color.
+/// The accent edge outlines the pale pink on light backgrounds.
 struct PrimaryActionButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     PrimaryActionCapsule(label: configuration.label, isPressed: configuration.isPressed)
@@ -79,7 +72,6 @@ private struct PrimaryActionCapsule<Label: View>: View {
   let label: Label
   let isPressed: Bool
   @Environment(\.isEnabled) private var isEnabled
-  // Grow with the text so the capsule keeps its proportions at large sizes.
   @ScaledMetric(relativeTo: .body) private var horizontalInset = 20
   @ScaledMetric(relativeTo: .body) private var verticalInset = 14
 

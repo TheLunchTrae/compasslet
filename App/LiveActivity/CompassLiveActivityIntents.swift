@@ -1,11 +1,9 @@
 import AppIntents
 import CompassCore
 
-/// Runs in the background, as from a CarPlay automation on a locked iPhone, because a Live
-/// Activity intent can start a Live Activity there. When In Use location may not start in the
-/// background, so if location reports that the app isn't in use, or no reading arrives, the
-/// intent asks to continue in the foreground and starts again there. Without CarPlay, the
-/// drive ends once the shortcut's Wait Time passes without driving.
+/// A Live Activity intent can start a Live Activity in the background, as from a CarPlay automation
+/// on a locked iPhone, but When In Use location may not start there, so the intent may ask to
+/// continue in the foreground.
 struct StartLiveActivityIntent: LiveActivityIntent {
   static var title: LocalizedStringResource { "Start Live Activity" }
   static var description: IntentDescription? {
@@ -15,9 +13,8 @@ struct StartLiveActivityIntent: LiveActivityIntent {
   }
   static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
-  /// How long a start away from the car waits for CarPlay. A shortcut saved before this option
-  /// existed has no value for it, so it runs with the default, as Siri does. The default is a
-  /// literal, as the App Intents metadata needs, and matches `ShortcutCarWait.standard`.
+  /// A shortcut saved before this option existed runs with the default, as Siri does. The App
+  /// Intents metadata needs a literal, which matches `ShortcutCarWait.standard`.
   @Parameter(
     title: "Wait Time",
     description:
@@ -58,7 +55,6 @@ enum ShortcutCarWait: String, AppEnum, CaseIterable {
   case fiveMinutes
   case fifteenMinutes
 
-  /// The wait for a shortcut that doesn't set one, and for Siri.
   static let standard = ShortcutCarWait.fifteenMinutes
 
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Wait Time"
@@ -69,7 +65,6 @@ enum ShortcutCarWait: String, AppEnum, CaseIterable {
     .fifteenMinutes: "15 minutes",
   ]
 
-  /// How long the drive waits for the car.
   var delay: TimeInterval {
     switch self {
     case .oneMinute: 60
@@ -131,7 +126,6 @@ protocol ShortcutDrive: AnyObject {
 
 extension DriveSessionController: ShortcutDrive {}
 
-/// The Start and End Live Activity shortcuts' decisions, apart from the intents that run them.
 @MainActor
 enum LiveActivityShortcut {
   enum StartOutcome: Equatable {
@@ -147,8 +141,6 @@ enum LiveActivityShortcut {
 
   enum EndOutcome: Equatable { case notRunning, ended }
 
-  /// Starts the drive, waiting `carWait` for the car if it starts away from it, and when location
-  /// can't start from here, ends it and asks to continue in the foreground, where it starts again.
   static func start(
     _ drive: some ShortcutDrive, carWait: TimeInterval = ShortcutCarWait.standard.delay,
     canContinueInForeground: Bool, waitingUpTo timeout: Duration,

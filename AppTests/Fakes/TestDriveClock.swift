@@ -1,8 +1,6 @@
 import Foundation
 @testable import Compass
 
-/// A clock that moves only when a test sets it, and runs the timers that have come due when
-/// asked.
 final class TestDriveClock: DriveClock {
   private typealias Entry = (id: Int, date: Date, fire: @MainActor () -> Void)
   var now: Date
@@ -18,7 +16,6 @@ final class TestDriveClock: DriveClock {
     return DriveTimer { [weak self] in self?.timers.removeAll { $0.id == id } }
   }
 
-  /// When the timers still to fire are due, earliest first.
   var pending: [Date] { timers.map(\.date).sorted() }
 
   /// Runs each timer due by now once, earliest first. Timers set meanwhile wait for the next call.

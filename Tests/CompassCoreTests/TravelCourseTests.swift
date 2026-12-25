@@ -144,7 +144,6 @@ struct TravelCourseTests {
         .sample?.angle.degrees == 180.5)
   }
 
-  /// The directions shown for readings a second apart.
   private func directionsShown(
     for courses: [Double], speed: Double = 29, speedAtReading: [Int: Double] = [:]
   ) -> [Double] {

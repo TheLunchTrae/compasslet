@@ -1,11 +1,8 @@
 import CompassCore
 import SwiftUI
 
-/// How often a drive updates its Live Activity, and when the drive ends on its own after the car
-/// leaves.
 struct LiveActivitySettingsView: View {
   let store: LiveActivitySettingsStore
-  /// Whether the popover that explains when the Auto-Stop time starts is showing.
   @State private var showingAutoStopInfo: Bool
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 

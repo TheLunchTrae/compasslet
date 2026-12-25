@@ -6,11 +6,9 @@ import Observation
 @MainActor
 protocol DriveClock: AnyObject {
   var now: Date { get }
-  /// Calls `fire` once `date` has come, unless the timer is cancelled first.
   func timer(at date: Date, _ fire: @escaping @MainActor () -> Void) -> DriveTimer
 }
 
-/// A call that a `DriveClock` makes later.
 @MainActor
 final class DriveTimer {
   private var stop: (@MainActor () -> Void)?
@@ -23,7 +21,6 @@ final class DriveTimer {
   }
 }
 
-/// The wall clock, with timers that sleep in a task until their time.
 @MainActor
 final class SystemDriveClock: DriveClock {
   var now: Date { Date() }
@@ -70,15 +67,10 @@ final class DriveSessionController {
     /// certain. Car audio stopping alone is a guess: the car may only have gone quiet.
     case left(since: Date, sceneDisconnected: Bool)
   }
-  /// What location has reported during a drive's current start about the app not being in use.
-  /// A start is the drive's beginning, or a later start of its Live Activity, which leaves
-  /// location running as it was and so carries over only a report it hasn't recovered from.
-  /// Unlike `DriveSession.notInUseSince`, it records reports while Compasslet is active on
-  /// CarPlay too, and ends no drive.
+  /// Reports during a drive's current start, kept while Compasslet is active on CarPlay too. Unlike
+  /// `DriveSession.notInUseSince`, it ends no drive.
   private enum NotInUseReport {
-    /// No report during this start.
     case unreported
-    /// Location reported at this time that the app isn't in use, with no newer reading since.
     case reported(at: Date)
     /// A reading newer than the report came, so location runs again.
     case recovered
@@ -133,13 +125,8 @@ final class DriveSessionController {
     /// How many usable readings at driving speed have come in a row, up to the latest reading,
     /// each taken after the one before and within `readingLifetime` of it.
     var drivingReadingsInARow = 0
-    // Views don't observe these two, which only the intents read; a view needs a tracked one.
-    /// Whether this drive has had a location reading, which shows location started.
     var hasReceivedReading = false
-    /// What location reported during this start about the app not being in use.
     var notInUseReport = NotInUseReport.unreported
-    /// Whether the car shows, and since when it hasn't while neither CarPlay nor car audio is
-    /// connected.
     var car = CarPresence.present
     /// When Compasslet's CarPlay scene disconnected while car audio still showed the car, until
     /// the scene connects again.
@@ -152,17 +139,13 @@ final class DriveSessionController {
       if case .read(let motion) = motionReading { return motion }
       return .unknown
     }
-    /// When location last reported that the app isn't in use, until a newer reading comes while
-    /// Compasslet isn't active on CarPlay. It records reports while the scene is active too,
-    /// unlike `notInUseSince`, and readings then don't clear it, because location running while
-    /// Compasslet is in use on CarPlay doesn't show that it keeps running once the scene resigns.
-    /// So it isn't whether location has recovered since the report, which any newer reading shows.
+    /// Readings while Compasslet is active on CarPlay don't clear it: they don't show that location
+    /// keeps running once the scene resigns.
     var notInUseReportedAt: Date?
     /// When the drive began waiting for a reading after a not-in-use report: at the report, or
     /// when Compasslet's CarPlay scene resigned after one. Nil while the scene is active, which
     /// keeps location running.
     var notInUseSince: Date?
-    /// Releases the background time held while waiting for a reading after that report.
     var releaseBackgroundTime: (@MainActor () -> Void)?
     var heartbeat: DriveTimer?
     /// The timer for the next limit, and when it fires.
@@ -199,7 +182,6 @@ final class DriveSessionController {
     return true
   }
 
-  /// How long the drive waits for the car while it awaits it, or nil otherwise.
   var carWaitDelay: TimeInterval? {
     guard let session = current, case .awaited(_, let limit) = session.car else { return nil }
     return limit
@@ -219,12 +201,8 @@ final class DriveSessionController {
     }
   }
 
-  /// Whether the drive reads motion activity, which changes when the car's absence ends it.
-  /// Shortcuts read it, not views.
   var readsMotion: Bool { current?.readsMotion ?? false }
 
-  /// Whether a drive runs with its Live Activity starting or showing. A drive whose Live
-  /// Activity was dismissed or couldn't start offers to start it again.
   var isLiveActivityRunning: Bool { current?.liveActivity.isRunning ?? false }
 
   /// Whether this drive has had a location reading, which shows location started.
@@ -263,14 +241,12 @@ final class DriveSessionController {
   /// foot, so a vehicle showing again can correct a wrong reading of walking. It only lengthens a
   /// drive: the absence's own limit still applies when it ends later.
   static let onFootGrace: TimeInterval = 60
-  /// How long a reading shows travel before it counts as old.
   static let readingLifetime = CompassSample.travelLifetime
   /// How often a drive asks iOS about location access while readings keep coming, in case iOS
   /// didn't report a change. Each question can block the main thread.
   static let accessCheckInterval: TimeInterval = 10
   /// How long after a reading arrives it still shows that location access holds.
   static let recentReadingLimit: TimeInterval = 2
-  /// How long a drive runs at most.
   static let driveLimit: TimeInterval = 8 * 60 * 60
   /// How often a drive re-reads the car audio route and renews its Live Activity, which
   /// keeps the activity's diagnostics clock running. Diagnostics treat a gap over 2 seconds as a
@@ -285,11 +261,8 @@ final class DriveSessionController {
   /// The auto-stop choice, read whenever a limit is checked or set, so a change applies to the
   /// drive in progress.
   private let autoStop: @MainActor () -> LiveActivityAutoStop
-  /// The phone's motion activity, where the app can read it.
   private let motionSensor: (any MotionActivitySensor)?
-  /// Motion & Fitness access as last read, or nil on a phone that doesn't report motion
-  /// activity. It is read again on each phone activation and after asking, since it can change in
-  /// the Settings app.
+  /// Nil on a phone that doesn't report motion activity.
   private(set) var motionAccess: MotionAuthorization?
   @ObservationIgnored private var motionAccessRequest = MotionAccessRequest.notAsked
   /// How many times Motion & Fitness has been asked for, which numbers each request.
@@ -300,7 +273,6 @@ final class DriveSessionController {
   /// decision arrives, because permission can become undecided again, as after Allow Once.
   @ObservationIgnored private var requestedPermission = false
   @ObservationIgnored private var preparation: Task<Void, Never>?
-  /// The end of the last drive's Live Activity, and the background time it releases after.
   @ObservationIgnored private var ending: Task<Void, Never>?
   /// Wakes `needsForegroundStart` on each sensor event, CarPlay connection and drive end, so it
   /// checks again what it waits for.
@@ -374,7 +346,6 @@ final class DriveSessionController {
       if !requestedPermission { askForLocationPermission() }
     case .ready, .preciseLocationRequired:
       guard case .notAsked = motionAccessRequest, current == nil else { return }
-      // The route itself, since a notification can be missed while the app is suspended.
       refreshCarAudio()
       guard !isCarPlayConnected, !isCarAudioConnected else { return }
       askForMotionAccess()
@@ -456,8 +427,6 @@ final class DriveSessionController {
     changes.signal()
   }
 
-  /// Car audio keeps a drive going without Compasslet's CarPlay scene, and its loss starts the
-  /// same auto-stop wait as a CarPlay disconnect.
   func carAudioChanged(connected: Bool) {
     isCarAudioConnected = connected
     guard let session = current else { return }
@@ -486,12 +455,6 @@ final class DriveSessionController {
     await beginDrive()
   }
 
-  /// The manual fallback for when the automatic CarPlay start doesn't produce a Live Activity.
-  /// With no drive running, it starts one. During a drive whose Live Activity was dismissed or
-  /// couldn't start, it starts only the Live Activity again. Either way, started away from the
-  /// car, the drive ends once `carWait` passes without driving unless CarPlay connects: the
-  /// absence limit, or the Wait Time from the Start shortcut. A Live Activity already running
-  /// away from the car gets that wait from now, unless it already ends later.
   /// Call it from the foreground app or a Live Activity intent, because ActivityKit only starts
   /// activities there.
   func startLiveActivity(carWait: TimeInterval = DriveSessionController.carPlayAbsenceLimit) async {
@@ -579,7 +542,6 @@ final class DriveSessionController {
       }
       self.setLiveActivity(.dismissed, for: session)
     }
-    // The activity shows the drive's latest presentation once it starts.
     activity.show(presentation)
     do {
       try await activity.start()
@@ -595,8 +557,6 @@ final class DriveSessionController {
     }
   }
 
-  /// Compasslet's CarPlay scene is no longer in use, as when another app comes to the front on
-  /// CarPlay or CarPlay disconnects.
   func carPlayResignedActive() {
     active = false
     suppressed = false
@@ -607,8 +567,6 @@ final class DriveSessionController {
     }
   }
 
-  /// A brief disconnect keeps the drive; auto-stop ends it once CarPlay stays away for the chosen
-  /// delay, unless auto-stop is never. Car audio that stays connected keeps the drive too.
   func carPlayDisconnected() {
     // A disconnected scene isn't active either. The bridge has usually resigned it already, and
     // resigning again changes nothing.
@@ -641,7 +599,6 @@ final class DriveSessionController {
     await activity.waitForPendingOperations()
   }
 
-  /// Whether a Live Activity is showing, including one left from an earlier launch.
   var hasLiveActivity: Bool { activity.hasActivities }
 
   /// After a start from the background, waits for location and reports whether it couldn't
@@ -729,7 +686,6 @@ final class DriveSessionController {
       session.notInUseReport = .reported(at: clock.now)
       // Compasslet in use on CarPlay keeps location running.
       startNotInUseWait(for: session)
-      // Kept while the scene is active too, so the wait can start once it resigns.
       session.notInUseReportedAt = clock.now
     case .interrupted:
       session.lastReading = nil
@@ -782,7 +738,6 @@ final class DriveSessionController {
     changes.signal()
   }
 
-  /// Shows a presentation, and hands it to the Live Activity while that is starting or showing.
   private func publish(_ value: TravelPresentation, for session: DriveSession) {
     presentation = value
     if session.liveActivity.isRunning { activity.show(value) }
@@ -797,9 +752,6 @@ final class DriveSessionController {
     }
   }
 
-  /// Starts reading motion activity when the app has Motion & Fitness access and the drive's Live
-  /// Activity is starting or showing, and stops reading it when either ends. Motion that isn't
-  /// read is unknown, so the drive falls back on speed and its timers.
   private func refreshMotion(for session: DriveSession) {
     guard let motionSensor else { return }
     let wanted =
@@ -829,15 +781,11 @@ final class DriveSessionController {
 
   private func receiveMotion(_ activity: MotionActivityReading, for session: DriveSession) {
     guard session === current, session.readsMotion else { return }
-    // A limit already passed ends the drive, though the timer for it has yet to run.
     if endsAtLimit(session) { return }
     setMotion(session.motion.after(activity, now: clock.now), for: session)
   }
 
-  /// Takes what motion activity shows, for a drive that reads it. A vehicle coming to show is a
-  /// sign of the car, so the car's absence counts from then; a vehicle that stops or moves on, or
-  /// being on foot, can change when the absence ends (`carAbsence`) without changing when it
-  /// began.
+  /// Motion coming to show a vehicle is a sign of the car, so the car's absence counts from then.
   private func setMotion(_ motion: VehicleMotion, for session: DriveSession) {
     let previous = session.motion
     guard session.readsMotion, motion != previous else { return }
@@ -882,16 +830,12 @@ final class DriveSessionController {
     scheduleHeartbeat(for: session)
   }
 
-  /// Ends the drive when the car has been away too long, or when location stopped because the
-  /// app isn't in use and no newer reading came, and reports whether it did. A wait that starts
-  /// ahead of the clock counts from the clock's time first.
   private func endsAtLimit(_ session: DriveSession) -> Bool {
     countWaitsWithinTheClock(of: session)
     if let absence = carAbsence(of: session), hasPassed(absence.limit, since: absence.since) {
       stopDrive()
       return true
     }
-    // Location stopped because the app isn't in use, so the drive can't show travel.
     if let since = session.notInUseSince, hasPassed(Self.notInUseLimit, since: since) {
       stopDrive()
       return true
@@ -899,20 +843,11 @@ final class DriveSessionController {
     return false
   }
 
-  /// How long the car can stay away, and since when it has, or since the latest driving that
-  /// started the count again: the start window for a drive, or a Live Activity start, away from
-  /// it, or the auto-stop delay once it has left. Nil while the car shows, or once it has left
-  /// when auto-stop is never. Auto-stop keeps only a drive whose Live Activity is starting or
-  /// showing; one whose Live Activity was dismissed or couldn't start shows nothing once the car
-  /// has gone, so it ends after the standard minute whatever auto-stop is set to.
-  ///
-  /// Motion activity, while it is read, can only lengthen an absence that has a limit, so a drive
-  /// never ends sooner than the chosen Auto-Stop time or Wait Time. In a vehicle, an absence that
-  /// is a guess, because the car was awaited or only its audio stopped, gets at least
-  /// `vehicleStopAllowance`, since a stop at a light shouldn't end the drive. One that Compasslet's
-  /// CarPlay scene showed by disconnecting keeps its limit. On foot, the vehicle has gone, and so
-  /// has its allowance: the drive ends at the absence's own limit, as without motion, or after
-  /// `onFootGrace` from when its owner left, within what the vehicle had, if that is later.
+  /// Motion activity only ever lengthens an absence, so a drive never ends sooner than the chosen
+  /// Auto-Stop time or Wait Time. In a vehicle, an absence that is a guess, because the car was
+  /// awaited or only its audio stopped, gets the stop allowance; one that Compasslet's CarPlay
+  /// scene showed by disconnecting doesn't. Without its Live Activity a drive shows nothing once
+  /// the car has gone, so Auto-Stop doesn't keep it.
   private func carAbsence(of session: DriveSession) -> (since: Date, limit: TimeInterval)? {
     let absence: (since: Date, limit: TimeInterval)
     let isCertain: Bool
@@ -947,17 +882,11 @@ final class DriveSessionController {
     }
   }
 
-  /// Usable readings at driving speed, `drivingReadingsToShowDriving` in a row, show that the
-  /// drive goes on though the car doesn't show. Without Compasslet's CarPlay scene the car shows
-  /// only through the audio route, which iOS often doesn't report while nothing plays
-  /// ([#374](https://github.com/TheLunchTrae/compasslet/issues/374)). So the car's absence counts
-  /// from each reading that shows driving, and the drive ends once its limit passes with neither
-  /// the car nor driving. A drive whose Live Activity isn't running shows no travel, so its limit
-  /// runs on.
-  ///
-  /// Motion showing a vehicle counts the absence from now in the same way. Driving also makes an
-  /// absence a guess again: the scene's disconnect was certain that CarPlay left, but a car that
-  /// is driven on has not been left, so its next stop may be a traffic light.
+  /// Without Compasslet's CarPlay scene the car shows only through the audio route, which iOS often
+  /// doesn't report while nothing plays
+  /// ([#374](https://github.com/TheLunchTrae/compasslet/issues/374)), so driving counts as a sign
+  /// of the car. Driving on after a disconnect makes the next stop a guess again. A drive whose
+  /// Live Activity isn't running shows no travel, so its limit runs on.
   private func countCarAbsenceFromNow(for session: DriveSession, drivingShows: Bool) {
     guard session.liveActivity.isRunning else { return }
     switch session.car {
@@ -969,8 +898,6 @@ final class DriveSessionController {
     }
   }
 
-  /// Whether `reading` was taken after `previous` and within `readingLifetime` of it, so the two
-  /// belong to one run of readings.
   private func follows(_ previous: TravelReading, _ reading: TravelReading) -> Bool {
     let gap = reading.timestamp.timeIntervalSince(previous.timestamp)
     return gap > 0 && gap <= Self.readingLifetime
@@ -1052,8 +979,6 @@ final class DriveSessionController {
     return Date(timeIntervalSinceReferenceDate: end.nextUp)
   }
 
-  /// Ends the drive and its Live Activity, recording whether it ended because the Live Activity
-  /// couldn't start.
   @discardableResult
   private func stopDrive(liveActivityFailed: Bool = false) -> Task<Void, Never>? {
     guard let session = current else { return nil }
@@ -1077,9 +1002,6 @@ final class DriveSessionController {
     return task
   }
 
-  /// Waits for a reading after location reported that the app isn't in use, and ends the drive
-  /// if none comes within `notInUseLimit`. It never waits while Compasslet is active on CarPlay,
-  /// and a wait already running keeps its start.
   private func startNotInUseWait(for session: DriveSession) {
     guard !active, session.notInUseSince == nil else { return }
     session.notInUseSince = clock.now
@@ -1088,8 +1010,6 @@ final class DriveSessionController {
     armDeadline(for: session)
   }
 
-  /// Ends the wait for a reading and releases its background time, as when a newer reading comes
-  /// or Compasslet becomes active on CarPlay.
   private func clearNotInUse() {
     guard let session = current else { return }
     session.notInUseSince = nil

@@ -1,4 +1,3 @@
-/// One of the eight principal compass points, each covering a 45-degree sector.
 public enum CompassPoint: String, CaseIterable, Sendable {
   case north, northeast, east, southeast, south, southwest, west, northwest
 
@@ -13,7 +12,6 @@ public enum CompassPoint: String, CaseIterable, Sendable {
     self.init(angle: angle)
   }
 
-  /// The one- or two-letter label used on dials and in visual readouts.
   public var abbreviation: String {
     switch self {
     case .north: "N"
@@ -27,6 +25,5 @@ public enum CompassPoint: String, CaseIterable, Sendable {
     }
   }
 
-  /// The full lowercase name, suitable for spoken descriptions.
   public var name: String { rawValue }
 }

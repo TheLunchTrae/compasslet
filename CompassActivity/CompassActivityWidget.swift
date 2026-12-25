@@ -16,8 +16,6 @@ struct CompassActivityWidget: Widget {
       ActivityCard(context: context)
     } dynamicIsland: { context in
       DynamicIsland {
-        // The island's regions have fixed bounds, so its reading is smaller than the Lock
-        // Screen's. Like all of the Live Activity, it doesn't follow the system text size.
         DynamicIslandExpandedRegion(.center) {
           CompassActivityView(state: context.state, isStale: context.isStale)
         }
@@ -62,9 +60,8 @@ private struct ActivityCompactReadout: View {
     let presentation = CompassActivityReading(state: context.state, isStale: context.isStale)
     Text(presentation.compactBearing)
       .font(.subheadline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-      // The compact island has fixed bounds, which the largest standard size fits and an
-      // accessibility size wouldn't. iOS narrows them at times, as in landscape, and three
-      // digits then fit only at little more than half that size.
+      // iOS narrows the compact island at times, as in landscape, and three digits then fit only at
+      // little more than half the largest standard size.
       .dynamicTypeSize(LiveActivityTextSize.standard)
       .accessibilityLabel(
         CompassActivityView.accessibilitySummary(state: context.state, isStale: context.isStale))

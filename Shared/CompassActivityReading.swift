@@ -1,10 +1,8 @@
 import CompassCore
 import Foundation
 
-/// What one activity presentation shows and speaks for a content state, so every presentation
-/// describes a state the same way and the mapping can be tested without a view context.
+/// What every presentation of the Live Activity shows and speaks for a content state.
 struct CompassActivityReading {
-  /// A usable retained reading; nil for every waiting, stale, unavailable or interrupted state.
   struct Reading: Equatable {
     let point: CompassPoint
     let roundedDegrees: Int
@@ -12,11 +10,9 @@ struct CompassActivityReading {
   }
 
   let reading: Reading?
-  /// The visible status line; a system-stale activity is unavailable whatever its payload says.
-  /// Each is kept about as short as "Start moving" so it fits the Live Activity in large text
-  /// with Bold Text.
+  /// Keep each about as short as "Start moving", so it fits the Live Activity in large text with
+  /// Bold Text.
   let status: String
-  /// The status as VoiceOver speaks it, in full where the visible line is shortened.
   let spokenStatus: String
   let appearance: AppearanceValues
 
@@ -67,8 +63,7 @@ struct CompassActivityReading {
     }
   }
 
-  /// The one field the compact Dynamic Island has room for: the only one shown, or the one the
-  /// appearance keeps first when both are; a dash without a reading.
+  /// The compact Dynamic Island has room for only one field.
   var compactBearing: String {
     guard let reading else { return "—" }
     guard appearance.showDirection && appearance.showDegrees else { return bearing }

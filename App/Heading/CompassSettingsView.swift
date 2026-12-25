@@ -5,7 +5,6 @@ import UIKit
 struct CompassSettingsView: View {
   let drive: DriveSessionController
   let showTour: () -> Void
-  /// Present only in TestFlight test builds, so testers can tell which build they have.
   var testBuild = TestBuildIdentity(infoDictionary: Bundle.main.infoDictionary ?? [:])
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
@@ -21,10 +20,6 @@ struct CompassSettingsView: View {
         Section("CarPlay") {
           NavigationLink("Live Activity") { LiveActivitySettingsView() }
         }
-        // One table: a row for each permission, with its status and a line saying what it's for
-        // or how to allow it, as the Settings app's rows do, then the Settings app, where they're
-        // changed. Compasslet asks for each on opening; the location notice on the compass screen
-        // asks again.
         Section {
           statusRow(
             "Location", detail: drive.setupStatus.permissionDetail,
@@ -74,8 +69,6 @@ struct CompassSettingsView: View {
             }
             Link(destination: testBuild.commitURL) {
               LabeledContent {
-                // The accent, as on the app's other links; links otherwise draw in the system
-                // blue, 3.6:1 on these rows.
                 Text(testBuild.shortCommit).foregroundStyle(.tint)
               } label: {
                 // A fixed colour, since the relative .primary would take the link's colour.
@@ -102,9 +95,7 @@ struct CompassSettingsView: View {
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") { dismiss() }
             .frame(minWidth: 44, minHeight: 44)
-            // Filled with the accent: white on the light-mode plum, dark on the dark-mode pink,
-            // where white would be only 2.14:1. The style is explicit so the fill doesn't
-            // depend on how the toolbar chooses to draw a confirming button.
+            // Explicit, so the fill doesn't depend on how the toolbar draws a confirming button.
             .buttonStyle(.glassProminent)
             .foregroundStyle(Color.confirmActionLabel)
             .accessibilityFocused($closeFocused)
@@ -116,10 +107,7 @@ struct CompassSettingsView: View {
     }
   }
 
-  /// A permission row with its status and a line beneath its title, read by VoiceOver as one
-  /// element, such as "Location, Coordinates, elevation and direction, Allowed".
-  /// The line wraps beside the status rather than pushing it below, as LabeledContent would;
-  /// at accessibility text sizes the status goes below, where it has room.
+  /// The detail wraps beside the status; LabeledContent would push the status below it.
   private func statusRow(_ title: String, detail: String, value: String) -> some View {
     let layout =
       dynamicTypeSize.isAccessibilitySize
@@ -137,7 +125,6 @@ struct CompassSettingsView: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// Copies the full SHA, which the row shortens, and tells VoiceOver it worked.
   private func copyCommit(_ testBuild: TestBuildIdentity) {
     UIPasteboard.general.string = testBuild.commit
     AccessibilityNotification.Announcement("Commit copied").post()
@@ -180,7 +167,6 @@ struct PhoneLocationReadout: View {
     }
   }
 
-  /// A coordinate component in its visual notation and in words for assistive technologies.
   struct Coordinate {
     let visual: String
     let spoken: String
@@ -190,7 +176,6 @@ struct PhoneLocationReadout: View {
     Text(coordinate.visual).accessibilityLabel(coordinate.spoken)
   }
 
-  /// Degrees, minutes and seconds with a hemisphere letter, plus the same value spoken in full.
   static func coordinate(_ degrees: Double, latitude: Bool) -> Coordinate {
     let totalSeconds = Int((abs(degrees) * 3600).rounded())
     let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0)).grouping(
@@ -217,7 +202,6 @@ struct PhoneLocationReadout: View {
       spoken: spokenParts.joined(separator: " "))
   }
 
-  /// Rounded elevation in the locale's unit; the spoken form names the unit in full.
   static func formattedElevation(_ meters: Double, spoken: Bool = false) -> String {
     let unit: UnitLength = Locale.current.measurementSystem == .us ? .feet : .meters
     let converted = Measurement(value: meters, unit: UnitLength.meters).converted(to: unit)
@@ -232,9 +216,7 @@ struct PhoneLocationReadout: View {
   }
 }
 
-/// The phone's copy for Motion & Fitness access in Settings.
 extension MotionAuthorization {
-  /// The status beside "Motion & Fitness" in Settings.
   var permissionValue: String {
     switch self {
     case .authorized: "Allowed"
@@ -244,7 +226,6 @@ extension MotionAuthorization {
     }
   }
 
-  /// The line beneath "Motion & Fitness" in Settings: what it's for, or what to do to allow it.
   var permissionDetail: String {
     switch self {
     case .authorized: "Helps tell when you’re driving"
