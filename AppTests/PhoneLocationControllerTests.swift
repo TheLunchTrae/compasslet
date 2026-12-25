@@ -1,4 +1,5 @@
 import CoreLocation
+import Testing
 import XCTest
 @testable import Compass
 
@@ -250,5 +251,45 @@ final class PhoneLocationControllerTests: XCTestCase {
     sensor.receive?(.authorizationChanged)
     XCTAssertNil(controller.location)
     XCTAssertEqual(sensor.stops, 1)
+  }
+}
+
+@MainActor
+struct PhoneLocationTests {
+  @Test(arguments: [false, true])
+  func elevationThatRoundsToZeroHasNoSign(spoken: Bool) {
+    #expect(
+      PhoneLocationReadout.formattedElevation(-0.1, spoken: spoken)
+        == PhoneLocationReadout.formattedElevation(0, spoken: spoken))
+  }
+
+  @Test func movingKeepsTheCityUntilTheNextLookupAnswers() {
+    let sensor = TestPhoneLocationSensor(), lookup = TestCityLookup()
+    var now = Date(timeIntervalSince1970: 1_000)
+    let controller = PhoneLocationController(sensor: sensor, cityLookup: lookup, now: { now })
+    func move(toLatitude latitude: Double, after seconds: TimeInterval) {
+      now += seconds
+      sensor.receive?(
+        .location(
+          CLLocation(
+            coordinate: .init(latitude: latitude, longitude: -78), altitude: 1,
+            horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: now)))
+    }
+    controller.start()
+    move(toLatitude: 12, after: 0)
+    lookup.completions[0]("First City")
+    move(toLatitude: 13, after: 20)
+    #expect(lookup.completions.count == 1)
+    #expect(controller.city == "First City")
+    move(toLatitude: 14, after: 40)
+    #expect(lookup.completions.count == 2)
+    #expect(controller.city == "First City")
+    lookup.completions[1]("Second City")
+    #expect(controller.city == "Second City")
+    move(toLatitude: 15, after: 60)
+    #expect(lookup.completions.count == 3)
+    // Moved on again with no answer, so the city is too old to keep.
+    move(toLatitude: 16, after: 20)
+    #expect(controller.city == nil)
   }
 }

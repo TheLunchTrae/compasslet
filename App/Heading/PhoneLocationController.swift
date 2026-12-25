@@ -237,12 +237,10 @@ final class PhoneLocationController {
 
   private func updateCity(for fix: CLLocation) {
     let moved = cityAnchor.map { fix.distance(from: $0) >= 500 } ?? true
-    if moved {
+    if moved, cityToken != nil {
       city = nil
-      if cityToken != nil {
-        cityToken = nil
-        cityLookup.cancel()
-      }
+      cityToken = nil
+      cityLookup.cancel()
     }
     guard cityToken == nil else { return }
     let elapsed = lastCityAttempt.map { now().timeIntervalSince($0) } ?? .infinity
