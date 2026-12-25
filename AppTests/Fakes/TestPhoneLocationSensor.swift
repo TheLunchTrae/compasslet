@@ -26,7 +26,15 @@ final class TestPhoneLocationSensor: PhoneLocationSensor {
     }
   }
 
-  var authorized: Bool
+  var authorized: Bool {
+    get {
+      authorizedReads += 1
+      return hasAccess
+    }
+    set { hasAccess = newValue }
+  }
+  private(set) var authorizedReads = 0
+  private var hasAccess: Bool
   var precise = true
   var receive: ((PhoneLocationEvent) -> Void)?
   /// The fix repeated while the sensor runs, or nil to leave fixes to the test.
@@ -36,7 +44,7 @@ final class TestPhoneLocationSensor: PhoneLocationSensor {
   private var repeating: Task<Void, Never>?
 
   init(authorized: Bool = true, fix: Fix? = nil) {
-    self.authorized = authorized
+    hasAccess = authorized
     self.fix = fix
   }
 
