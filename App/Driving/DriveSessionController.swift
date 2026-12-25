@@ -125,6 +125,8 @@ final class DriveSessionController {
     var liveActivity = LiveActivityStatus.starting
     var filter = TravelCourseFilter()
     var lastReading: TravelReading?
+    /// When the latest reading arrived, which can be well after its own time.
+    var readingArrivedAt: Date?
     /// When the drive last asked iOS about location access.
     var accessCheckedAt: Date?
     /// How many usable readings at driving speed have come in a row, up to the latest reading,
@@ -265,11 +267,11 @@ final class DriveSessionController {
   /// How often a drive asks iOS about location access while readings keep coming, in case iOS
   /// didn't report a change. Each question can block the main thread.
   static let accessCheckInterval: TimeInterval = 10
-  /// How old the latest reading can be and still show that location access holds.
-  static let recentReadingAge: TimeInterval = 2
+  /// How long after a reading arrives it still shows that location access holds.
+  static let recentReadingLimit: TimeInterval = 2
   /// How long a drive runs at most.
   static let driveLimit: TimeInterval = 8 * 60 * 60
-  /// How often a drive re-reads the car audio route and setup and renews its Live Activity, which
+  /// How often a drive re-reads the car audio route and renews its Live Activity, which
   /// keeps the activity's diagnostics clock running. Diagnostics treat a gap over 2 seconds as a
   /// new session.
   static let heartbeatInterval: TimeInterval = 1
@@ -670,8 +672,8 @@ final class DriveSessionController {
   private func refreshSetupStatus() {
     if sensor.authorization != .notDetermined { requestedPermission = false }
     let status = SetupStatus(sensor: sensor)
-    // It refreshes on every reading and beat, so set it only when it changes, or each one would
-    // redraw the views that show it.
+    // It refreshes throughout a drive, so set it only when it changes, or each refresh would redraw
+    // the views that show it.
     if setupStatus != status { setupStatus = status }
   }
 
@@ -679,11 +681,11 @@ final class DriveSessionController {
   /// last did, or at once while no recent reading shows that access holds. iOS also reports a
   /// change to access itself, which always asks.
   private func isAccessCheckDue(for session: DriveSession) -> Bool {
-    guard let checkedAt = session.accessCheckedAt, let reading = session.lastReading else {
+    guard let checkedAt = session.accessCheckedAt, let arrivedAt = session.readingArrivedAt else {
       return true
     }
     return !(0..<Self.accessCheckInterval).contains(clock.now.timeIntervalSince(checkedAt))
-      || !(0..<Self.recentReadingAge).contains(clock.now.timeIntervalSince(reading.timestamp))
+      || !(0..<Self.recentReadingLimit).contains(clock.now.timeIntervalSince(arrivedAt))
   }
 
   private func checkAccess(for session: DriveSession) {
@@ -733,6 +735,7 @@ final class DriveSessionController {
       }
       let previous = session.lastReading
       session.lastReading = reading
+      session.readingArrivedAt = clock.now
       session.hasReceivedReading = true
       let travel = session.filter.update(reading, now: clock.now)
       publish(travel, for: session)

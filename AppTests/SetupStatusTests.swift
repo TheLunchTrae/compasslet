@@ -113,7 +113,7 @@ struct SetupStatusTests {
     if reported {
       sensor.receive?(.authorizationChanged)
     } else {
-      clock.run(until: clock.now + DriveSessionController.recentReadingAge + 1)
+      clock.run(until: clock.now + DriveSessionController.recentReadingLimit + 1)
     }
     #expect(!controller.isDriving)
     #expect(controller.setupStatus == loss.status)
@@ -122,7 +122,8 @@ struct SetupStatusTests {
 
   /// Readings that keep coming show that access holds, so the drive asks only now and then, which
   /// still finds a loss of Precise Location that iOS didn't report.
-  @Test func aDriveWithReadingsAsksAboutAccessOnlyNowAndThen() async {
+  @Test(arguments: [0.0, 1.5])
+  func aDriveWithReadingsAsksAboutAccessOnlyNowAndThen(readingsLateBy delay: TimeInterval) async {
     let clock = TestDriveClock(), sensor = TestTravelSensor()
     let controller = DriveSessionController(
       sensor: sensor, activity: TestActivityPresenter(), clock: clock, carAudioRoute: { true })
@@ -133,7 +134,8 @@ struct SetupStatusTests {
           .reading(
             TravelReading(
               courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
-              speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: clock.now)))
+              speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5,
+              timestamp: clock.now - delay)))
         clock.run(until: clock.now + 1)
       }
     }
@@ -141,6 +143,8 @@ struct SetupStatusTests {
     let before = sensor.fullAccuracyReads
     drive(for: 600)
     #expect((1...60).contains(sensor.fullAccuracyReads - before))
+    // A clock set back must not put the next question off until it catches up.
+    clock.now -= 60
     sensor.fullAccuracy = false
     drive(for: Int(DriveSessionController.accessCheckInterval))
     #expect(!controller.isDriving)

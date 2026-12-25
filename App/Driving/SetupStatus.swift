@@ -9,8 +9,7 @@ extension DriveSessionController {
     /// the status.
     ///
     /// Location Services being off also denies the app's own access, so an authorized app skips
-    /// that question: answering it blocks the main thread on another process, and a drive checks
-    /// setup on every reading and heartbeat.
+    /// that question: answering it blocks the main thread on another process.
     @MainActor
     init(sensor: some TravelLocationSensor) {
       let authorization = sensor.authorization
