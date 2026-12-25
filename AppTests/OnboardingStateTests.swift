@@ -14,11 +14,11 @@ final class OnboardingStateTests: XCTestCase {
     let defaults = try makeDefaults()
     let onboarding = OnboardingState(defaults: defaults)
     XCTAssertEqual(onboarding.step, .compass)
-    onboarding.advance(carPlayConnected: false)
+    onboarding.advance(liveActivityButtonShows: false)
     XCTAssertEqual(onboarding.step, .liveActivity)
-    onboarding.advance(carPlayConnected: false)
+    onboarding.advance(liveActivityButtonShows: false)
     XCTAssertEqual(onboarding.step, .shortcuts)
-    onboarding.advance(carPlayConnected: false)
+    onboarding.advance(liveActivityButtonShows: false)
     XCTAssertNil(onboarding.step)
     XCTAssertFalse(OnboardingState(defaults: defaults).isTouring)
   }
@@ -26,7 +26,7 @@ final class OnboardingStateTests: XCTestCase {
   func testSkippingEndsTheTourForGood() throws {
     let defaults = try makeDefaults()
     let onboarding = OnboardingState(defaults: defaults)
-    onboarding.finish(carPlayConnected: false)
+    onboarding.finish(liveActivityButtonShows: false)
     XCTAssertFalse(onboarding.isTouring)
     XCTAssertFalse(OnboardingState(defaults: defaults).isTouring)
   }
@@ -34,7 +34,7 @@ final class OnboardingStateTests: XCTestCase {
   func testReplayRestartsTheTourWithAFreshTipThatOutlastsRelaunch() throws {
     let defaults = try makeDefaults()
     let onboarding = OnboardingState(defaults: defaults)
-    onboarding.finish(carPlayConnected: false)
+    onboarding.finish(liveActivityButtonShows: false)
     let firstTip = onboarding.liveActivityTip.id
     onboarding.replay()
     XCTAssertEqual(onboarding.step, .compass)

@@ -27,6 +27,10 @@ import CompassCore
   #expect(CompassAngle(degrees: -0.4)?.roundedDegrees == 0)
 }
 
+@Test func onlyOneDegreeIsSpokenInTheSingular() {
+  #expect([0, 1, 2].map(CompassAngle.spokenDegrees) == ["0 degrees", "1 degree", "2 degrees"])
+}
+
 private let instant = Date(timeIntervalSince1970: 100)
 private func sample(
   _ degrees: Double = 0, source: CompassSource = .deviceHeading,
