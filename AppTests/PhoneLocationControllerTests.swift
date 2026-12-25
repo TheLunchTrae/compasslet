@@ -4,6 +4,82 @@ import XCTest
 @testable import Compass
 
 @MainActor
+final class PhoneLocationAccessCheckTests {
+  private let sensor = TestPhoneLocationSensor()
+  private let lookup = TestCityLookup()
+  private var now = Date(timeIntervalSince1970: 1_000)
+  private lazy var controller = PhoneLocationController(
+    sensor: sensor, cityLookup: lookup, now: { [unowned self] in now })
+
+  private func receiveFix(horizontalAccuracy: Double = 5, lateBy delay: TimeInterval = 0) {
+    sensor.receive?(
+      .location(
+        CLLocation(
+          coordinate: .init(latitude: 12, longitude: -78), altitude: 0,
+          horizontalAccuracy: horizontalAccuracy, verticalAccuracy: 5, timestamp: now - delay)))
+  }
+
+  private func stayOpen(for seconds: Int, fixesLateBy delay: TimeInterval) {
+    for _ in 0..<seconds {
+      receiveFix(lateBy: delay)
+      now += 1
+      controller.tick()
+    }
+  }
+
+  @Test(arguments: [0, 2.5])
+  func goodFixesKeepTheQuestionsRare(lateBy delay: TimeInterval) {
+    controller.start()
+    stayOpen(for: 10, fixesLateBy: delay)
+    let before = sensor.authorizedReads
+    stayOpen(for: 600, fixesLateBy: delay)
+    #expect((1...60).contains(sensor.authorizedReads - before))
+    #expect(controller.location != nil)
+  }
+
+  @Test func findsAnUnreportedLossWhileGoodFixesKeepComing() {
+    controller.start()
+    stayOpen(for: 60, fixesLateBy: 0)
+    // A clock set back must not put the next question off until it catches up.
+    now -= 60
+    sensor.precise = false
+    stayOpen(for: Int(PhoneLocationController.accessCheckInterval), fixesLateBy: 0)
+    #expect(controller.location == nil)
+    #expect(controller.approximate)
+  }
+
+  @Test func findsAnUnreportedLossSoonAfterFixesStop() {
+    controller.start()
+    receiveFix()
+    sensor.authorized = false
+    now += PhoneLocationController.recentFixLimit
+    controller.tick()
+    #expect(controller.location == nil)
+    #expect(sensor.stops == 1)
+  }
+
+  @Test func findsAnUnreportedLossOfPrecisionWithTheNextTickAfterAPoorFix() {
+    controller.start()
+    receiveFix()
+    sensor.precise = false
+    receiveFix(horizontalAccuracy: 3_000)
+    #expect(controller.location == nil)
+    controller.tick()
+    #expect(controller.approximate)
+  }
+
+  @Test func leavingAfterAnUnreportedLossKeepsNoReading() {
+    controller.start()
+    receiveFix()
+    lookup.completions[0]("Sample City")
+    sensor.authorized = false
+    controller.stop(preservingLastReading: true)
+    #expect(controller.location == nil)
+    #expect(controller.city == nil)
+  }
+}
+
+@MainActor
 final class PhoneLocationControllerTests: XCTestCase {
   private typealias Sensor = TestPhoneLocationSensor
   private typealias CityLookup = TestCityLookup

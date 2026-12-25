@@ -112,6 +112,12 @@ final class ApplePhoneCityLookup: PhoneCityLookup {
 
 @MainActor @Observable
 final class PhoneLocationController {
+  /// How often to ask iOS about location access while good fixes keep coming, in case iOS didn't
+  /// report a change. Each question can block the main thread.
+  static let accessCheckInterval: TimeInterval = 10
+  /// How long after a good fix arrives it still shows that location access holds.
+  static let recentFixLimit: TimeInterval = 2
+
   private(set) var location: CLLocation?
   private(set) var approximate = false
   private(set) var city: String?
@@ -125,6 +131,9 @@ final class PhoneLocationController {
   @ObservationIgnored private var active = false
   @ObservationIgnored private var acquiring = false
   @ObservationIgnored private var session: UUID?
+  @ObservationIgnored private var accessCheckedAt: Date?
+  /// When the fix on screen arrived, which can be well after its own time.
+  @ObservationIgnored private var fixArrivedAt: Date?
 
   init(
     sensor: any PhoneLocationSensor = DevicePhoneLocationSensor(),
@@ -157,7 +166,11 @@ final class PhoneLocationController {
   }
 
   func stop(preservingLastReading: Bool = false) {
-    if preservingLastReading { tick() }
+    if preservingLastReading {
+      // The reading outlasts the checks, so keep it only if access still holds now.
+      accessCheckedAt = nil
+      tick()
+    }
     session = nil
     active = false
     if acquiring { sensor.stop() }
@@ -185,10 +198,16 @@ final class PhoneLocationController {
 
   func tick() {
     guard active else { return }
-    refreshAuthorization()
+    if isAccessCheckDue { refreshAuthorization() }
     if let location, !(0...30).contains(now().timeIntervalSince(location.timestamp)) {
       hideLocation()
     }
+  }
+
+  private var isAccessCheckDue: Bool {
+    guard location != nil, let accessCheckedAt, let fixArrivedAt else { return true }
+    return !(0..<Self.accessCheckInterval).contains(now().timeIntervalSince(accessCheckedAt))
+      || !(0..<Self.recentFixLimit).contains(now().timeIntervalSince(fixArrivedAt))
   }
 
   private func refreshAuthorization() {
@@ -202,6 +221,7 @@ final class PhoneLocationController {
       acquiring = false
       sensor.stop()
     }
+    accessCheckedAt = now()
   }
 
   private func receive(_ event: PhoneLocationEvent) {
@@ -212,7 +232,8 @@ final class PhoneLocationController {
       }
       return
     }
-    refreshAuthorization()
+    let isFix = if case .location = event { true } else { false }
+    if !isFix { refreshAuthorization() }
     switch event {
     case .authorizationChanged: break
     case .unavailable: hideLocation()
@@ -222,6 +243,7 @@ final class PhoneLocationController {
         (0...30).contains(now().timeIntervalSince(fix.timestamp))
       else { hideLocation(); return }
       location = fix
+      fixArrivedAt = now()
       updateCity(for: fix)
     }
   }
