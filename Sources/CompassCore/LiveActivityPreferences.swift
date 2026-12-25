@@ -1,8 +1,8 @@
 import Foundation
 
 /// How often a drive sends its Live Activity a changed direction, at most. Raw values are stable
-/// storage identifiers and give the interval in seconds; a value no longer offered, such as the 30
-/// seconds of early test builds, reads as the default.
+/// storage identifiers and give the interval in seconds; a value no longer offered reads as the
+/// default.
 public enum LiveActivityUpdateFrequency: Int, CaseIterable, Codable, Sendable {
   case everySecond = 1
   case everyFiveSeconds = 5
@@ -32,12 +32,6 @@ public struct LiveActivityPreferences: Codable, Hashable, Sendable {
   public var autoStop: LiveActivityAutoStop = .oneMinute
 
   public init() {}
-
-  /// The update frequency keeps the key test builds saved it under, so their choices still apply.
-  private enum CodingKeys: String, CodingKey {
-    case updateFrequency = "refreshRate"
-    case autoStop
-  }
 
   /// Keys earlier builds saved that no setting reads any more: test builds of 1.1.0 kept the
   /// Shortcut Wait Time setting under `shortcutWait`, which is now the Start Live Activity
