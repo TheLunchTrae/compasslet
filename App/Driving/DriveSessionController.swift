@@ -125,6 +125,8 @@ final class DriveSessionController {
     var liveActivity = LiveActivityStatus.starting
     var filter = TravelCourseFilter()
     var lastReading: TravelReading?
+    /// When the drive last asked iOS about location access.
+    var accessCheckedAt: Date?
     /// How many usable readings at driving speed have come in a row, up to the latest reading,
     /// each taken after the one before and within `readingLifetime` of it.
     var drivingReadingsInARow = 0
@@ -260,6 +262,11 @@ final class DriveSessionController {
   static let onFootGrace: TimeInterval = 60
   /// How long a reading shows travel before it counts as old.
   static let readingLifetime = CompassSample.travelLifetime
+  /// How often a drive asks iOS about location access while readings keep coming, in case iOS
+  /// didn't report a change. Each question can block the main thread.
+  static let accessCheckInterval: TimeInterval = 10
+  /// How old the latest reading can be and still show that location access holds.
+  static let recentReadingAge: TimeInterval = 2
   /// How long a drive runs at most.
   static let driveLimit: TimeInterval = 8 * 60 * 60
   /// How often a drive re-reads the car audio route and setup and renews its Live Activity, which
@@ -668,9 +675,26 @@ final class DriveSessionController {
     if setupStatus != status { setupStatus = status }
   }
 
+  /// Whether the drive should ask iOS about location access again: `accessCheckInterval` after it
+  /// last did, or at once while no recent reading shows that access holds. iOS also reports a
+  /// change to access itself, which always asks.
+  private func isAccessCheckDue(for session: DriveSession) -> Bool {
+    guard let checkedAt = session.accessCheckedAt, let reading = session.lastReading else {
+      return true
+    }
+    return !(0..<Self.accessCheckInterval).contains(clock.now.timeIntervalSince(checkedAt))
+      || !(0..<Self.recentReadingAge).contains(clock.now.timeIntervalSince(reading.timestamp))
+  }
+
+  private func checkAccess(for session: DriveSession) {
+    session.accessCheckedAt = clock.now
+    refreshSetupStatus()
+  }
+
   private func receive(_ event: TravelSensorEvent, for session: DriveSession) {
     guard session === current else { return }
-    refreshSetupStatus()
+    let isReading = if case .reading = event { true } else { false }
+    if !isReading || isAccessCheckDue(for: session) { checkAccess(for: session) }
     guard setupStatus == .ready else {
       stopDrive()
       return
@@ -821,7 +845,7 @@ final class DriveSessionController {
   private func beat(_ session: DriveSession) {
     guard session === current else { return }
     refreshCarAudio()
-    refreshSetupStatus()
+    if isAccessCheckDue(for: session) { checkAccess(for: session) }
     refreshMotion(for: session)
     let elapsed = clock.now.timeIntervalSince(session.startedAt)
     guard setupStatus == .ready, (0..<Self.driveLimit).contains(elapsed) else {

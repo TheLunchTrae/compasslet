@@ -15,7 +15,14 @@ final class TestTravelSensor: TravelLocationSensor {
     }
     set { chosenAccess = newValue }
   }
-  var fullAccuracy: Bool
+  var fullAccuracy: Bool {
+    get {
+      fullAccuracyReads += 1
+      return preciseLocationOn
+    }
+    set { preciseLocationOn = newValue }
+  }
+  private(set) var fullAccuracyReads = 0
   var servicesEnabled: Bool {
     get {
       servicesEnabledReads += 1
@@ -38,6 +45,7 @@ final class TestTravelSensor: TravelLocationSensor {
   var stops = 0
   private var chosenAccess: TravelAuthorization
   private var locationServicesOn: Bool
+  private var preciseLocationOn: Bool
   private var permissionManager: CLLocationManager?
 
   init(
@@ -45,7 +53,7 @@ final class TestTravelSensor: TravelLocationSensor {
     servicesEnabled: Bool = true, available: Bool = true, showsSystemPrompt: Bool = false
   ) {
     chosenAccess = authorization
-    self.fullAccuracy = fullAccuracy
+    preciseLocationOn = fullAccuracy
     locationServicesOn = servicesEnabled
     self.available = available
     self.showsSystemPrompt = showsSystemPrompt

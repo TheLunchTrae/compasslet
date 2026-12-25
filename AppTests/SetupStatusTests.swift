@@ -91,7 +91,7 @@ struct SetupStatusTests {
   }
 
   /// A drive asks nothing about Location Services while it has access, and losing location ends
-  /// it with the reason, at the next heartbeat if iOS reports no change.
+  /// it with the reason, within moments of the last reading if iOS reports no change.
   @Test(arguments: LocationLoss.allCases, [true, false])
   func losingLocationEndsTheDriveAndSaysWhy(_ loss: LocationLoss, reported: Bool) async {
     let clock = TestDriveClock(), sensor = TestTravelSensor()
@@ -113,10 +113,38 @@ struct SetupStatusTests {
     if reported {
       sensor.receive?(.authorizationChanged)
     } else {
-      clock.run(until: clock.now + 1)
+      clock.run(until: clock.now + DriveSessionController.recentReadingAge + 1)
     }
     #expect(!controller.isDriving)
     #expect(controller.setupStatus == loss.status)
+    await controller.waitForPendingOperations()
+  }
+
+  /// Readings that keep coming show that access holds, so the drive asks only now and then, which
+  /// still finds a loss of Precise Location that iOS didn't report.
+  @Test func aDriveWithReadingsAsksAboutAccessOnlyNowAndThen() async {
+    let clock = TestDriveClock(), sensor = TestTravelSensor()
+    let controller = DriveSessionController(
+      sensor: sensor, activity: TestActivityPresenter(), clock: clock, carAudioRoute: { true })
+    await controller.startLiveActivity()
+    func drive(for seconds: Int) {
+      for _ in 0..<seconds where controller.isDriving {
+        sensor.receive?(
+          .reading(
+            TravelReading(
+              courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
+              speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: clock.now)))
+        clock.run(until: clock.now + 1)
+      }
+    }
+    drive(for: 10)
+    let before = sensor.fullAccuracyReads
+    drive(for: 600)
+    #expect((1...60).contains(sensor.fullAccuracyReads - before))
+    sensor.fullAccuracy = false
+    drive(for: Int(DriveSessionController.accessCheckInterval))
+    #expect(!controller.isDriving)
+    #expect(controller.setupStatus == .preciseLocationRequired)
     await controller.waitForPendingOperations()
   }
 
