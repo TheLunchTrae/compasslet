@@ -89,6 +89,7 @@ struct SetupStatusTests {
     }
     #expect(ready == 1)
   }
+
   /// A drive asks nothing about Location Services while it has access, and losing location ends
   /// it with the reason, at the next heartbeat if iOS reports no change.
   @Test(arguments: LocationLoss.allCases, [true, false])
@@ -116,6 +117,21 @@ struct SetupStatusTests {
     }
     #expect(!controller.isDriving)
     #expect(controller.setupStatus == loss.status)
+    await controller.waitForPendingOperations()
+  }
+
+  @Test(arguments: [true, false])
+  func aLocationFailureNamesLocationServicesOnlyWhenTheyAreOff(_ servicesOn: Bool) async {
+    let sensor = TestTravelSensor()
+    let controller = DriveSessionController(
+      sensor: sensor, activity: TestActivityPresenter(), clock: TestDriveClock(),
+      carAudioRoute: { true })
+    await controller.startLiveActivity()
+    sensor.reportsAccessLoss = false
+    sensor.servicesEnabled = servicesOn
+    sensor.receive?(.authorizationLost)
+    #expect(!controller.isDriving)
+    #expect(controller.setupStatus == (servicesOn ? .denied : .servicesDisabled))
     await controller.waitForPendingOperations()
   }
 }

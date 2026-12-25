@@ -11,7 +11,6 @@ enum PhoneLocationEvent {
 protocol PhoneLocationSensor: AnyObject {
   var authorized: Bool { get }
   var precise: Bool { get }
-  var servicesEnabled: Bool { get }
   var receive: ((PhoneLocationEvent) -> Void)? { get set }
   func start()
   func stop()
@@ -32,13 +31,11 @@ final class DevicePhoneLocationSensor: NSObject, PhoneLocationSensor,
   private var manager: CLLocationManager?
   var receive: ((PhoneLocationEvent) -> Void)?
 
+  /// Whether the app has access, which Location Services being off also denies.
   var authorized: Bool {
     [.authorizedWhenInUse, .authorizedAlways].contains(authorizationManager.authorizationStatus)
   }
   var precise: Bool { authorizationManager.accuracyAuthorization == .fullAccuracy }
-  /// Location Services being off also denies the app's own access, so an authorized app skips
-  /// asking, which blocks the main thread on another process.
-  var servicesEnabled: Bool { authorized || CLLocationManager.locationServicesEnabled() }
 
   func start() {
     guard manager == nil, authorized else { return }
@@ -195,7 +192,7 @@ final class PhoneLocationController {
   }
 
   private func refreshAuthorization() {
-    let allowed = active && sensor.authorized && sensor.servicesEnabled
+    let allowed = active && sensor.authorized
     approximate = allowed && !sensor.precise
     if !allowed || approximate { clearLocation() }
     if allowed && !acquiring {
@@ -210,8 +207,8 @@ final class PhoneLocationController {
   private func receive(_ event: PhoneLocationEvent) {
     guard active else {
       if case .authorizationChanged = event {
-        approximate = sensor.authorized && sensor.servicesEnabled && !sensor.precise
-        if !sensor.authorized || !sensor.servicesEnabled || !sensor.precise { clearLocation() }
+        approximate = sensor.authorized && !sensor.precise
+        if !sensor.authorized || !sensor.precise { clearLocation() }
       }
       return
     }

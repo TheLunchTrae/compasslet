@@ -6,9 +6,13 @@ import CoreLocation
 final class TestTravelSensor: TravelLocationSensor {
   enum Failure: Error { case unavailable }
 
-  /// The app's own access, which the system reports as denied while Location Services is off.
+  /// The app's own access, which the system reports as denied while Location Services is off,
+  /// unless `reportsAccessLoss` is false.
   var authorization: TravelAuthorization {
-    get { !locationServicesOn && chosenAccess == .authorized ? .denied : chosenAccess }
+    get {
+      reportsAccessLoss && !locationServicesOn && chosenAccess == .authorized
+        ? .denied : chosenAccess
+    }
     set { chosenAccess = newValue }
   }
   var fullAccuracy: Bool
@@ -20,6 +24,8 @@ final class TestTravelSensor: TravelLocationSensor {
     set { locationServicesOn = newValue }
   }
   private(set) var servicesEnabledReads = 0
+  /// Set false for the moment when location has failed but access still reads as authorized.
+  var reportsAccessLoss = true
   var available: Bool
   var receive: ((TravelSensorEvent) -> Void)?
   /// Whether `requestAuthorization()` also asks the system while access is undecided, so the
