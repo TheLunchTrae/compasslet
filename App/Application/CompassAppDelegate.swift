@@ -1,6 +1,18 @@
 import CarPlay
 import CompassCore
+import QuartzCore
 import UIKit
+
+/// Temporary: how long the parts of this launch took, in milliseconds.
+@MainActor var launchTimings: [String] = []
+@discardableResult
+@MainActor func timeLaunch<Value>(_ name: String, _ work: () -> Value) -> Value {
+  let start = CACurrentMediaTime()
+  let value = work()
+  let milliseconds = (CACurrentMediaTime() - start) * 1_000
+  launchTimings.append("\(name) \((milliseconds * 100).rounded() / 100)")
+  return value
+}
 
 @MainActor
 final class CompassAppDelegate: NSObject, UIApplicationDelegate {
@@ -15,8 +27,9 @@ final class CompassAppDelegate: NSObject, UIApplicationDelegate {
     ) { _ in
       MainActor.assumeIsolated { activity.voiceOverChanged() }
     }
+    let sensor = timeLaunch("location sensor") { DeviceTravelLocationSensor() }
     let drive = DriveSessionController(
-      sensor: DeviceTravelLocationSensor(),
+      sensor: sensor,
       activity: activity,
       carAudioRoute: { CarAudioRouteMonitor.isConnected },
       backgroundTime: { holdBackgroundTime() },
