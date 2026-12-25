@@ -34,10 +34,11 @@ replacing any edits; re-running only an older run's failed draft job doesn't mov
 back. Test builds leave the draft alone. If the version is already published, or its
 tag already exists, the run leaves a warning and makes no draft.
 
-If a workflow file changes on `main` while Publish runs, GitHub can refuse the draft with an
-HTTP 403 or 404, and re-running the job won't help. The build is still uploaded, so create or edit the
-draft by hand: set its tag to `v<version>` and its target to the uploaded commit, generate its
-notes and end them with `**Build:** <build number> (<short commit>)`.
+If a workflow file changes on `main` while Publish runs, GitHub can refuse the draft with
+an HTTP 403 or 404, and re-running the job won't help. The build is still uploaded, so
+create or edit the draft by hand: set its tag to `v<version>` and its target to the
+uploaded commit, generate its notes and end them with
+`**Build:** <build number> (<short commit>)`.
 
 Publishing the draft creates the version tag at the draft's commit. Before publishing,
 check that the build on the draft is the one Apple approved, since a release candidate
