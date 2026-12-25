@@ -514,6 +514,120 @@ struct CompassActivityControllerTests {
     await controller.end().value
   }
 
+  @Test(arguments: [
+    (ActivityTimestampMode.hidden, [300.0, 302, 340, nil, 341]),
+    (.time, [300, 302, 306, 340, nil, 341]),
+    (.elapsed, [300, 302, 304, 306, 340, nil, 341]),
+  ])
+  func hiddenDegreesOnlyRepeatANewDirectionOnce(
+    lastUpdated: ActivityTimestampMode, bearings: [Double?]
+  ) async throws {
+    let system = TestActivitySystem()
+    // The clock's minute turns at 120.
+    var time = Date(timeIntervalSince1970: 117)
+    let controller = CompassActivityController(
+      system: system, now: { time }, appearanceStore: directionOnly(lastUpdated))
+    try await controller.start()
+    for degrees in [300.0, 302, 304, 306, 340] {
+      await controller.showAndWait(travel(degrees, at: time))
+      time += 1
+    }
+    await controller.invalidateAndWait()
+    await controller.showAndWait(travel(341, at: time))
+    #expect(system.handle.updates.map(\.bearing) == bearings)
+    await controller.end().value
+  }
+
+  @Test(arguments: [1.0, 15])
+  func renewalAndShowingDegreesUseTheNewestReading(interval: TimeInterval) async throws {
+    let system = TestActivitySystem()
+    let start = Date(timeIntervalSince1970: 120)
+    var time = start
+    let controller = CompassActivityController(
+      system: system, now: { time }, appearanceStore: directionOnly(.hidden),
+      refreshInterval: { interval })
+    try await controller.start()
+    for second in stride(from: 0.0, to: 60, by: 15) {
+      time = start + second
+      await controller.showAndWait(travel(300 + second / 5, at: time))
+      controller.renew()
+      await controller.waitForPendingOperations()
+    }
+    #expect(system.handle.updates.map(\.bearing) == [300, 303])
+    time = start + 75
+    controller.renew()
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [300, 303, 309])
+    #expect(system.handle.updates.last?.sampleTime == start + 45)
+    #expect(
+      system.handle.updates.last?.expiry
+        == time.addingTimeInterval(CompassActivityController.staleInterval))
+    await controller.showAndWait(travel(312, at: time))
+    #expect(system.handle.updates.count == 3)
+    await controller.updateAppearance(AppearanceValues())?.value
+    #expect(system.handle.updates.map(\.bearing) == [300, 303, 309, 312])
+    #expect(system.handle.updates.last?.sampleTime == time)
+    await controller.end().value
+  }
+
+  @Test func voiceOverGetsHiddenDegreesOnceItTurnsOn() async throws {
+    let system = TestActivitySystem()
+    var time = Date(timeIntervalSince1970: 120)
+    var voiceOver = false
+    let controller = CompassActivityController(
+      system: system, now: { time }, appearanceStore: directionOnly(.hidden),
+      voiceOverRunning: { voiceOver })
+    try await controller.start()
+    func show(_ degrees: Double) async {
+      time += 1
+      await controller.showAndWait(travel(degrees, at: time))
+    }
+    func setVoiceOver(_ running: Bool) async {
+      voiceOver = running
+      controller.voiceOverChanged()
+      await controller.waitForPendingOperations()
+    }
+    await show(300)
+    await show(302)
+    await show(303)
+    #expect(system.handle.updates.map(\.bearing) == [300, 302])
+    await setVoiceOver(true)
+    await show(304)
+    #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304])
+    await setVoiceOver(false)
+    await show(306)
+    #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304])
+    await controller.updateAppearance(AppearanceValues())?.value
+    #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304, 306])
+    // With the degrees shown, the card already has them.
+    await setVoiceOver(true)
+    #expect(system.handle.updates.count == 5)
+    await controller.end().value
+  }
+
+  @Test func debugModeWritesEveryChangeAndItsTimesGoOnceItIsOff() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let diagnostics = try CompassDiagnostics(directory: directory)
+    let system = TestActivitySystem()
+    var time = Date(timeIntervalSince1970: 120)
+    let controller = CompassActivityController(
+      system: system, now: { time }, appearanceStore: directionOnly(.hidden),
+      showsDebugTimes: { diagnostics.isEnabled })
+    try await controller.start()
+    for degrees in [300.0, 302, 304, 306, 308, 310] {
+      if degrees == 302 { try diagnostics.setEnabled(true) }
+      if degrees == 306 { try diagnostics.setEnabled(false) }
+      await controller.showAndWait(travel(degrees, at: time))
+      time += 1
+    }
+    // 306 replaces the card that still showed the debug times.
+    #expect(system.handle.updates.map(\.bearing) == [300, 302, 304, 306])
+    await controller.end().value
+  }
+
   @Test func deliveredReadingsChangeAtRoundedDegreeBoundariesAndWrapNorth() async throws {
     let system = TestActivitySystem()
     var time = Date(timeIntervalSince1970: 100)
@@ -1300,6 +1414,18 @@ private func travel(_ degrees: Double, at time: Date) -> TravelPresentation {
     sample: CompassSample(
       degrees: degrees, source: .vehicleCourse, reference: .trueNorth,
       accuracyDegrees: 1, timestamp: time), status: .usable)
+}
+
+/// The Live Activity's appearance with Readout set to Direction.
+@MainActor private func directionOnly(_ lastUpdated: ActivityTimestampMode) -> AppearanceStore {
+  let store = AppearanceStore(defaults: nil)
+  store.update {
+    var values = AppearanceValues()
+    values.showDegrees = false
+    values.lastUpdated = lastUpdated
+    $0.setValues(values, for: .activity)
+  }
+  return store
 }
 
 @MainActor private final class TestActivityHandle: CompassActivityHandle {

@@ -7,11 +7,17 @@ final class CompassAppDelegate: NSObject, UIApplicationDelegate {
   // One process-lifetime owner shared by the phone and all CarPlay callbacks.
   static let sharedDrive: DriveSessionController = {
     let settings = LiveActivitySettingsStore.shared
+    let activity = CompassActivityController(
+      refreshInterval: { settings.preferences.updateFrequency.interval },
+      voiceOverRunning: { UIAccessibility.isVoiceOverRunning })
+    voiceOverObserver = NotificationCenter.default.addObserver(
+      forName: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil, queue: .main
+    ) { _ in
+      MainActor.assumeIsolated { activity.voiceOverChanged() }
+    }
     let drive = DriveSessionController(
       sensor: DeviceTravelLocationSensor(),
-      activity: CompassActivityController(refreshInterval: {
-        settings.preferences.updateFrequency.interval
-      }),
+      activity: activity,
       carAudioRoute: { CarAudioRouteMonitor.isConnected },
       backgroundTime: { holdBackgroundTime() },
       autoStop: { settings.preferences.autoStop },
@@ -22,6 +28,7 @@ final class CompassAppDelegate: NSObject, UIApplicationDelegate {
     return drive
   }()
   private static var carAudio: CarAudioRouteMonitor?
+  private static var voiceOverObserver: (any NSObjectProtocol)?
 
   /// Asks iOS for time to finish work in the background, and returns what gives it back.
   private static func holdBackgroundTime() -> @MainActor () -> Void {

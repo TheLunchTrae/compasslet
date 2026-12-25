@@ -91,7 +91,10 @@ The Live Activity retains the last valid travel sample through stops within the
 same drive. Explicit interruption clears it; disconnect, permission/service loss
 or the eight-hour limit clears and ends it. Dismissal removes only the activity
 for that drive. Changed readings update at most once per second; unchanged readings
-need no heartbeat. No prior-drive reading is restored.
+need no heartbeat. When the card hides the degrees, a new direction is sent twice, in case
+iOS drops an update, and a later reading that changes only the degrees waits for the next
+change on the card or the once-a-minute renewal, unless VoiceOver, which speaks them, or
+Debug Mode is on. No prior-drive reading is restored.
 
 ## Storage
 
