@@ -602,10 +602,13 @@ struct CompassActivityControllerTests {
       system: system, now: { time }, appearanceStore: directionOnly(.hidden),
       voiceOverRunning: { voiceOver })
     try await controller.start()
-    for degrees in [300.0, 302, 303, 304, 306] {
-      voiceOver = (303...304).contains(degrees)
+    func show(_ degrees: Double, voiceOverOn: Bool) async {
+      voiceOver = voiceOverOn
       await controller.showAndWait(travel(degrees, at: time))
       time += 1
+    }
+    for degrees in [300.0, 302, 303, 304, 306] {
+      await show(degrees, voiceOverOn: (303...304).contains(degrees))
     }
     #expect(system.handle.updates.map(\.bearing) == [300, 302, 303, 304])
     await controller.updateAppearance(AppearanceValues())?.value
