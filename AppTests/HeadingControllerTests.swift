@@ -210,18 +210,6 @@ final class HeadingControllerTests: XCTestCase {
     XCTAssertEqual(controller.sample?.angle.degrees, 359)
   }
 
-  func testReducedMotionAdoptsOlderTimestampedSampleInsteadOfHoldingIt() {
-    let sensor = Sensor()
-    let time = Date(timeIntervalSince1970: 1_000)
-    let controller = HeadingController(sensor: sensor, now: { time })
-    controller.setReducedMotion(true)
-    controller.start()
-    sensor.receive?(.reading(degrees: 359, accuracy: 1, timestamp: time))
-    sensor.receive?(.reading(degrees: 1, accuracy: 1, timestamp: time.addingTimeInterval(-1)))
-    XCTAssertEqual(controller.sample?.angle.degrees, 1)
-    XCTAssertEqual(controller.sample?.timestamp, time.addingTimeInterval(-1))
-  }
-
   func testTurningReducedMotionOffResumesSmoothingFromNextReading() {
     let sensor = Sensor()
     let time = Date(timeIntervalSince1970: 1_000)

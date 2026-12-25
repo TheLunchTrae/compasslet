@@ -59,8 +59,6 @@ final class HeadingController {
     case inactive, waiting, live, stale, calibration, unavailable, denied, interrupted
   }
 
-  /// Set through `setStatus(_:)`, only when it changes, so a status that holds across readings
-  /// doesn't redraw the views that show it at the heading rate.
   private(set) var status: Status = .inactive
   /// Changes at the heading rate, so views that don't draw it read `hasSample`.
   private(set) var sample: CompassSample?
@@ -88,17 +86,17 @@ final class HeadingController {
   /// Pass true only while a dial rotates; a text reading is more accurate when smoothed.
   func setReducedMotion(_ value: Bool) {
     reducedMotion = value
-    smoother?.reset()
+    smoother.reset()
   }
 
   func start() {
     stop()
     active = true
     guard sensor.available else {
-      setStatus(.unavailable)
+      status = .unavailable
       return
     }
-    setStatus(.waiting)
+    status = .waiting
     sensor.start()
   }
 
@@ -107,8 +105,8 @@ final class HeadingController {
     active = false
     sensor.stop()
     if preservingLastReading {
-      smoother?.reset()
-      if sample != nil || status == .waiting { setStatus(.inactive) }
+      smoother.reset()
+      if sample != nil || status == .waiting { status = .inactive }
     } else {
       clear(.inactive)
     }
@@ -154,26 +152,24 @@ final class HeadingController {
         clear(.calibration)
         return
       }
-      guard reading.isFresh(now: now(), maximumAge: Self.maximumAge) else {
+      let time = now()
+      guard reading.isFresh(now: time, maximumAge: Self.maximumAge) else {
         clear(.stale)
         return
       }
+      var held: CompassSample?
       if reducedMotion {
-        smoother?.reset()
-        if let held = heldReading(for: reading) {
-          setSample(held)
-          setStatus(.live)
-          return
-        }
+        smoother.reset()
+        held = heldReading(for: reading)
       }
-      setSample(smoother?.update(reading, now: now(), maximumAge: Self.maximumAge))
-      setStatus(sample == nil ? .interrupted : .live)
+      setSample(held ?? smoother.update(reading, now: time, maximumAge: Self.maximumAge))
+      status = .live
     }
   }
 
   /// Holds the angle but adopts the new metadata, so freshness and accuracy stay current.
   private func heldReading(for reading: CompassSample) -> CompassSample? {
-    guard let current = sample, reading.timestamp >= current.timestamp,
+    guard let current = sample,
       abs(current.angle.shortestDelta(to: reading.angle)) < Self.reducedMotionStep
     else { return nil }
     return CompassSample(
@@ -181,18 +177,14 @@ final class HeadingController {
       accuracyDegrees: reading.accuracyDegrees, timestamp: reading.timestamp)
   }
 
-  private func setStatus(_ next: Status) {
-    if status != next { status = next }
-  }
-
   private func setSample(_ next: CompassSample?) {
     sample = next
-    if hasSample != (next != nil) { hasSample = next != nil }
+    hasSample = next != nil
   }
 
   private func clear(_ next: Status) {
     setSample(nil)
-    smoother?.reset()
-    setStatus(next)
+    smoother.reset()
+    status = next
   }
 }

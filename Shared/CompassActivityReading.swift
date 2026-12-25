@@ -25,29 +25,32 @@ struct CompassActivityReading {
     } else {
       reading = nil
     }
+    let shownStatus = isStale ? TravelStatus.unavailable : state.status
     let (visible, spoken): (String, String) =
-      if isStale {
-        ("Travel unavailable", "Travel unavailable")
-      } else {
-        switch state.status {
-        case .waiting: ("Start moving", "Start moving")
-        case .usable, .unavailable: ("Travel unavailable", "Travel unavailable")
-        case .slow: ("Keep moving", "Keep moving to show travel direction")
-        case .unreliable: ("Finding…", "Finding travel direction")
-        }
+      switch shownStatus {
+      case .waiting: ("Start moving", "Start moving")
+      case .usable, .unavailable: ("Travel unavailable", "Travel unavailable")
+      case .slow: ("Keep moving", "Keep moving to show travel direction")
+      case .unreliable: ("Finding…", "Finding travel direction")
       }
     status = visible
     spokenStatus = spoken
   }
 
   /// The visible reading, honoring the appearance's field choices; a dash without a reading.
-  var bearing: String {
-    guard let reading else { return "—" }
-    return [
+  var bearing: String { reading.map(text(for:)) ?? "—" }
+
+  private func text(for reading: Reading) -> String {
+    [
       appearance.showDirection ? reading.point.abbreviation : nil,
       appearance.showDegrees ? reading.degrees : nil,
     ].compactMap { $0 }.joined(separator: " ")
   }
+
+  /// The widest reading the appearance's fields can show, for sizing a reading once for every
+  /// direction: "NW" is the widest point, and monospaced digits make every three-digit angle as
+  /// wide as any other.
+  var widestBearing: String { text(for: Reading(point: .northwest, roundedDegrees: 100)) }
 
   /// The visible reading followed by its shorter forms when both fields are shown, the one the
   /// appearance keeps first, so a small presentation can shorten before shrinking; nothing

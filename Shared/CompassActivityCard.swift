@@ -69,18 +69,14 @@ struct CompassActivityCard: View {
       ViewThatFits(in: .vertical) {
         if !isSmall, let update = state.debugUpdateTime {
           VStack(spacing: 2) {
-            readout()
+            statusText
             diagnostics(update: update)
           }
           .fixedSize(horizontal: false, vertical: true)
         }
         // CarPlay's card has a fixed height, so a status there shrinks to fit it rather than
         // growing past it.
-        if isSmall {
-          readout()
-        } else {
-          readout().fixedSize(horizontal: false, vertical: true)
-        }
+        statusText.fixedSize(horizontal: false, vertical: !isSmall)
       }
     }
   }
@@ -101,7 +97,11 @@ struct CompassActivityCard: View {
 
   private func readingWithLine(diagnosticLines: Int) -> some View {
     VStack(spacing: 2) {
-      readout(diagnosticLines: diagnosticLines)
+      ActivityReading(
+        presentation: presentation,
+        maximumHeight: readingMaximumHeight(diagnosticLines: diagnosticLines)
+      )
+      .frame(maxWidth: .infinity)
       if timestampMode != .hidden {
         secondaryLine.dynamicTypeSize(LiveActivityTextSize.lockScreenLine)
       }
@@ -119,23 +119,15 @@ struct CompassActivityCard: View {
     .lineLimit(1).minimumScaleFactor(0.85)
   }
 
-  private func readout(diagnosticLines: Int = 0) -> some View {
-    Group {
-      if presentation.reading == nil {
-        Text(presentation.status)
-          .font(.title2.weight(.semibold))
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .minimumScaleFactor(isSmall ? Self.carPlayStatusScale : Self.lockScreenStatusScale)
-          .dynamicTypeSize(LiveActivityTextSize.status)
-      } else {
-        ActivityReading(
-          presentation: presentation,
-          maximumHeight: readingMaximumHeight(diagnosticLines: diagnosticLines))
-      }
-    }
-    .frame(maxWidth: .infinity)
-    .contentTransition(.identity)
+  private var statusText: some View {
+    Text(presentation.status)
+      .font(.title2.weight(.semibold))
+      .multilineTextAlignment(.center)
+      .lineLimit(2)
+      .minimumScaleFactor(isSmall ? Self.carPlayStatusScale : Self.lockScreenStatusScale)
+      .dynamicTypeSize(LiveActivityTextSize.status)
+      .frame(maxWidth: .infinity)
+      .contentTransition(.identity)
   }
 
   /// Leaves room in 160 points for the caption lines beneath the reading.
@@ -156,7 +148,7 @@ struct CompassActivityCard: View {
 
   private var secondaryLine: some View {
     Group {
-      if timestampMode != .hidden, presentation.reading != nil, let sample = state.sampleTime {
+      if let sample = state.sampleTime {
         ActivityTimestamp(sample: sample, mode: timestampMode)
       }
     }
@@ -267,20 +259,6 @@ struct CarPlayReading<Line: View>: View {
   }
 }
 
-extension CompassActivityReading {
-  /// The widest reading the appearance's fields can show, for sizing a reading once for every
-  /// direction: "NW" is the widest point, and monospaced digits make every three-digit angle as
-  /// wide as any other.
-  var widestBearing: String {
-    [
-      appearance.showDirection ? Self.widestPoint.abbreviation : nil,
-      appearance.showDegrees ? "000°" : nil,
-    ].compactMap { $0 }.joined(separator: " ")
-  }
-
-  static let widestPoint = CompassPoint.northwest
-}
-
 extension DynamicTypeSize {
   func font(for style: UIFont.TextStyle) -> UIFont {
     UIFont.preferredFont(
@@ -368,14 +346,12 @@ struct CompassActivityView: View {
         ActivityReading(
           presentation: presentation, maximumHeight: Self.maximumReadingHeight, minimumSize: 28
         )
+        if let sample = state.sampleTime {
+          ActivityTimestamp(sample: sample, mode: presentation.appearance.lastUpdated)
+            .font(.caption2).foregroundStyle(.secondary)
+        }
       } else {
         Text("—").font(.title.bold())
-      }
-      if presentation.reading != nil, let sample = state.sampleTime {
-        ActivityTimestamp(sample: sample, mode: presentation.appearance.lastUpdated)
-          .font(.caption2).foregroundStyle(.secondary)
-      }
-      if isStale || state.status != .usable {
         Text(presentation.status).font(.title3).lineLimit(1).minimumScaleFactor(0.7)
       }
       if let update = state.debugUpdateTime {

@@ -81,7 +81,6 @@ final class ApplePhoneCityLookup: PhoneCityLookup {
   private var task: Task<Void, Never>?
 
   func lookup(_ location: CLLocation, completion: @escaping @MainActor (String?) -> Void) {
-    cancel()
     guard let request = MKReverseGeocodingRequest(location: location) else {
       completion(nil)
       return
@@ -150,9 +149,7 @@ final class PhoneLocationController {
   }
 
   var elevation: Double? {
-    guard let location, location.altitude.isFinite,
-      location.verticalAccuracy.isFinite, location.verticalAccuracy > 0,
-      location.verticalAccuracy <= 50
+    guard let location, location.verticalAccuracy > 0, location.verticalAccuracy <= 50
     else { return nil }
     return location.altitude
   }
@@ -209,10 +206,10 @@ final class PhoneLocationController {
   }
 
   private func refreshAuthorization() {
-    let allowed = active && sensor.authorized
+    let allowed = sensor.authorized
     approximate = allowed && !sensor.precise
     if !allowed || approximate { clearLocation() }
-    if allowed && !acquiring {
+    if active && allowed && !acquiring {
       acquiring = true
       sensor.start()
     } else if !allowed && acquiring {
@@ -224,10 +221,7 @@ final class PhoneLocationController {
 
   private func receive(_ event: PhoneLocationEvent) {
     guard active else {
-      if case .authorizationChanged = event {
-        approximate = sensor.authorized && !sensor.precise
-        if !sensor.authorized || !sensor.precise { clearLocation() }
-      }
+      if case .authorizationChanged = event { refreshAuthorization() }
       return
     }
     let isFix = if case .location = event { true } else { false }
@@ -237,7 +231,7 @@ final class PhoneLocationController {
     case .unavailable: hideLocation()
     case .location(let fix):
       guard acquiring, !approximate, CLLocationCoordinate2DIsValid(fix.coordinate),
-        fix.horizontalAccuracy.isFinite, (0...100).contains(fix.horizontalAccuracy),
+        (0...100).contains(fix.horizontalAccuracy),
         (0...30).contains(now().timeIntervalSince(fix.timestamp))
       else { hideLocation(); return }
       location = fix

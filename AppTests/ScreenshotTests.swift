@@ -27,7 +27,9 @@ final class ScreenshotTests: XCTestCase {
     /// Scrolls through the rest of the screen after its first capture, when it has more than
     /// fits, and captures each part. Off for a screen whose point is what is over it.
     var scrollsInParts = true
-    let content: @MainActor () async -> AnyView
+    var textSize: DynamicTypeSize?
+    var boldText = false
+    let content: @MainActor () async throws -> AnyView
 
     var capturesScrolledParts: Bool {
       scrollsInParts && !showsEnd && !showsLastRow && !showsTip && !showsPopover && !presentsSheet
@@ -36,31 +38,20 @@ final class ScreenshotTests: XCTestCase {
 
   /// A text size and Bold Text combination applied to the window as the system would apply it.
   struct TextVariant {
-    let name: String
-    let contentSize: UIContentSizeCategory?
-    let bold: Bool
+    var name = ""
+    var contentSize = UIContentSizeCategory.large
+    var bold = false
 
-    static let standard = TextVariant(name: "", contentSize: nil, bold: false)
-
-    /// `ax3` and `ax5` are the third and fifth accessibility sizes; `-bold` adds Bold Text.
-    init?(named name: String) {
-      let bold = name.hasSuffix("-bold")
-      let size = bold ? String(name.dropLast("-bold".count)) : name
-      switch size {
-      case "ax3": contentSize = .accessibilityExtraLarge
-      case "ax5": contentSize = .accessibilityExtraExtraExtraLarge
-      default: return nil
-      }
-      self.name = name
-      self.bold = bold
-    }
-
-    private init(name: String, contentSize: UIContentSizeCategory?, bold: Bool) {
-      self.name = name
-      self.contentSize = contentSize
-      self.bold = bold
-    }
+    /// `ax3` and `ax5` are the third and fifth accessibility sizes.
+    static let named = [
+      TextVariant(name: "ax3", contentSize: .accessibilityExtraLarge),
+      TextVariant(name: "ax3-bold", contentSize: .accessibilityExtraLarge, bold: true),
+      TextVariant(name: "ax5", contentSize: .accessibilityExtraExtraExtraLarge),
+      TextVariant(name: "ax5-bold", contentSize: .accessibilityExtraExtraExtraLarge, bold: true),
+    ]
   }
+
+  struct CaptureFailure: Error { let message: String }
 
   /// System settings a capture set turns on in the simulator before the test starts. The test
   /// checks each against what the system reports, so an image is never taken without it.
@@ -72,16 +63,14 @@ final class ScreenshotTests: XCTestCase {
   static let screens: [Screen] = [
     Screen(name: "compass") { await ScreenshotTests.compass() },
     Screen(name: "compass-inactive") { await ScreenshotTests.compass(inactive: true) },
-    Screen(name: "compass-inactive-largest-text") {
-      AnyView(
-        await ScreenshotTests.compass(inactive: true).environment(
-          \.dynamicTypeSize, .accessibility5))
+    Screen(name: "compass-inactive-largest-text", textSize: .accessibility5) {
+      await ScreenshotTests.compass(inactive: true)
     },
     Screen(name: "compass-inactive-no-reading") {
       await ScreenshotTests.compass(heading: nil, inactive: true)
     },
-    Screen(name: "compass-large-text") {
-      AnyView(await ScreenshotTests.compass().environment(\.dynamicTypeSize, .accessibility3))
+    Screen(name: "compass-large-text", textSize: .accessibility3) {
+      await ScreenshotTests.compass()
     },
     // The sheet's Form is the settings screen, which has its own parts.
     Screen(name: "compass-settings-sheet", scrollsInParts: false) {
@@ -91,15 +80,11 @@ final class ScreenshotTests: XCTestCase {
     Screen(name: "compass-calibration") {
       await ScreenshotTests.compass(heading: .calibrationNeeded)
     },
-    Screen(name: "compass-calibration-large-text") {
-      AnyView(
-        await ScreenshotTests.compass(heading: .calibrationNeeded)
-          .environment(\.dynamicTypeSize, .accessibility3))
+    Screen(name: "compass-calibration-large-text", textSize: .accessibility3) {
+      await ScreenshotTests.compass(heading: .calibrationNeeded)
     },
-    Screen(name: "compass-calibration-largest-text") {
-      AnyView(
-        await ScreenshotTests.compass(heading: .calibrationNeeded)
-          .environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "compass-calibration-largest-text", textSize: .accessibility5) {
+      await ScreenshotTests.compass(heading: .calibrationNeeded)
     },
     Screen(name: "compass-location-denied") { await ScreenshotTests.compass(location: .denied) },
     // The compass asks for location as the app does on its first use, and the simulator shows
@@ -110,10 +95,8 @@ final class ScreenshotTests: XCTestCase {
     Screen(name: "compass-live-activity-start") {
       await ScreenshotTests.compass(carPlay: .connected)
     },
-    Screen(name: "compass-live-activity-start-large-text") {
-      AnyView(
-        await ScreenshotTests.compass(carPlay: .connected)
-          .environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "compass-live-activity-start-large-text", textSize: .accessibility5) {
+      await ScreenshotTests.compass(carPlay: .connected)
     },
     Screen(name: "compass-live-activity-end") { await ScreenshotTests.compass(carPlay: .driving) },
     Screen(name: "compass-live-activity-end-without-carplay") {
@@ -126,10 +109,8 @@ final class ScreenshotTests: XCTestCase {
     Screen(name: "tour-live-activity-button") {
       await ScreenshotTests.compass(tour: .liveActivity)
     },
-    Screen(name: "tour-live-activity-button-large-text") {
-      AnyView(
-        await ScreenshotTests.compass(tour: .liveActivity)
-          .environment(\.dynamicTypeSize, .accessibility3))
+    Screen(name: "tour-live-activity-button-large-text", textSize: .accessibility3) {
+      await ScreenshotTests.compass(tour: .liveActivity)
     },
     Screen(name: "tour-live-activity-button-carplay") {
       await ScreenshotTests.compass(tour: .liveActivity, carPlay: .connected)
@@ -139,28 +120,22 @@ final class ScreenshotTests: XCTestCase {
       await ScreenshotTests.compass(tour: .shortcuts, carPlay: .connected)
     },
     Screen(name: "settings") { ScreenshotTests.settings() },
-    Screen(name: "settings-largest-text") {
-      AnyView(ScreenshotTests.settings().environment(\.dynamicTypeSize, .accessibility5))
-    },
+    Screen(name: "settings-largest-text", textSize: .accessibility5) { ScreenshotTests.settings() },
     Screen(name: "settings-increased-contrast", increasedContrast: true) {
       ScreenshotTests.settings()
     },
     Screen(name: "tour-welcome-increased-contrast", increasedContrast: true) {
       await ScreenshotTests.compass(tour: .compass)
     },
-    Screen(name: "tour-live-activity-button-largest-text") {
-      AnyView(
-        await ScreenshotTests.compass(tour: .liveActivity)
-          .environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "tour-live-activity-button-largest-text", textSize: .accessibility5) {
+      await ScreenshotTests.compass(tour: .liveActivity)
     },
     Screen(name: "settings-bottom", showsEnd: true) { ScreenshotTests.settings() },
     Screen(name: "settings-test-build", showsEnd: true) {
       ScreenshotTests.settings(testBuild: ScreenshotTests.sampleTestBuild)
     },
-    Screen(name: "settings-test-build-largest-text", showsEnd: true) {
-      AnyView(
-        ScreenshotTests.settings(testBuild: ScreenshotTests.sampleTestBuild)
-          .environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "settings-test-build-largest-text", showsEnd: true, textSize: .accessibility5) {
+      ScreenshotTests.settings(testBuild: ScreenshotTests.sampleTestBuild)
     },
     Screen(name: "settings-location-undecided") {
       ScreenshotTests.settings(location: .notDetermined)
@@ -172,9 +147,13 @@ final class ScreenshotTests: XCTestCase {
       ScreenshotTests.settings(location: .denied, motion: .notDetermined)
     },
     Screen(name: "settings-diagnostics-export", onlyWhenNamed: true, presentsSheet: true) {
-      AnyView(
+      // The real export's name, since the share sheet previews the file's name and type.
+      let export = FileManager.default.temporaryDirectory
+        .appendingPathComponent("compass-diagnostics.json")
+      try Data("{\"entries\":[]}\n".utf8).write(to: export, options: .atomic)
+      return AnyView(
         ScreenshotTests.settings().sheet(isPresented: .constant(true)) {
-          DiagnosticsShareSheet(url: ScreenshotTests.sampleDiagnosticsExport)
+          DiagnosticsShareSheet(url: export)
         })
     },
     Screen(name: "settings-appearance") {
@@ -183,18 +162,14 @@ final class ScreenshotTests: XCTestCase {
     Screen(name: "settings-appearance-iphone") {
       AnyView(NavigationStack { AppearanceDetailView(surface: .phone) })
     },
-    Screen(name: "settings-appearance-iphone-largest-text") {
-      AnyView(
-        NavigationStack { AppearanceDetailView(surface: .phone) }
-          .environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "settings-appearance-iphone-largest-text", textSize: .accessibility5) {
+      AnyView(NavigationStack { AppearanceDetailView(surface: .phone) })
     },
     Screen(name: "settings-appearance-live-activity") {
       AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
     },
-    Screen(name: "settings-appearance-live-activity-largest-text") {
-      AnyView(
-        NavigationStack { AppearanceDetailView(surface: .activity) }
-          .environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "settings-appearance-live-activity-largest-text", textSize: .accessibility5) {
+      AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
     },
     Screen(name: "settings-appearance-iphone-reset", showsLastRow: true) {
       AnyView(NavigationStack { AppearanceDetailView(surface: .phone) })
@@ -203,22 +178,22 @@ final class ScreenshotTests: XCTestCase {
     Screen(name: "settings-appearance-live-activity-reset", showsLastRow: true) {
       AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
     },
-    Screen(name: "settings-appearance-live-activity-reset-largest-text", showsLastRow: true) {
-      AnyView(
-        NavigationStack { AppearanceDetailView(surface: .activity) }
-          .environment(\.dynamicTypeSize, .accessibility5))
+    Screen(
+      name: "settings-appearance-live-activity-reset-largest-text", showsLastRow: true,
+      textSize: .accessibility5
+    ) {
+      AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
     },
     Screen(name: "settings-appearance-minor-ticks") { ScreenshotTests.editor(.minorTicks) },
     Screen(name: "settings-appearance-cardinal-labels") { ScreenshotTests.editor(.labels) },
-    Screen(name: "settings-appearance-cardinal-labels-largest-text") {
-      AnyView(ScreenshotTests.editor(.labels).environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "settings-appearance-cardinal-labels-largest-text", textSize: .accessibility5) {
+      ScreenshotTests.editor(.labels)
     },
     Screen(name: "settings-appearance-rotation") { ScreenshotTests.editor(.rotation) },
     Screen(name: "settings-appearance-reduce-motion") { ScreenshotTests.editor(.reduceMotion) },
     Screen(name: "settings-live-activity") { ScreenshotTests.liveActivitySettings() },
-    Screen(name: "settings-live-activity-largest-text") {
-      AnyView(
-        ScreenshotTests.liveActivitySettings().environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "settings-live-activity-largest-text", textSize: .accessibility5) {
+      ScreenshotTests.liveActivitySettings()
     },
     Screen(name: "settings-live-activity-never") {
       ScreenshotTests.liveActivitySettings {
@@ -232,41 +207,34 @@ final class ScreenshotTests: XCTestCase {
     Screen(name: "live-activity") { AnyView(LiveActivityScreen()) },
     Screen(name: "live-activity-hidden-time") { AnyView(LiveActivityScreen(mode: .hidden)) },
     Screen(name: "live-activity-elapsed-time") { AnyView(LiveActivityScreen(mode: .elapsed)) },
-    Screen(name: "live-activity-largest-text") {
-      AnyView(LiveActivityScreen().environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "live-activity-largest-text", textSize: .accessibility5) {
+      AnyView(LiveActivityScreen())
     },
     Screen(name: "live-activity-waiting") { AnyView(LiveActivityScreen(status: .waiting)) },
-    Screen(name: "live-activity-waiting-largest-text") {
-      AnyView(LiveActivityScreen(status: .waiting).environment(\.dynamicTypeSize, .accessibility5))
+    Screen(name: "live-activity-waiting-largest-text", textSize: .accessibility5) {
+      AnyView(LiveActivityScreen(status: .waiting))
     },
     // Northwest is the widest direction, which sets the reading's size for every direction.
     Screen(name: "live-activity-widest-reading") { AnyView(LiveActivityScreen(bearing: 315)) },
-    Screen(name: "live-activity-widest-reading-largest-text") {
-      AnyView(
-        LiveActivityScreen(bearing: 315)
-          .environment(\.dynamicTypeSize, .accessibility5)
-          .environment(\.legibilityWeight, .bold))
+    Screen(
+      name: "live-activity-widest-reading-largest-text", textSize: .accessibility5, boldText: true
+    ) {
+      AnyView(LiveActivityScreen(bearing: 315))
     },
     // When the whole reading doesn't fit, the field the When Only One Fits setting keeps shows.
-    Screen(name: "live-activity-widest-reading-keeps-direction-largest-text") {
-      AnyView(
-        LiveActivityScreen(bearing: 315, shortReadout: .direction)
-          .environment(\.dynamicTypeSize, .accessibility5)
-          .environment(\.legibilityWeight, .bold))
+    Screen(
+      name: "live-activity-widest-reading-keeps-direction-largest-text", textSize: .accessibility5,
+      boldText: true
+    ) {
+      AnyView(LiveActivityScreen(bearing: 315, shortReadout: .direction))
     },
     Screen(name: "live-activity-status") { AnyView(LiveActivityScreen(status: .slow)) },
     // The longest status, and the one that ends in an ellipsis.
-    Screen(name: "live-activity-status-largest-text") {
-      AnyView(
-        LiveActivityScreen(status: .unavailable)
-          .environment(\.dynamicTypeSize, .accessibility5)
-          .environment(\.legibilityWeight, .bold))
+    Screen(name: "live-activity-status-largest-text", textSize: .accessibility5, boldText: true) {
+      AnyView(LiveActivityScreen(status: .unavailable))
     },
-    Screen(name: "live-activity-finding-largest-text") {
-      AnyView(
-        LiveActivityScreen(status: .unreliable)
-          .environment(\.dynamicTypeSize, .accessibility5)
-          .environment(\.legibilityWeight, .bold))
+    Screen(name: "live-activity-finding-largest-text", textSize: .accessibility5, boldText: true) {
+      AnyView(LiveActivityScreen(status: .unreliable))
     },
     Screen(name: "carplay-dial") { AnyView(CarPlayDialScreen()) },
   ]
@@ -274,7 +242,7 @@ final class ScreenshotTests: XCTestCase {
   private var directory: URL?
   private var nameFilter: [String] = []
   private var namedScreens: [String] = []
-  private var textVariants = [TextVariant.standard]
+  private var textVariants = [TextVariant()]
   private var interfaceStyle = UIUserInterfaceStyle.light
   /// The most captures of one screen that scrolls, counting the first.
   private var maxParts = 1
@@ -288,14 +256,12 @@ final class ScreenshotTests: XCTestCase {
     nameFilter = Self.list(environment["SCREENSHOT_FILTER"])
     namedScreens = Self.list(environment["SCREENSHOT_SCREENS"])
     interfaceStyle = environment["SCREENSHOT_APPEARANCE"] == "dark" ? .dark : .light
-    if let parts = environment["SCREENSHOT_MAX_PARTS"], !parts.isEmpty {
-      maxParts = try XCTUnwrap(Int(parts), "SCREENSHOT_MAX_PARTS must be a number, not \(parts)")
-      XCTAssertGreaterThanOrEqual(maxParts, 1, "SCREENSHOT_MAX_PARTS must be at least 1")
-    }
+    maxParts = try XCTUnwrap(environment["SCREENSHOT_MAX_PARTS"].flatMap(Int.init))
     let variantNames = Self.list(environment["SCREENSHOT_TEXT_VARIANTS"])
     if !variantNames.isEmpty {
       textVariants = try variantNames.map { name in
-        try XCTUnwrap(TextVariant(named: name), "Unknown text variant \(name)")
+        try XCTUnwrap(
+          TextVariant.named.first { $0.name == name }, "Unknown text variant \(name)")
       }
     }
     try checkSystemSettings(expectedOn: Self.list(environment["SCREENSHOT_SYSTEM_SETTINGS"]))
@@ -307,19 +273,16 @@ final class ScreenshotTests: XCTestCase {
   }
 
   private func checkSystemSettings(expectedOn: [String]) throws {
-    struct SystemSettingMismatch: Error {}
     for name in expectedOn where Self.systemSettings[name] == nil {
-      XCTFail("Unknown system setting \(name)")
-      throw SystemSettingMismatch()
+      throw CaptureFailure(message: "Unknown system setting \(name)")
     }
     for (name, isOn) in Self.systemSettings.sorted(by: { $0.key < $1.key }) {
       let expected = expectedOn.contains(name)
       let reported = isOn()
       if reported != expected {
-        XCTFail(
-          "The simulator reports \(name) \(reported ? "on" : "off"), "
+        throw CaptureFailure(
+          message: "The simulator reports \(name) \(reported ? "on" : "off"), "
             + "but this run expects it \(expected ? "on" : "off")")
-        throw SystemSettingMismatch()
       }
     }
   }
@@ -343,15 +306,15 @@ final class ScreenshotTests: XCTestCase {
       needingACaptureSet.isEmpty
         ? "No screen name starts with \(nameFilter)"
         : "Only a capture set, such as accessibility, can capture \(needingACaptureSet)")
-    if selected.contains(where: { $0.name == "settings-diagnostics-export" }) {
-      try Self.writeSampleDiagnosticsExport()
-    }
     for variant in textVariants {
       for screen in selected {
         let asksForLocation = screen.name == "compass-location-prompt"
         if asksForLocation { try requireUndecidedLocation() }
+        var view = try await screen.content()
+        if let size = screen.textSize { view = AnyView(view.environment(\.dynamicTypeSize, size)) }
+        if screen.boldText { view = AnyView(view.environment(\.legibilityWeight, .bold)) }
         let window = try makeWindow(
-          await screen.content(), increasedContrast: screen.increasedContrast, text: variant)
+          view, increasedContrast: screen.increasedContrast, text: variant)
         // Long enough for the first readings, navigation titles and any appearance animation.
         try await Task.sleep(for: .seconds(2))
         if screen.showsLastRow { try await showLastRow(in: window) }
@@ -376,18 +339,16 @@ final class ScreenshotTests: XCTestCase {
   }
 
   private func requireUndecidedLocation() throws {
-    struct LocationAlreadyDecided: Error {}
     let status = CLLocationManager().authorizationStatus
     if status != .notDetermined {
-      XCTFail("The location prompt needs undecided location access, not \(status.rawValue)")
-      throw LocationAlreadyDecided()
+      throw CaptureFailure(
+        message: "The location prompt needs undecided location access, not \(status.rawValue)")
     }
   }
 
   /// Waits for a sheet to finish presenting, then for its content: the share sheet draws its
   /// activities out of process, a few seconds after the sheet itself is up.
   private func waitForSheet(in window: UIWindow) async throws {
-    struct SheetNotPresented: Error {}
     let deadline = ContinuousClock.now + .seconds(10)
     while ContinuousClock.now < deadline {
       var top = window.rootViewController
@@ -400,8 +361,7 @@ final class ScreenshotTests: XCTestCase {
       }
       try await Task.sleep(for: .milliseconds(200))
     }
-    XCTFail("The share sheet wasn't presented within 10 seconds")
-    throw SheetNotPresented()
+    throw CaptureFailure(message: "The share sheet wasn't presented within 10 seconds")
   }
 
   private func holdsShareSheet(_ controller: UIViewController) -> Bool {
@@ -418,31 +378,18 @@ final class ScreenshotTests: XCTestCase {
     return try XCTUnwrap(forms.first)
   }
 
-  /// Scrolls to the bottom edge and waits until it stays there, since rows the Form sizes as
-  /// they appear can change its height after the first scroll.
   private func showEnd(in window: UIWindow) async throws {
-    let form = try onlyForm(in: window)
-    let deadline = ContinuousClock.now + .seconds(3)
-    repeat {
-      form.layoutIfNeeded()
-      form.setContentOffset(
-        CGPoint(x: form.contentOffset.x, y: Self.bottomOffset(of: form)), animated: false)
-      try await Task.sleep(for: .milliseconds(200))
-      form.layoutIfNeeded()
-      if abs(form.contentOffset.y - Self.bottomOffset(of: form)) < 0.5 { return }
-    } while ContinuousClock.now < deadline
-    struct EndNotVisible: Error {}
-    XCTFail("The end of the Form must be on screen before capture")
-    throw EndNotVisible()
+    guard try await settle(onlyForm(in: window), at: .infinity) else {
+      throw CaptureFailure(message: "The end of the Form must be on screen before capture")
+    }
   }
 
   /// Less than this much more below the visible area is a Form's trailing spacing or the edge of
   /// a row already shown, which doesn't need another capture.
   private static let minimumOverflow: CGFloat = 24
-  /// The share of the visible height each scroll step keeps from the previous part, and the
-  /// least it keeps: more than the tour card's 40-point fade, so faded text shows in full next.
-  private static let partOverlap: CGFloat = 0.15
-  private static let minimumPartOverlap: CGFloat = 48
+  /// What each scroll step keeps from the previous part: more than the tour card's 40-point fade
+  /// or a line of the largest text, so text faded or cut at the bottom shows in full next.
+  private static let partOverlap: CGFloat = 96
 
   private static func bottomOffset(of scroll: UIScrollView) -> CGFloat {
     let inset = scroll.adjustedContentInset
@@ -478,11 +425,9 @@ final class ScreenshotTests: XCTestCase {
       }
       let inset = scroll.adjustedContentInset
       let visible = scroll.bounds.height - inset.top - inset.bottom
-      let overlap = max(visible * Self.partOverlap, Self.minimumPartOverlap)
-      let step = max(1, max(visible - overlap, visible / 2).rounded(.down))
       let start = scroll.contentOffset.y
       // A part is an extra, so one that won't hold still ends this screen's parts, not the run.
-      guard await settle(scroll, at: min(start + step, Self.bottomOffset(of: scroll))) else {
+      guard try await settle(scroll, at: start + visible - Self.partOverlap) else {
         print("Screenshots: part \(part + 1) of \(name) didn't stay in place, so it isn't captured")
         return
       }
@@ -493,21 +438,20 @@ final class ScreenshotTests: XCTestCase {
     }
   }
 
-  /// Scrolls to an offset and waits until it stays there, since rows the Form sizes as they
-  /// appear can change its height, and so its end, after the scroll. False if it never does.
-  private func settle(_ scroll: UIScrollView, at offset: CGFloat) async -> Bool {
-    var target = offset
+  /// Scrolls to an offset, or to the end if that comes first, and waits until it stays there,
+  /// since rows the Form sizes as they appear can change its height, and so its end, after the
+  /// scroll. False if it never does.
+  private func settle(_ scroll: UIScrollView, at offset: CGFloat) async throws -> Bool {
     let deadline = ContinuousClock.now + .seconds(3)
     repeat {
       scroll.layoutIfNeeded()
-      target = min(target, Self.bottomOffset(of: scroll))
+      let target = min(offset, Self.bottomOffset(of: scroll))
       scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: target), animated: false)
       // Long enough for new rows to lay out and a fade at the edge to follow the scroll.
-      // A cancelled test stops here rather than spinning until the deadline.
-      guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return false }
+      try await Task.sleep(for: .milliseconds(500))
       scroll.layoutIfNeeded()
-      let stayed = abs(scroll.contentOffset.y - target) < 0.5
-      if stayed && target <= Self.bottomOffset(of: scroll) + 0.5 { return true }
+      let settled = min(offset, Self.bottomOffset(of: scroll))
+      if abs(scroll.contentOffset.y - settled) < 0.5 { return true }
     } while ContinuousClock.now < deadline
     return false
   }
@@ -516,7 +460,6 @@ final class ScreenshotTests: XCTestCase {
   /// screen appears could still pop up, and a popover a screen opens with can come up late.
   /// Waits until a popover is presented, or until none is, so every capture of a screen agrees.
   private func waitForPopover(in window: UIWindow, shown: Bool) async throws {
-    struct PopoverNotSettled: Error {}
     // A popover, including a popover tip, is a popover presentation from the hosting controller.
     func presentedPopover() -> Bool {
       guard let root = window.rootViewController, let presented = root.presentedViewController,
@@ -535,10 +478,9 @@ final class ScreenshotTests: XCTestCase {
       try await Task.sleep(for: .milliseconds(200))
     }
     let presented = window.rootViewController?.presentedViewController
-    XCTFail(
-      (shown ? "The popover wasn't shown within 10 seconds" : "The popover was still shown")
-        + "; presented: \(presented.map { String(describing: type(of: $0)) } ?? "nothing")")
-    throw PopoverNotSettled()
+    let problem = shown ? "wasn't shown within 10 seconds" : "was still shown"
+    let found = presented.map { String(describing: type(of: $0)) } ?? "nothing"
+    throw CaptureFailure(message: "The popover \(problem); presented: \(found)")
   }
 
   private func showLastRow(in window: UIWindow) async throws {
@@ -563,9 +505,7 @@ final class ScreenshotTests: XCTestCase {
         "row \(row.frame), viewport \(viewport), offset \(form.contentOffset), "
         + "content \(form.contentSize), insets \(form.adjustedContentInset), cell \(hasCell)"
     } while ContinuousClock.now < deadline
-    struct LastRowNotVisible: Error {}
-    XCTFail("The reset row must be fully visible before capture; \(seen)")
-    throw LastRowNotVisible()
+    throw CaptureFailure(message: "The reset row must be fully visible before capture; \(seen)")
   }
 
   private func makeWindow(_ view: AnyView, increasedContrast: Bool, text: TextVariant) throws
@@ -579,7 +519,7 @@ final class ScreenshotTests: XCTestCase {
     // the run has checked. Text size and Bold Text are always set, so a simulator left with
     // either on can't change an image.
     if increasedContrast { window.traitOverrides.accessibilityContrast = .high }
-    window.traitOverrides.preferredContentSizeCategory = text.contentSize ?? .large
+    window.traitOverrides.preferredContentSizeCategory = text.contentSize
     window.traitOverrides.legibilityWeight = text.bold ? .bold : .regular
     window.windowLevel = .alert + 1
     // A window outside the app's SwiftUI scene reports itself inactive, which pauses the
@@ -694,17 +634,6 @@ final class ScreenshotTests: XCTestCase {
 
   private static let sampleTestBuild = TestBuildIdentity(
     version: "1.0.1", build: "42.1", commit: "3f9c2a7d1e8b4c6a5f0e9d8c7b6a5f4e3d2c1b0a")
-
-  /// A small file with the real export's name, since the share sheet previews its name and type.
-  private static let sampleDiagnosticsExport = FileManager.default.temporaryDirectory
-    .appendingPathComponent("screenshot-diagnostics", isDirectory: true)
-    .appendingPathComponent("compass-diagnostics.json")
-
-  private static func writeSampleDiagnosticsExport() throws {
-    try FileManager.default.createDirectory(
-      at: sampleDiagnosticsExport.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data("{\"entries\":[]}\n".utf8).write(to: sampleDiagnosticsExport, options: .atomic)
-  }
 
   private static func liveActivitySettings(
     showingAutoStopInfo: Bool = false, _ change: (inout LiveActivityPreferences) -> Void = { _ in }

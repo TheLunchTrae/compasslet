@@ -20,7 +20,7 @@ struct CompassSettingsView: View {
         Section("CarPlay") {
           NavigationLink("Live Activity") { LiveActivitySettingsView() }
         }
-        Section {
+        Section("Permissions") {
           statusRow(
             "Location", detail: drive.setupStatus.permissionDetail,
             value: drive.setupStatus.permissionValue)
@@ -33,8 +33,6 @@ struct CompassSettingsView: View {
             Button("Open Settings to Change Permissions") { openURL(url) }
               .accessibilityHint("Opens Compasslet’s page in the Settings app.")
           }
-        } header: {
-          Text("Permissions")
         }
         Section {
           Button("Show Welcome Tour", action: showTour)
@@ -177,27 +175,20 @@ struct PhoneLocationReadout: View {
 
   static func coordinate(_ degrees: Double, latitude: Bool) -> Coordinate {
     let totalSeconds = Int((abs(degrees) * 3600).rounded())
-    let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0)).grouping(
-      .never)
     let d = totalSeconds / 3600
     let m = totalSeconds / 60 % 60
     let s = totalSeconds % 60
-    let hemisphere =
-      latitude
-      ? (degrees < 0 ? String(localized: "S") : String(localized: "N"))
-      : (degrees < 0 ? String(localized: "W") : String(localized: "E"))
-    let hemisphereName =
-      latitude ? (degrees < 0 ? "south" : "north") : (degrees < 0 ? "west" : "east")
+    let hemisphere: CompassPoint =
+      latitude ? (degrees < 0 ? .south : .north) : (degrees < 0 ? .west : .east)
     let spokenParts = [
       latitude ? "Latitude" : "Longitude",
       "\(d) \(d == 1 ? "degree" : "degrees")",
       "\(m) \(m == 1 ? "minute" : "minutes")",
       "\(s) \(s == 1 ? "second" : "seconds")",
-      hemisphereName,
+      hemisphere.name,
     ]
     return Coordinate(
-      visual:
-        "\(Double(d).formatted(style))°\(Double(m).formatted(style))′\(Double(s).formatted(style))″ \(hemisphere)",
+      visual: "\(d.formatted())°\(m.formatted())′\(s.formatted())″ \(hemisphere.abbreviation)",
       spoken: spokenParts.joined(separator: " "))
   }
 

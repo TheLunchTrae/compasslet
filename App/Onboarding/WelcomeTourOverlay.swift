@@ -22,8 +22,6 @@ struct WelcomeTourOverlay: View {
               .frame(width: spotlight.width, height: spotlight.height)
               .position(x: spotlight.midX, y: spotlight.midY)
               .accessibilityHidden(true)
-          }
-          if let spotlight {
             VStack(spacing: 0) {
               Spacer(minLength: 16)
               card(step).frame(maxWidth: .infinity, alignment: .trailing)
@@ -31,7 +29,7 @@ struct WelcomeTourOverlay: View {
                 .fill(Self.cardBackground)
                 .overlay {
                   if colorScheme == .dark {
-                    PointerEdge().stroke(Color(uiColor: .separator), lineWidth: 1)
+                    Pointer().stroke(Color(uiColor: .separator), lineWidth: 1)
                   }
                 }
                 .frame(width: 22, height: 11)
@@ -235,19 +233,8 @@ private struct ScrollingCardContent<Content: View>: View {
   }
 }
 
+/// Left open at the top, so its outline doesn't cross where it meets the card.
 private struct Pointer: Shape {
-  func path(in rect: CGRect) -> Path {
-    Path { path in
-      path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-      path.closeSubpath()
-    }
-  }
-}
-
-/// The pointer's two slanted sides, outlined in dark mode to match the card's edge.
-private struct PointerEdge: Shape {
   func path(in rect: CGRect) -> Path {
     Path { path in
       path.move(to: CGPoint(x: rect.minX, y: rect.minY))

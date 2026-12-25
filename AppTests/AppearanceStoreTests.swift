@@ -56,12 +56,8 @@ struct AppearanceStoreTests {
         window.isHidden = true
         window.rootViewController = nil
       }
-      let deadline = ContinuousClock.now + .seconds(3)
-      while segments(in: host.view).count != (expectsSegments ? 2 : 1),
-        ContinuousClock.now < deadline
-      {
-        host.view.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(10))
+      try await waitUntil(.seconds(3), layingOut: host.view) {
+        segments(in: host.view).count == (expectsSegments ? 2 : 1)
       }
       host.view.layoutIfNeeded()
       let controls = segments(in: host.view)
@@ -77,40 +73,34 @@ struct AppearanceStoreTests {
     }
   }
 
+  private func pixels(
+    of view: some View, textSize: DynamicTypeSize = .large, scale: CGFloat = 1
+  ) throws -> RenderedPixels {
+    let renderer = ImageRenderer(
+      content: view.environment(\.dynamicTypeSize, textSize).environment(\.colorScheme, .light))
+    renderer.scale = scale
+    return try #require(renderer.renderedPixels)
+  }
+
   @Test func activityCardsFollowTheLastUpdatedChoice() throws {
-    let sample = Date(timeIntervalSince1970: 100)
-    func render(_ appearance: AppearanceValues, small: Bool, stale: Bool = false) throws
-      -> RenderedPixels
-    {
+    func render(_ mode: ActivityTimestampMode, small: Bool, stale: Bool) throws -> RenderedPixels {
+      var appearance = AppearanceValues()
+      appearance.lastUpdated = mode
       let state = CompassActivityAttributes.ContentState(
-        bearing: 45, status: .usable, sampleTime: sample, expiry: nil, appearance: appearance)
-      let renderer = ImageRenderer(
-        content: CompassActivityCard(state: state, isStale: stale, isSmall: small)
-          .frame(width: 300, height: 160)
-          .environment(\.dynamicTypeSize, .large)
-          .environment(\.colorScheme, .light))
-      return try #require(renderer.renderedPixels)
+        bearing: 45, status: .usable, sampleTime: Date(timeIntervalSince1970: 100), expiry: nil,
+        appearance: appearance)
+      return try pixels(
+        of: CompassActivityCard(state: state, isStale: stale, isSmall: small)
+          .frame(width: 300, height: 160))
     }
-    let original = AppearanceValues()
-    var hidden = original
-    hidden.lastUpdated = .hidden
-    #expect(try render(original, small: false) != render(hidden, small: false))
-    #expect(try render(original, small: true) != render(hidden, small: true))
-    // A status has no line beneath it, so the Last Updated setting never changes its card.
     for small in [false, true] {
-      #expect(
-        try render(original, small: small, stale: true) == render(hidden, small: small, stale: true)
-      )
-    }
-    var elapsed = original
-    elapsed.lastUpdated = .elapsed
-    for small in [false, true] {
-      #expect(try render(elapsed, small: small) != render(hidden, small: small))
-      // Unavailable cards must never expose a timestamp from a stale payload.
-      #expect(
-        try render(original, small: small, stale: true)
-          == render(elapsed, small: small, stale: true)
-      )
+      let hidden = try render(.hidden, small: small, stale: false)
+      let staleHidden = try render(.hidden, small: small, stale: true)
+      for mode in [ActivityTimestampMode.time, .elapsed] {
+        #expect(try render(mode, small: small, stale: false) != hidden)
+        // A status has no line beneath it, so it must never show a stale payload's timestamp.
+        #expect(try render(mode, small: small, stale: true) == staleHidden)
+      }
     }
   }
 
@@ -120,13 +110,6 @@ struct AppearanceStoreTests {
     let state = CompassActivityAttributes.ContentState(
       bearing: 45, status: .usable, sampleTime: Date(timeIntervalSince1970: 100),
       expiry: nil, appearance: appearance)
-    func render(_ view: some View) throws -> RenderedPixels {
-      let renderer = ImageRenderer(
-        content: view.frame(width: 300, height: 160)
-          .environment(\.dynamicTypeSize, .large)
-          .environment(\.colorScheme, .light))
-      return try #require(renderer.renderedPixels)
-    }
     for small in [false, true] {
       let card = CompassActivityCard(state: state, isSmall: small)
       // Match the card's text proposal and placement; a bare Text can rasterize its trailing
@@ -160,8 +143,8 @@ struct AppearanceStoreTests {
             reading.padding(insets).frame(maxWidth: .infinity)
           })
       }
-      let cardPixels = try render(card)
-      let expectedPixels = try render(expected)
+      let cardPixels = try pixels(of: card.frame(width: 300, height: 160))
+      let expectedPixels = try pixels(of: expected.frame(width: 300, height: 160))
       #expect(
         cardPixels == expectedPixels,
         "small=\(small): \(cardPixels.difference(from: expectedPixels))")
@@ -281,13 +264,7 @@ struct AppearanceStoreTests {
       appearance.lastUpdated = mode
       let state = CompassActivityAttributes.ContentState(
         bearing: 315, status: .usable, sampleTime: sample, expiry: nil, appearance: appearance)
-      let renderer = ImageRenderer(
-        content: CompassActivityCard(state: state)
-          .frame(width: width)
-          .environment(\.dynamicTypeSize, .large)
-          .environment(\.colorScheme, .light))
-      renderer.scale = 3
-      return try #require(renderer.renderedPixels)
+      return try pixels(of: CompassActivityCard(state: state).frame(width: width), scale: 3)
     }
     for width in [298.0, 380, 418] {
       // A card without its line would look the same whichever time it shows.
@@ -300,13 +277,7 @@ struct AppearanceStoreTests {
     func render(update: Date, width: CGFloat) throws -> RenderedPixels {
       let state = CompassActivityAttributes.ContentState(
         bearing: 315, status: .usable, sampleTime: sample, expiry: nil, debugUpdateTime: update)
-      let renderer = ImageRenderer(
-        content: CompassActivityCard(state: state)
-          .frame(width: width)
-          .environment(\.dynamicTypeSize, .large)
-          .environment(\.colorScheme, .light))
-      renderer.scale = 3
-      return try #require(renderer.renderedPixels)
+      return try pixels(of: CompassActivityCard(state: state).frame(width: width), scale: 3)
     }
     for width in [298.0, 380, 418] {
       // A card without its diagnostic times would look the same whichever time they show.
@@ -396,20 +367,13 @@ struct AppearanceStoreTests {
 
   @Test func liveActivityIgnoresTheSystemTextSize() throws {
     let sample = Date(timeIntervalSince1970: 100)
-    var appearance = AppearanceValues()
-    appearance.lastUpdated = .time
     let reading = CompassActivityAttributes.ContentState(
-      bearing: 315, status: .usable, sampleTime: sample, expiry: nil, appearance: appearance)
+      bearing: 315, status: .usable, sampleTime: sample, expiry: nil)
     let status = CompassActivityAttributes.ContentState(
-      bearing: nil, status: .waiting, sampleTime: nil, expiry: nil, appearance: appearance)
+      bearing: nil, status: .waiting, sampleTime: nil, expiry: nil)
     func render(_ view: some View, textSize: DynamicTypeSize) throws -> RenderedPixels {
-      let renderer = ImageRenderer(
-        content:
-          view
-          .environment(\.locale, Locale(identifier: "en_US"))
-          .environment(\.dynamicTypeSize, textSize)
-          .environment(\.colorScheme, .light))
-      return try #require(renderer.renderedPixels)
+      try pixels(
+        of: view.environment(\.locale, Locale(identifier: "en_US")), textSize: textSize)
     }
     for state in [reading, status] {
       let views: [(String, AnyView)] = [
@@ -489,12 +453,10 @@ struct AppearanceStoreTests {
 
   @Test func widestBearingIsAtLeastAsWideAsEveryReading() {
     func width(_ text: String, weight: LegibilityWeight) -> CGFloat {
-      let host = UIHostingController(
-        rootView: Text(verbatim: text)
+      idealWidth(
+        Text(verbatim: text)
           .font(.system(size: 100, weight: .semibold)).monospacedDigit()
           .environment(\.legibilityWeight, weight))
-      let unbounded = CGFloat.greatestFiniteMagnitude
-      return host.sizeThatFits(in: CGSize(width: unbounded, height: unbounded)).width
     }
     let state = CompassActivityAttributes.ContentState(
       bearing: 0, status: .usable, sampleTime: nil, expiry: nil)
@@ -553,12 +515,7 @@ struct AppearanceStoreTests {
       let state = CompassActivityAttributes.ContentState(
         bearing: 45, status: .usable, sampleTime: .now.addingTimeInterval(-age), expiry: nil,
         appearance: appearance)
-      let renderer = ImageRenderer(
-        content: CompassActivityCard(state: state)
-          .frame(width: 380)
-          .environment(\.dynamicTypeSize, .large)
-          .environment(\.colorScheme, .light))
-      return try #require(renderer.renderedPixels)
+      return try pixels(of: CompassActivityCard(state: state).frame(width: 380))
     }
     // A Live Activity stays on the Lock Screen for at most 12 hours, so the timers of older
     // readings have stopped at the same value, and a younger reading's is still counting.
@@ -579,14 +536,10 @@ struct AppearanceStoreTests {
 
   @Test func elapsedLineIsCenteredLikeTheLastUpdatedTime() throws {
     for age: TimeInterval in [12, 3_723] {
-      let renderer = ImageRenderer(
-        content: ActivityTimestamp(sample: .now.addingTimeInterval(-age), mode: .elapsed)
-          .font(.caption2)
-          .frame(width: 300)
-          .environment(\.dynamicTypeSize, .large)
-          .environment(\.colorScheme, .light))
-      renderer.scale = 3
-      let pixels = try #require(renderer.renderedPixels)
+      let line = ActivityTimestamp(sample: .now.addingTimeInterval(-age), mode: .elapsed)
+        .font(.caption2)
+        .frame(width: 300)
+      let pixels = try self.pixels(of: line, scale: 3)
       let drawnColumns = (0..<pixels.width).filter { column in
         (0..<pixels.height).contains { row in
           pixels.bytes[(row * pixels.width + column) * 4 + 3] > 0
@@ -602,13 +555,8 @@ struct AppearanceStoreTests {
 
   @Test func phonePreviewRendersDialChoicesAndReducedMotionFallback() throws {
     func render(_ value: AppearanceValues, reduceMotion: Bool = false) throws -> RenderedPixels {
-      let renderer = ImageRenderer(
-        content: AppearancePreview(appearance: value, reduceMotion: reduceMotion)
-          .frame(width: 280)
-          .environment(\.dynamicTypeSize, .large)
-          .environment(\.colorScheme, .light))
-      renderer.scale = 1
-      return try #require(renderer.renderedPixels)
+      try pixels(
+        of: AppearancePreview(appearance: value, reduceMotion: reduceMotion).frame(width: 280))
     }
     let initial = AppearanceValues()
     let original = try render(initial)
@@ -647,11 +595,11 @@ struct AppearanceStoreTests {
     }
     let phone = AppearanceReadoutControl(surface: .phone, store: store)
     #expect(phone.selection == nil)
-    #expect(!AppearanceStore.read(from: defaults).values(for: .phone).hasReadout)
+    #expect(!AppearanceStore(defaults: defaults).preferences.values(for: .phone).hasReadout)
     for mode in ReadoutMode.allCases {
       phone.select(mode)
       #expect(phone.selection == mode)
-      let saved = AppearanceStore.read(from: defaults)
+      let saved = AppearanceStore(defaults: defaults).preferences
       #expect(saved.values(for: .phone).readoutMode == mode)
       #expect(saved.values(for: .phone).rotation == .arrow)
       #expect(saved.values(for: .activity) == AppearanceValues())
@@ -677,7 +625,7 @@ struct AppearanceStoreTests {
     rotation.binding(\.rotation).wrappedValue = .arrow
     rotation.binding(\.cardinalLabels).wrappedValue = .outside
     rotation.binding(\.reducedMotionDial).wrappedValue = .rotatingDial
-    let saved = AppearanceStore.read(from: defaults)
+    let saved = AppearanceStore(defaults: defaults).preferences
     #expect(saved.values(for: .phone).rotation == .arrow)
     #expect(saved.values(for: .phone).cardinalLabels == .outside)
     #expect(saved.values(for: .phone).reducedMotionDial == .rotatingDial)

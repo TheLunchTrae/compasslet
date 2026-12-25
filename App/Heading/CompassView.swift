@@ -74,7 +74,6 @@ struct CompassView: View {
           buttonFrame: liveActivityButtonFrame?.offsetBy(dx: -origin.x, dy: -origin.y),
           liveActivityButtonShows: showsLiveActivityButton)
       }
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: onboarding.step)
     }
     .sheet(isPresented: $showingSettings, onDismiss: settingsDismissed) {
       CompassSettingsView(drive: drive, showTour: replayTour)
@@ -128,8 +127,6 @@ struct CompassView: View {
     .background(Color(uiColor: .systemBackground))
     .task(id: scenePhase) {
       guard scenePhase == .active else {
-        compass.stop(preservingLastReading: true)
-        location.stop(preservingLastReading: true)
         if scenePhase == .background { drive.phoneEnteredBackground() }
         return
       }
@@ -138,8 +135,6 @@ struct CompassView: View {
       // tour, so they don't cover it.
       async let activation: Void = drive.phoneBecameActive(
         requestingPermission: !onboarding.isTouring)
-      guard !Task.isCancelled else { return }
-      compass.setReducedMotion(stepsHeading)
       async let heading: Void = compass.run(preservingLastReadingOnStop: true)
       async let phoneLocation: Void = location.run(preservingLastReadingOnStop: true)
       _ = await activation
@@ -154,7 +149,7 @@ struct CompassView: View {
     } message: {
       Text(compass.status.detail)
     }
-    .onChange(of: stepsHeading) { _, value in compass.setReducedMotion(value) }
+    .onChange(of: stepsHeading, initial: true) { _, value in compass.setReducedMotion(value) }
     .onChange(of: onboarding.isTouring) { _, touring in
       guard !touring else { return }
       settingsButtonFocused = true
@@ -380,9 +375,9 @@ struct CompassView: View {
         .accessibilityLabel(compass.status.title)
         .accessibilityHint("Shows what’s happening and what to do")
       }
-      if let notice = drive.setupStatus.notice {
+      if let notice = drive.setupStatus.notice, let compact = drive.setupStatus.compactNotice {
         Button(action: { locationNoticeTapped() }) {
-          Text(drive.setupStatus.compactNotice).multilineTextAlignment(.center)
+          Text(compact).multilineTextAlignment(.center)
         }
         .frame(minHeight: 44)
         .fixedSize(horizontal: false, vertical: true)
@@ -463,24 +458,14 @@ private struct HeadingReadout: View {
   var filling: CGFloat?
 
   var body: some View {
-    if let filling {
-      reading(maximumTextSize: filling)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(compass.accessibilitySummary)
-    } else {
-      reading(maximumTextSize: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(compass.accessibilitySummary)
-    }
-  }
-
-  private func reading(maximumTextSize: CGFloat) -> some View {
+    let maximumLength: CGFloat? = filling == nil ? nil : .infinity
     PhoneCompassReadout(
-      bearing: compass.sample?.angle.degrees ?? 0, appearance: appearance,
-      maximumTextSize: maximumTextSize
+      angle: compass.sample?.angle, appearance: appearance, maximumTextSize: filling ?? .infinity
     )
     .dynamicTypeSize(textSize)
+    .frame(maxWidth: maximumLength, maxHeight: maximumLength)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(compass.accessibilitySummary)
   }
 }
 
@@ -543,12 +528,10 @@ private struct FloatingControlStyle: ButtonStyle {
 }
 
 struct PhoneCompassReadout: View {
-  let bearing: Double
+  let angle: CompassAngle?
   let appearance: AppearanceValues
   var maximumTextSize: CGFloat = .infinity
   @ScaledMetric(relativeTo: .largeTitle) private var textSize = 60
-
-  private var angle: CompassAngle? { CompassAngle(degrees: bearing) }
 
   var body: some View {
     VStack(spacing: 0) {

@@ -53,20 +53,16 @@ final class CompassDiagnostics: Observable, Sendable {
   }
 
   static let shared: CompassDiagnostics? = {
-    #if os(iOS)
-      do {
-        var directory = try FileManager.default.url(
-          for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        directory.appendPathComponent("Diagnostics", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try directory.setResourceValues(values)
-        return try CompassDiagnostics(directory: directory)
-      } catch { return nil }
-    #else
-      return nil
-    #endif
+    do {
+      var directory = try FileManager.default.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      directory.appendPathComponent("Diagnostics", isDirectory: true)
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try directory.setResourceValues(values)
+      return try CompassDiagnostics(directory: directory)
+    } catch { return nil }
   }()
 
   private struct Clock: Codable {
