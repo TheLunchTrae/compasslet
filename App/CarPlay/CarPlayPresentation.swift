@@ -139,7 +139,16 @@ final class CarPlayTemplateUpdates {
     pass(next)
   }
 
-  /// Stops following the drive and drops a pending slot end, as when CarPlay disconnects.
+  /// Shows the drive as it is now and follows it again after `stop`. While already following, it
+  /// does nothing. A new bearing still waits for the slot of the last one shown.
+  func resume() {
+    guard observing == nil else { return }
+    update()
+    start()
+  }
+
+  /// Stops following the drive and drops a pending slot end, as when the CarPlay scene enters the
+  /// background or disconnects.
   func stop() {
     observing?.cancel()
     observing = nil

@@ -48,7 +48,9 @@ CarPlay requires Apple's driving-task approval and matching external provisionin
 the checked-in entitlement and unsigned builds do not establish approval. Validate
 an entitled iPhone and car while parked, including locked-phone startup, switching
 to Maps, disconnect, stopped/reverse travel, poor GPS, permission/precision loss,
-Live Activity dismissal, accessibility and battery/thermal behavior. Start the Live
+Live Activity dismissal, accessibility and battery/thermal behavior. After
+several minutes in Maps, return to Compasslet and confirm that it shows the current
+direction at once, with a recent Updated time, and keeps updating. Start the Live
 Activity from a CarPlay automation with nothing playing through the car and without
 opening Compasslet on CarPlay, and confirm that it runs past the Wait Time while
 driving and ends that long after parking. Play something through the car, pause it,
