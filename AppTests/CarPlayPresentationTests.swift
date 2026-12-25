@@ -337,14 +337,8 @@ final class CarPlayPresentationTests: XCTestCase {
   func testStyleChangeRedrawsTheCurrentContentWithoutANewValue() throws {
     let screen = CarPlayCompassTemplate()
     let now = Date(timeIntervalSince1970: 100)
-    let day = UITraitCollection { traits in
-      traits.displayScale = 2
-      traits.userInterfaceStyle = .light
-    }
-    let night = UITraitCollection { traits in
-      traits.displayScale = 2
-      traits.userInterfaceStyle = .dark
-    }
+    let day = carTraits(.light)
+    let night = carTraits(.dark)
     screen.update(dialValue(59, at: now), traits: day)
     let before = try XCTUnwrap(screen.template.listHeader)
     XCTAssertFalse(screen.refresh(traits: day))
@@ -358,22 +352,14 @@ final class CarPlayPresentationTests: XCTestCase {
   }
 
   func testDialSnapshotFitsThumbnailLimitAndMatchesCarScaleAndStyle() throws {
-    let car = UITraitCollection { traits in
-      traits.displayScale = 2
-      traits.userInterfaceStyle = .dark
-    }
+    let car = carTraits(.dark)
     let image = CarPlayCompassTemplate.dialImage(course: 59, traits: car)
     let maximum = CPThumbnailImage.maximumImageSize(forAspectRatio: 1)
     XCTAssertGreaterThan(image.size.width, 0)
     XCTAssertLessThanOrEqual(image.size.width, maximum.width)
     XCTAssertLessThanOrEqual(image.size.height, maximum.height)
     XCTAssertEqual(image.scale, 2)
-    let light = CarPlayCompassTemplate.dialImage(
-      course: 59,
-      traits: UITraitCollection { traits in
-        traits.displayScale = 2
-        traits.userInterfaceStyle = .light
-      })
+    let light = CarPlayCompassTemplate.dialImage(course: 59, traits: carTraits(.light))
     XCTAssertNotEqual(try XCTUnwrap(light.renderedPixels), try XCTUnwrap(image.renderedPixels))
     let unavailable = CarPlayCompassTemplate.dialImage(course: nil, traits: car)
     XCTAssertNotEqual(
@@ -387,10 +373,7 @@ final class CarPlayPresentationTests: XCTestCase {
   func testDialArrowUsesTheAccentForTheCarsAppearance() throws {
     let accent = try XCTUnwrap(UIColor(named: "AccentColor"))
     for style in [UIUserInterfaceStyle.light, .dark] {
-      let car = UITraitCollection { traits in
-        traits.displayScale = 1
-        traits.userInterfaceStyle = style
-      }
+      let car = carTraits(style, scale: 1)
       let image = CarPlayCompassTemplate.dialImage(course: 59, traits: car)
       // The dial's centre lies on the arrow's shaft whatever the course.
       let drawn = try XCTUnwrap(centerPixel(of: image))
@@ -401,26 +384,18 @@ final class CarPlayPresentationTests: XCTestCase {
     }
   }
 
+  private func carTraits(_ style: UIUserInterfaceStyle, scale: CGFloat = 2) -> UITraitCollection {
+    UITraitCollection { traits in
+      traits.displayScale = scale
+      traits.userInterfaceStyle = style
+    }
+  }
+
   /// The red, green and blue of the image's center pixel, from 0 to 255, in sRGB.
   private func centerPixel(of image: UIImage) -> [Double]? {
-    guard let cgImage = image.cgImage,
-      let space = CGColorSpace(name: CGColorSpace.sRGB)
-    else { return nil }
-    var pixel = [UInt8](repeating: 0, count: 4)
-    let drawn = pixel.withUnsafeMutableBytes { buffer -> Bool in
-      guard
-        let context = CGContext(
-          data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-          space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-      else { return false }
-      context.draw(
-        cgImage,
-        in: CGRect(
-          x: -CGFloat(cgImage.width / 2), y: -CGFloat(cgImage.height / 2),
-          width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
-      return true
-    }
-    return drawn ? pixel.prefix(3).map(Double.init) : nil
+    guard let pixels = image.renderedPixels else { return nil }
+    let center = ((pixels.height / 2) * pixels.width + pixels.width / 2) * 4
+    return pixels.bytes[center..<(center + 3)].map(Double.init)
   }
 
   /// A color's red, green and blue from 0 to 255, in sRGB.
@@ -465,24 +440,21 @@ final class CarPlayPresentationTests: XCTestCase {
     XCTAssertEqual(dialValue(359.8, at: Date(timeIntervalSince1970: 100)).bearing, "0° N")
   }
 
-  func testLifecycleEventsDoNotWaitForActivation() async {
-    var events: [String] = []
-    var continuation: CheckedContinuation<Void, Never>?
-    let bridge = CarPlayLifecycleBridge(
-      activate: {
-        events.append("active")
-        await withCheckedContinuation { continuation = $0 }
-      },
-      resign: { events.append("resign") }, disconnect: { events.append("disconnect") })
+  func testResigningLetsAnEndedDriveStartAgainOnTheNextActivation() async {
+    let drive = DriveSessionController(
+      sensor: TestTravelSensor(), activity: TestActivityPresenter(), clock: TestDriveClock())
+    let bridge = CarPlayLifecycleBridge(drive: drive)
     bridge.activate()
-    for _ in 0..<100 where continuation == nil { await Task.yield() }
-    XCTAssertNotNil(continuation)
+    for _ in 0..<100 where !drive.isDriving { await Task.yield() }
+    await drive.endDrive()
+    XCTAssertFalse(drive.isDriving)
     bridge.resign()
-    XCTAssertEqual(events, ["active", "resign"])
-    bridge.disconnect()
-    XCTAssertEqual(events, ["active", "resign", "resign", "disconnect"])
-    continuation?.resume()
+    bridge.activate()
+    for _ in 0..<100 where !drive.isDriving { await Task.yield() }
+    XCTAssertTrue(drive.isDriving)
+    await drive.endDrive()
   }
+
   func testRealBridgeKeepsTheDriveThroughAShortDisconnectDuringActivityStart() async {
     let sensor = TestTravelSensor()
     let activity = TestActivityPresenter()

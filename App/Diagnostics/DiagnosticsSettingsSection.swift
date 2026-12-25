@@ -2,10 +2,9 @@ import SwiftUI
 import UIKit
 
 struct DiagnosticsSettingsSection: View {
+  private static let exportURL = URL.temporaryDirectory.appending(path: "compass-diagnostics.json")
   @State private var error: String?
-  // Keep the file until onDismiss, after SwiftUI clears the presentation item.
-  @State private var exportURL: URL?
-  @State private var exportItem: ExportItem?
+  @State private var sharingExport = false
   @State private var confirmingClear = false
 
   var body: some View {
@@ -17,23 +16,17 @@ struct DiagnosticsSettingsSection: View {
       }
       if let error { Text(error).font(.footnote).foregroundStyle(.primary) }
     }
-    .sheet(item: $exportItem, onDismiss: removeExport) { item in
-      DiagnosticsShareSheet(url: item.url)
+    .sheet(isPresented: $sharingExport, onDismiss: removeExport) {
+      DiagnosticsShareSheet(url: Self.exportURL)
     }
     .task {
       do { _ = try store() } catch { self.error = error.localizedDescription }
     }
     .confirmationDialog("Delete the saved diagnostic logs?", isPresented: $confirmingClear) {
       Button("Clear Logs", role: .destructive) {
-        guard enabled else { return }
         do { try store().clear(); error = nil } catch { self.error = error.localizedDescription }
       }
     }
-  }
-
-  private struct ExportItem: Identifiable {
-    let url: URL
-    var id: URL { url }
   }
 
   private var enabled: Bool { CompassDiagnostics.shared?.isEnabled ?? false }
@@ -49,50 +42,24 @@ struct DiagnosticsSettingsSection: View {
     do {
       try store().setEnabled(value)
       error = nil
-      if !value {
-        confirmingClear = false
-        exportItem = nil
-        removeExport()
-      }
+      if !value { removeExport() }
     } catch { self.error = error.localizedDescription }
   }
 
   private func export() {
-    guard enabled else { return }
     do {
-      try deleteExport()
-      let data = try store().exportJSON()
-      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-        UUID().uuidString)
-      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      let url = directory.appendingPathComponent("compass-diagnostics.json")
-      exportURL = url
-      try data.write(to: url, options: .atomic)
-      exportItem = ExportItem(url: url)
+      try store().exportJSON().write(to: Self.exportURL, options: .atomic)
+      sharingExport = true
       error = nil
-    } catch {
-      let exportError = error.localizedDescription
-      removeExport()
-      if exportURL == nil { self.error = exportError }
-    }
+    } catch { self.error = error.localizedDescription }
   }
 
   private func removeExport() {
-    do { try deleteExport() } catch {
+    guard FileManager.default.fileExists(atPath: Self.exportURL.path) else { return }
+    do { try FileManager.default.removeItem(at: Self.exportURL) } catch {
       self.error = "Compasslet couldn’t delete its copy of the exported diagnostics."
     }
   }
-
-  private func deleteExport() throws {
-    guard let exportURL else { return }
-    let directory = exportURL.deletingLastPathComponent()
-    if FileManager.default.fileExists(atPath: directory.path) {
-      try FileManager.default.removeItem(at: directory)
-    }
-    // Keep the URL if deletion fails so a later dismissal, disable or export can retry.
-    self.exportURL = nil
-  }
-
 }
 
 struct DiagnosticsShareSheet: UIViewControllerRepresentable {

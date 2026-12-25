@@ -132,8 +132,6 @@ final class CompassDiagnostics: Observable, Sendable {
   let directory: URL
   private let settingsURL: URL
   private let eventsURL: URL
-  /// How many events each surface keeps at most.
-  private let retainedEvents: Int
   private let storage: Storage
   private let process = UUID().uuidString
   private let registrar = ObservationRegistrar()
@@ -141,7 +139,7 @@ final class CompassDiagnostics: Observable, Sendable {
 
   /// Settings that don't decode can't say whether Debug Mode is on, so both files are deleted and
   /// it starts off.
-  init(directory: URL, retainedEvents: Int = 50_000, storage: Storage = Storage()) throws {
+  init(directory: URL, storage: Storage = Storage()) throws {
     let manager = FileManager.default
     let settingsURL = directory.appendingPathComponent("settings.json")
     let eventsURL = directory.appendingPathComponent("events.jsonl")
@@ -164,11 +162,10 @@ final class CompassDiagnostics: Observable, Sendable {
     let stored = data.split(separator: 0x0A)
     let decoder = JSONDecoder()
     var events = stored.compactMap { try? decoder.decode(Record.self, from: Data($0)) }
-    events.sort { $0.sequence < $1.sequence }
     settings.nextSequence = max(settings.nextSequence, (events.last?.sequence ?? 0) + 1)
     for surface in Surface.allCases {
       guard let total = settings.clocks[surface.rawValue]?.total else { continue }
-      CompassDiagnostics.prune(&events, surface: surface, total: total, limit: retainedEvents)
+      CompassDiagnostics.prune(&events, surface: surface, total: total)
     }
     var state = State(settings: settings, events: events, lines: stored.count)
     // Rewriting drops what was left out, and ends the file on a whole line for the next append.
@@ -181,7 +178,6 @@ final class CompassDiagnostics: Observable, Sendable {
     self.directory = directory
     self.settingsURL = settingsURL
     self.eventsURL = eventsURL
-    self.retainedEvents = retainedEvents
     self.storage = storage
     self.state = Mutex(state)
   }
@@ -216,7 +212,6 @@ final class CompassDiagnostics: Observable, Sendable {
     wall: Double = Date().timeIntervalSince1970,
     uptime: Double = ProcessInfo.processInfo.systemUptime
   ) throws {
-    guard wall.isFinite, uptime.isFinite else { return }
     try state.withLock { state in
       if var previous = state.lastObservation[surface], previous.active == active,
         (0..<1).contains(uptime - previous.accepted)
@@ -277,8 +272,7 @@ final class CompassDiagnostics: Observable, Sendable {
     wall: Double = Date().timeIntervalSince1970,
     uptime: Double = ProcessInfo.processInfo.systemUptime
   ) throws -> Bool {
-    guard wall.isFinite, uptime.isFinite else { return false }
-    return try state.withLock { state in
+    try state.withLock { state in
       // Recent means since the clock's write, and within 2 s, or 3 s of wall time, of the last
       // call seen.
       guard state.settings.enabled, let clock = state.settings.clocks[surface.rawValue],
@@ -308,10 +302,7 @@ final class CompassDiagnostics: Observable, Sendable {
 
   func snapshot() throws -> Snapshot {
     let (records, clocks) = state.withLock { ($0.events, $0.settings.clocks) }
-    var origins: [String: Double] = [:]
-    for record in records {
-      origins[record.session] = min(origins[record.session] ?? record.uptime, record.uptime)
-    }
+    let origins = Dictionary(records.map { ($0.session, $0.uptime) }, uniquingKeysWith: min)
     let events = records.map { record -> Event in
       let origin = origins[record.session, default: record.uptime]
       return Event(
@@ -323,21 +314,16 @@ final class CompassDiagnostics: Observable, Sendable {
       let selected = events.filter { $0.surface == surface }
       let kinds = Set(selected.map(\.kind)).sorted { $0.rawValue < $1.rawValue }
       let intervals = kinds.map { kind in
-        let stream = selected.filter { $0.kind == kind }.sorted {
-          $0.elapsedSinceFirstRetainedEvent < $1.elapsedSinceFirstRetainedEvent
+        let stream = selected.filter { $0.kind == kind }
+        let sessions = Dictionary(grouping: stream, by: \.session).values
+        let span = sessions.reduce(0.0) { sum, session in
+          let times = session.map(\.elapsedSinceFirstRetainedEvent)
+          return sum + ((times.max() ?? 0) - (times.min() ?? 0))
         }
-        var previous: [String: Double] = [:]
-        var differences: [Double] = []
-        for event in stream {
-          if let time = previous[event.session], event.elapsedSinceFirstRetainedEvent >= time {
-            differences.append(event.elapsedSinceFirstRetainedEvent - time)
-          }
-          previous[event.session] = event.elapsedSinceFirstRetainedEvent
-        }
+        let gaps = stream.count - sessions.count
         return IntervalSummary(
           kind: kind, count: stream.count,
-          meanIntervalSeconds: differences.isEmpty
-            ? nil : differences.reduce(0, +) / Double(differences.count))
+          meanIntervalSeconds: gaps == 0 ? nil : span / Double(gaps))
       }
       let total = clocks[surface.rawValue]?.total ?? 0
       return SurfaceSummary(
@@ -345,7 +331,7 @@ final class CompassDiagnostics: Observable, Sendable {
     }
     return Snapshot(
       explanation:
-        "Timing evidence, not screen visibility or paint. Each surface retains up to 30 observed active-feed minutes across sessions (maximum 50000 events). Gaps over 2 seconds and process restarts are not counted. Intervals are grouped by event kind within sessions. Timestamps are Unix seconds. Event elapsed times are relative to the first retained event in that session; raw boot uptime is not exported.",
+        "Timing evidence, not screen visibility or paint. Each surface retains up to 30 observed active-feed minutes across sessions. Gaps over 2 seconds and process restarts are not counted. Intervals are grouped by event kind within sessions. Timestamps are Unix seconds. Event elapsed times are relative to the first retained event in that session; raw boot uptime is not exported.",
       surfaces: summaries, events: events)
   }
 
@@ -369,7 +355,7 @@ final class CompassDiagnostics: Observable, Sendable {
     }
     state.settings = settings
     if let surface, let total = settings.clocks[surface.rawValue]?.total {
-      Self.prune(&state.events, surface: surface, total: total, limit: retainedEvents)
+      Self.prune(&state.events, surface: surface, total: total)
     }
     // Events that age out stay in the file, skipped when it's read, until enough build up to
     // rewrite it. A failed rewrite waits for another 1,000 lines before it's tried again.
@@ -388,10 +374,7 @@ final class CompassDiagnostics: Observable, Sendable {
     state.settings = settings
   }
 
-  /// Saves the next sequence number first, since the log that opening reads it back from is
-  /// about to go, then empties the log.
   private func erase(_ state: inout State) throws {
-    try save(state.settings, to: &state)
     do { try storage.replace(Data(), eventsURL) } catch { throw Failure.database }
     state.events.removeAll()
     state.lines = 0
@@ -425,23 +408,7 @@ final class CompassDiagnostics: Observable, Sendable {
     return data
   }
 
-  /// Keeps a surface's events from its last 30 active minutes, and at most `limit` of them.
-  /// A surface's elapsed times only grow, so its oldest event shows whether any have expired.
-  private static func prune(_ events: inout [Record], surface: Surface, total: Double, limit: Int) {
-    let cutoff = total - retainedSeconds
-    let expired = events.first { $0.surface == surface }.map { $0.elapsed < cutoff } ?? false
-    guard expired || events.count > limit else { return }
-    var excess = events.lazy.filter { $0.surface == surface && $0.elapsed >= cutoff }.count - limit
-    guard expired || excess > 0 else { return }
-    var kept: [Record] = []
-    kept.reserveCapacity(events.count)
-    for record in events {
-      if record.surface == surface, record.elapsed < cutoff || excess > 0 {
-        if record.elapsed >= cutoff { excess -= 1 }
-      } else {
-        kept.append(record)
-      }
-    }
-    events = kept
+  private static func prune(_ events: inout [Record], surface: Surface, total: Double) {
+    events.removeAll { $0.surface == surface && $0.elapsed < total - retainedSeconds }
   }
 }

@@ -8,7 +8,6 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   private var updates: CarPlayTemplateUpdates?
   private var styleCheck: CarPlayStyleCheck?
   private var bridge: CarPlayLifecycleBridge?
-  private var drive: DriveSessionController?
   private var sceneActive = false
   /// The next full-screen diagnostics observation between template passes.
   private var diagnosticsTick: Task<Void, Never>?
@@ -18,17 +17,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     didConnect interfaceController: CPInterfaceController
   ) {
     let coordinator = CompassAppDelegate.sharedDrive
-    drive = coordinator
     coordinator.carPlayConnected()
     bridge = CarPlayLifecycleBridge(drive: coordinator)
     self.interfaceController = interfaceController
     WithdrawnCarPlayDisplaySummary.remove()
     let screen = CarPlayCompassTemplate()
     compass = screen
-    styleCheck?.resign()
     styleCheck = CarPlayStyleCheck { [weak self] in self?.refreshStyle() }
     if sceneActive { styleCheck?.activate() }
-    self.updates?.stop()
     let updates = CarPlayTemplateUpdates(drive: coordinator) { [weak self] next in
       self?.render(next)
     }
@@ -66,9 +62,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     didDisconnectInterfaceController interfaceController: CPInterfaceController
   ) { disconnect() }
 
-  /// Apple doesn't say whether the car's trait collection has changed by the time this arrives,
-  /// so the style is checked on a later turn. The content style it reports isn't the trait
-  /// collection's style, and changes without it are left to the style check's interval.
+  /// Apple doesn't say whether the car's traits have changed yet, so this checks on a later turn.
+  /// The content style isn't the traits' interface style, as with Always Show Dark Map.
   func contentStyleDidChange(_ contentStyle: UIUserInterfaceStyle) {
     Task { [weak self] in self?.styleCheck?.check() }
   }
@@ -84,11 +79,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     styleCheck = nil
     compass = nil
     interfaceController = nil
-    drive = nil
   }
 
   private func render(_ next: CarPlayPresentation?) {
-    guard drive != nil, let compass, let interfaceController else { return }
+    guard let compass, let interfaceController else { return }
     observeDiagnostics()
     if let next {
       compass.update(next, traits: interfaceController.carTraitCollection)
@@ -108,7 +102,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   /// as a new session, and passes come only with changes, so while one shows with Debug Mode on,
   /// this observes again a second later, through stretches with nothing new to show.
   private func observeDiagnostics() {
-    let active = sceneActive && drive?.isDriving == true
+    let active = sceneActive && CompassAppDelegate.sharedDrive.isDriving
     try? CompassDiagnostics.shared?.observe(.fullscreen, active: active)
     guard active, CompassDiagnostics.shared?.isEnabled == true else {
       diagnosticsTick?.cancel()

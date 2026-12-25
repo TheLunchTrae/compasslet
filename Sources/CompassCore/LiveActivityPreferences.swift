@@ -39,9 +39,6 @@ public struct LiveActivityPreferences: Codable, Hashable, Sendable {
   }
 
   public static func decode(_ data: Data?) -> Self {
-    guard let data, let preferences = try? JSONDecoder().decode(Self.self, from: data) else {
-      return Self()
-    }
-    return preferences
+    data.flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
   }
 }

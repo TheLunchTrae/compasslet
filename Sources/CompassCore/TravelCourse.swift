@@ -51,15 +51,13 @@ extension CompassSample {
   public static let travelLifetime: TimeInterval = 5
 
   public func isCurrent(at now: Date) -> Bool {
-    source == .vehicleCourse && reference == .trueNorth && angle.degrees.isFinite
-      && (0..<360).contains(angle.degrees)
+    source == .vehicleCourse && reference == .trueNorth
       && isFresh(now: now, maximumAge: Self.travelLifetime)
   }
 
   /// Not the opposite of `isCurrent`: a sample dated ahead of the clock hasn't expired.
   public func hasExpired(at now: Date) -> Bool {
-    isCurrent(at: timestamp) && now.timeIntervalSince1970.isFinite
-      && now.timeIntervalSince(timestamp) > Self.travelLifetime
+    isCurrent(at: timestamp) && now.timeIntervalSince(timestamp) > Self.travelLifetime
   }
 }
 
@@ -112,20 +110,15 @@ public struct TravelCourseFilter: Sendable {
   }
 
   public mutating func update(_ reading: TravelReading?, now: Date) -> TravelPresentation {
-    guard let reading, now.timeIntervalSince1970.isFinite,
-      reading.timestamp.timeIntervalSince1970.isFinite
+    guard let reading,
+      (0...CompassSample.travelLifetime).contains(now.timeIntervalSince(reading.timestamp))
     else { return reject(.unavailable) }
-    let age = now.timeIntervalSince(reading.timestamp)
-    guard age.isFinite, age >= 0, age <= CompassSample.travelLifetime else {
-      return reject(.unavailable)
-    }
     guard reading.speedMetersPerSecond.isFinite, reading.speedMetersPerSecond >= 2,
-      reading.speedAccuracyMetersPerSecond.isFinite, reading.speedAccuracyMetersPerSecond >= 0,
+      reading.speedAccuracyMetersPerSecond >= 0,
       reading.speedMetersPerSecond - reading.speedAccuracyMetersPerSecond >= 1
     else { return reject(.slow) }
-    guard reading.courseDegrees.isFinite, reading.courseDegrees >= 0, reading.courseDegrees < 360,
-      reading.courseAccuracyDegrees.isFinite, reading.courseAccuracyDegrees >= 0,
-      reading.courseAccuracyDegrees <= 30, reading.hasUsablePositionAccuracy
+    guard (0..<360).contains(reading.courseDegrees),
+      (0...30).contains(reading.courseAccuracyDegrees), reading.hasUsablePositionAccuracy
     else { return reject(.unreliable) }
 
     if let previousTimestamp,

@@ -80,31 +80,19 @@ public struct AppearanceValues: Codable, Hashable, Sendable {
   /// Decodes saved values, keeping the standard choice for keys an earlier version did not store.
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
-    let standard = Self()
-    lastUpdated =
-      try values.decodeIfPresent(ActivityTimestampMode.self, forKey: .lastUpdated)
-      ?? standard.lastUpdated
-    shortReadout =
-      try values.decodeIfPresent(ShortReadout.self, forKey: .shortReadout) ?? standard.shortReadout
-    showDirection =
-      try values.decodeIfPresent(Bool.self, forKey: .showDirection) ?? standard.showDirection
-    showDegrees =
-      try values.decodeIfPresent(Bool.self, forKey: .showDegrees) ?? standard.showDegrees
-    useSystemTextSize =
-      try values.decodeIfPresent(Bool.self, forKey: .useSystemTextSize)
-      ?? standard.useSystemTextSize
-    customTextSize =
-      try values.decodeIfPresent(ReadoutTextSize.self, forKey: .customTextSize)
-      ?? standard.customTextSize
-    minorTicks =
-      try values.decodeIfPresent(MinorTicks.self, forKey: .minorTicks) ?? standard.minorTicks
-    cardinalLabels =
-      try values.decodeIfPresent(CardinalLabels.self, forKey: .cardinalLabels)
-      ?? standard.cardinalLabels
-    rotation = try values.decodeIfPresent(DialRotation.self, forKey: .rotation) ?? standard.rotation
-    reducedMotionDial =
-      try values.decodeIfPresent(ReducedMotionDial.self, forKey: .reducedMotionDial)
-      ?? standard.reducedMotionDial
+    func saved<Value: Decodable>(_ key: CodingKeys, _ standard: Value) throws -> Value {
+      try values.decodeIfPresent(Value.self, forKey: key) ?? standard
+    }
+    showDirection = try saved(.showDirection, showDirection)
+    showDegrees = try saved(.showDegrees, showDegrees)
+    useSystemTextSize = try saved(.useSystemTextSize, useSystemTextSize)
+    customTextSize = try saved(.customTextSize, customTextSize)
+    minorTicks = try saved(.minorTicks, minorTicks)
+    cardinalLabels = try saved(.cardinalLabels, cardinalLabels)
+    rotation = try saved(.rotation, rotation)
+    reducedMotionDial = try saved(.reducedMotionDial, reducedMotionDial)
+    lastUpdated = try saved(.lastUpdated, lastUpdated)
+    shortReadout = try saved(.shortReadout, shortReadout)
   }
 
   public var hasReadout: Bool { showDirection || showDegrees }
@@ -177,10 +165,7 @@ public struct AppearancePreferences: Codable, Hashable, Sendable {
   }
 
   public static func decode(_ data: Data?) -> Self {
-    guard let data, let preferences = try? JSONDecoder().decode(Self.self, from: data) else {
-      return Self()
-    }
-    return preferences
+    data.flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
   }
 }
 

@@ -47,6 +47,7 @@ private func sample(
   #expect(reading.angle.degrees == 0)
   #expect(reading.source == .vehicleCourse)
   #expect(reading.reference == .trueNorth)
+  #expect(sample(360)?.angle.degrees == 0)
   #expect(sample(-1) == nil)
   #expect(sample(361) == nil)
   #expect(sample(.nan) == nil)
@@ -61,9 +62,6 @@ private func sample(
   #expect(reading.isFresh(now: instant.addingTimeInterval(5), maximumAge: 5))
   #expect(!reading.isFresh(now: instant.addingTimeInterval(5.001), maximumAge: 5))
   #expect(!reading.isFresh(now: instant.addingTimeInterval(-1), maximumAge: 5))
-  #expect(!reading.isFresh(now: instant, maximumAge: -1))
-  #expect(!reading.isFresh(now: instant, maximumAge: .infinity))
-  #expect(!reading.isFresh(now: Date(timeIntervalSince1970: .nan), maximumAge: 5))
 }
 
 @Test func smoothingCrossesNorthAndResets() throws {

@@ -214,43 +214,27 @@ final class CarPlayStyleCheck {
 /// Lifecycle events never wait behind ActivityKit startup.
 @MainActor
 final class CarPlayLifecycleBridge {
-  private let onActivate: () async -> Void
-  private let onResign: () -> Void
-  private let onDisconnect: () -> Void
+  private let drive: DriveSessionController
   private var generation = UUID()
 
-  init(
-    activate: @escaping () async -> Void, resign: @escaping () -> Void,
-    disconnect: @escaping () -> Void
-  ) {
-    onActivate = activate
-    onResign = resign
-    onDisconnect = disconnect
-  }
-
-  convenience init(drive: DriveSessionController) {
-    self.init(
-      activate: { await drive.carPlayActivated() },
-      resign: { drive.carPlayResignedActive() },
-      disconnect: { drive.carPlayDisconnected() })
-  }
+  init(drive: DriveSessionController) { self.drive = drive }
 
   func activate() {
     let token = UUID()
     generation = token
     Task { @MainActor in
       guard generation == token else { return }
-      await onActivate()
+      await drive.carPlayActivated()
     }
   }
 
   func resign() {
     generation = UUID()
-    onResign()
+    drive.carPlayResignedActive()
   }
 
   func disconnect() {
     resign()
-    onDisconnect()
+    drive.carPlayDisconnected()
   }
 }

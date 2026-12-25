@@ -3,17 +3,12 @@ import Foundation
 import Testing
 @testable import Compass
 
-/// What the sensor reports, and the status it should give.
-struct SetupCase: Sendable, CustomTestStringConvertible {
+struct SetupCase: Sendable {
   var services = true
   var available = true
   var authorization = TravelAuthorization.authorized
   var precise = true
   var expected: DriveSessionController.SetupStatus
-
-  var testDescription: String {
-    "services \(services), available \(available), \(authorization), precise \(precise)"
-  }
 }
 
 private let setupCases: [SetupCase] = [
