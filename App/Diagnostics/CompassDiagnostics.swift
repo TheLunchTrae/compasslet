@@ -252,7 +252,7 @@ final class CompassDiagnostics: Observable, Sendable {
   }
 
   /// Capture before asynchronous work so its completion cannot enter a later recording session.
-  func recordingSession(_ surface: Surface) throws -> String? {
+  func recordingSession(_ surface: Surface) -> String? {
     state.withLock { state in
       guard state.settings.enabled, let clock = state.settings.clocks[surface.rawValue],
         clock.active

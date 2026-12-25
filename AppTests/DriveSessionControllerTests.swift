@@ -34,11 +34,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
   /// A usable reading below driving speed, so it shows that location runs without starting the
   /// car's absence again.
   private func reading(takenAt timestamp: Date? = nil) -> TravelSensorEvent {
-    .reading(
-      TravelReading(
-        courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 3,
-        speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5,
-        timestamp: timestamp ?? clock.now))
+    .reading(TravelReading(speed: 3, at: timestamp ?? clock.now))
   }
 
   @Test func reportWhileActiveEndsTheDriveAtTheLimitAfterTheSceneResigns() async {
@@ -54,10 +50,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
     let resigned = clock.now
     controller.carPlayResignedActive()
     #expect(background.holds == 1)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit)
-    #expect(controller.isDriving)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit + 0.1)
-    #expect(!controller.isDriving)
+    clock.expectEnd(of: controller, justAfter: resigned + DriveSessionController.notInUseLimit)
     #expect(sensor.stops == 1)
     await controller.waitForPendingOperations()
     #expect(background.releases == 1)
@@ -72,10 +65,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
     let resigned = clock.now
     controller.carPlayResignedActive()
     #expect(background.holds == 1)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit)
-    #expect(controller.isDriving)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit + 0.1)
-    #expect(!controller.isDriving)
+    clock.expectEnd(of: controller, justAfter: resigned + DriveSessionController.notInUseLimit)
     await controller.waitForPendingOperations()
     #expect(background.releases == 1)
   }
@@ -147,10 +137,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
     let resigned = clock.now
     controller.carPlayResignedActive()
     #expect(background.holds == 2)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit)
-    #expect(controller.isDriving)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit + 0.1)
-    #expect(!controller.isDriving)
+    clock.expectEnd(of: controller, justAfter: resigned + DriveSessionController.notInUseLimit)
     await controller.waitForPendingOperations()
     #expect(background.releases == 2)
   }
@@ -164,10 +151,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
     clock.now += 5
     sensor.receive?(.notInUse)
     #expect(background.holds == 1)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit)
-    #expect(controller.isDriving)
-    clock.run(until: resigned + DriveSessionController.notInUseLimit + 0.1)
-    #expect(!controller.isDriving)
+    clock.expectEnd(of: controller, justAfter: resigned + DriveSessionController.notInUseLimit)
     await controller.waitForPendingOperations()
     #expect(background.releases == 1)
   }
@@ -186,10 +170,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
     sensor.receive?(reading(takenAt: resigned + 2))
     #expect(background.holds == 2)
     #expect(background.releases == 1)
-    clock.run(until: restarted + DriveSessionController.notInUseLimit)
-    #expect(controller.isDriving)
-    clock.run(until: restarted + DriveSessionController.notInUseLimit + 0.1)
-    #expect(!controller.isDriving)
+    clock.expectEnd(of: controller, justAfter: restarted + DriveSessionController.notInUseLimit)
     await controller.waitForPendingOperations()
     #expect(background.releases == 2)
   }
@@ -233,10 +214,7 @@ final class DriveSessionControllerTests: XCTestCase {
   var backgroundHolds = 0
   var backgroundReleases = 0
   func reading(_ course: Double = 90) -> TravelSensorEvent {
-    .reading(
-      TravelReading(
-        courseDegrees: course, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
-        speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: time))
+    .reading(TravelReading(course: course, at: time))
   }
   func make(_ sensor: Sensor, _ activity: Activity) -> DriveSessionController {
     DriveSessionController(
@@ -1174,26 +1152,18 @@ final class DriveSessionControllerTests: XCTestCase {
 
 @Suite @MainActor
 struct StartShortcutAfterNotInUseTests {
-  let clock: TestDriveClock
-  let sensor: TestTravelSensor
-  let activity: TestActivityPresenter
+  let clock = TestDriveClock()
+  let sensor = TestTravelSensor()
+  let activity = TestActivityPresenter()
   let controller: DriveSessionController
 
   init() {
-    let clock = TestDriveClock(), sensor = TestTravelSensor(), activity = TestActivityPresenter()
-    self.clock = clock
-    self.sensor = sensor
-    self.activity = activity
     controller = DriveSessionController(
       sensor: sensor, activity: activity, clock: clock, autoStop: { .oneMinute })
   }
 
   private func reading(takenAt timestamp: Date? = nil) -> TravelSensorEvent {
-    .reading(
-      TravelReading(
-        courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
-        speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5,
-        timestamp: timestamp ?? clock.now))
+    .reading(TravelReading(at: timestamp ?? clock.now))
   }
 
   private typealias Run = (outcome: LiveActivityShortcut.StartOutcome, continuedInForeground: Bool)
@@ -1280,24 +1250,22 @@ struct StartShortcutAfterNotInUseTests {
 /// app, and the Wait Time from the Start shortcut, which passes it.
 @Suite @MainActor
 struct CarWaitTests {
-  @MainActor final class CarAudio { var connected = false }
-
-  let clock: TestDriveClock
-  let sensor: TestTravelSensor
-  let activity: TestActivityPresenter
-  let carAudio: CarAudio
+  let clock = TestDriveClock()
+  let sensor = TestTravelSensor()
+  let activity = TestActivityPresenter()
+  let choices = MotionDetectionTests.Choices()
   let controller: DriveSessionController
 
   init() {
-    let clock = TestDriveClock(), sensor = TestTravelSensor(), activity = TestActivityPresenter()
-    let carAudio = CarAudio()
-    self.clock = clock
-    self.sensor = sensor
-    self.activity = activity
-    self.carAudio = carAudio
+    let choices = choices
     controller = DriveSessionController(
-      sensor: sensor, activity: activity, clock: clock, carAudioRoute: { carAudio.connected },
-      autoStop: { .oneMinute })
+      sensor: sensor, activity: activity, clock: clock, carAudioRoute: { choices.carAudio },
+      autoStop: { choices.autoStop })
+  }
+
+  private func setCarAudio(_ connected: Bool) {
+    choices.carAudio = connected
+    controller.carAudioChanged(connected: connected)
   }
 
   /// The app's start, with the default wait, and the Start shortcut's, with its own.
@@ -1312,14 +1280,8 @@ struct CarWaitTests {
       wait = DriveSessionController.carPlayAbsenceLimit
       await controller.startLiveActivity()
     }
-    #expect(controller.isAwaitingTheCar)
     #expect(controller.carWaitDelay == wait)
-    clock.run(until: start + wait)
-    #expect(controller.isDriving)
-    clock.run(until: start + wait + 0.1)
-    #expect(!controller.isDriving)
-    await controller.waitForPendingOperations()
-    #expect(sensor.stops == 1)
+    await expectEnd(justAfter: start + wait)
   }
 
   // MARK: Driving while the car doesn't show
@@ -1346,10 +1308,7 @@ struct CarWaitTests {
   }
 
   private func expectEnd(justAfter date: Date) async {
-    clock.run(until: date)
-    #expect(controller.isDriving)
-    clock.run(until: date + 0.1)
-    #expect(!controller.isDriving)
+    clock.expectEnd(of: controller, justAfter: date)
     await controller.waitForPendingOperations()
     #expect(sensor.stops == 1)
   }
@@ -1473,19 +1432,18 @@ struct CarWaitTests {
       controller.carPlayResignedActive()
       controller.carPlayDisconnected()
     } else {
-      carAudio.connected = true
+      choices.carAudio = true
       await controller.startLiveActivity(carWait: shortcutWait)
-      carAudio.connected = false
-      controller.carAudioChanged(connected: false)
+      setCarAudio(false)
     }
     let left = clock.now
-    #expect(!controller.isAwaitingTheCar)
+    #expect(controller.carWaitDelay == nil)
     clock.run(until: left + 50)
     drive()
     clock.run(until: left + 100)
     drive()
     #expect(controller.isDriving)
-    #expect(!controller.isAwaitingTheCar)
+    #expect(controller.carWaitDelay == nil)
     await expectEnd(justAfter: left + 100 + minute)
   }
 
@@ -1508,14 +1466,12 @@ struct CarWaitTests {
     await controller.startLiveActivity(carWait: shortcutWait)
     clock.run(until: clock.now + 10 * 60)
     if !readingFollowsTheCar { drive() }
-    carAudio.connected = true
-    controller.carAudioChanged(connected: true)
+    setCarAudio(true)
     if readingFollowsTheCar { drive() }
-    #expect(!controller.isAwaitingTheCar)
+    #expect(controller.carWaitDelay == nil)
     clock.run(until: clock.now + 2 * shortcutWait)
     #expect(controller.isDriving)
-    carAudio.connected = false
-    controller.carAudioChanged(connected: false)
+    setCarAudio(false)
     await expectEnd(justAfter: clock.now + minute)
   }
 
@@ -1532,17 +1488,16 @@ struct CarWaitTests {
     sensor.receive?(reading(speed: 0, speedAccuracy: 0.5))
     clock.fireDue()
     #expect(controller.isDriving)
-    #expect(controller.isAwaitingTheCar)
+    #expect(controller.carWaitDelay != nil)
     await expectEnd(justAfter: setBack + shortcutWait)
   }
 
   @Test(arguments: [false, true])
   func aClockSetBackAfterTheCarLeavesCountsAutoStopFromThen(drivingCameFirst: Bool) async {
-    carAudio.connected = true
+    choices.carAudio = true
     await controller.startLiveActivity(carWait: shortcutWait)
     clock.run(until: clock.now + 10 * 60)
-    carAudio.connected = false
-    controller.carAudioChanged(connected: false)
+    setCarAudio(false)
     if drivingCameFirst { drive() }
     clock.now -= 10
     let setBack = clock.now
@@ -1565,25 +1520,17 @@ struct CarWaitTests {
   }
 
   @Test func drivingWithAutoStopAtNeverLeavesTheDriveWithoutALimit() async {
-    @MainActor final class Choice { var autoStop = LiveActivityAutoStop.never }
-    let carAudio = carAudio, choice = Choice()
-    let controller = DriveSessionController(
-      sensor: sensor, activity: activity, clock: clock, carAudioRoute: { carAudio.connected },
-      autoStop: { choice.autoStop })
-    carAudio.connected = true
+    choices.autoStop = .never
+    choices.carAudio = true
     await controller.startLiveActivity(carWait: shortcutWait)
-    carAudio.connected = false
-    controller.carAudioChanged(connected: false)
+    setCarAudio(false)
     drive()
     clock.run(until: clock.now + 2 * 60 * 60)
     #expect(controller.isDriving)
     drive()
     let drove = clock.now
-    choice.autoStop = .oneMinute
-    clock.run(until: drove + minute)
-    #expect(controller.isDriving)
-    clock.run(until: drove + minute + 0.1)
-    #expect(!controller.isDriving)
+    choices.autoStop = .oneMinute
+    await expectEnd(justAfter: drove + minute)
   }
 }
 
@@ -1626,11 +1573,7 @@ struct MotionDetectionTests {
   }
 
   private func reading(speed: Double = 10, age: TimeInterval = 0) -> TravelSensorEvent {
-    .reading(
-      TravelReading(
-        courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: speed,
-        speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5,
-        timestamp: clock.now - age))
+    .reading(TravelReading(speed: speed, at: clock.now - age))
   }
 
   private func readings(speed: Double = 10) {
@@ -1651,10 +1594,7 @@ struct MotionDetectionTests {
   }
 
   private func expectEnd(justAfter date: Date) async {
-    clock.run(until: date)
-    #expect(controller.isDriving)
-    clock.run(until: date + 0.1)
-    #expect(!controller.isDriving)
+    clock.expectEnd(of: controller, justAfter: date)
     await controller.waitForPendingOperations()
   }
 

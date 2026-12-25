@@ -60,12 +60,6 @@ final class DeviceTravelLocationSensor: NSObject, TravelLocationSensor,
     && !(Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription")
       as? String ?? "").isEmpty
 
-  isolated deinit {
-    diagnostics?.cancel()
-    manager?.stopUpdatingLocation()
-    backgroundSession?.invalidate()
-  }
-
   func requestAuthorization() { authorizationManager.requestWhenInUseAuthorization() }
 
   enum StartError: Error { case unavailable }
@@ -110,7 +104,6 @@ final class DeviceTravelLocationSensor: NSObject, TravelLocationSensor,
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    guard manager === authorizationManager || manager === self.manager else { return }
     receive?(.authorizationChanged)
   }
 

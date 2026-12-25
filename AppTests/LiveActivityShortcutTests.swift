@@ -10,8 +10,6 @@ private final class FakeDrive: ShortcutDrive {
   var isDriving = false
   var compactStatus: DriveSessionController.CompactStatus = .inactive
   var setupStatus: DriveSessionController.SetupStatus = .ready
-  /// Whether the drive waits for the car, as one started away from it does.
-  var isAwaitingTheCar = true
   var carWaitDelay: TimeInterval? = ShortcutCarWait.fifteenMinutes.delay
   var readsMotion = false
   private(set) var startWaits: [TimeInterval] = []
@@ -195,7 +193,6 @@ struct LiveActivityShortcutTests {
 
     let noActivity = FakeDrive()
     noActivity.startResult = .unavailable
-    noActivity.isAwaitingTheCar = false
     #expect(await start(noActivity) == .couldNotStart)
   }
 
@@ -226,17 +223,10 @@ private final class CarAudioRoute { var connected = false }
 @Suite(.timeLimit(.minutes(5))) @MainActor
 struct StartShortcutAwayFromTheCarTests {
   private let shortcutWait = ShortcutCarWait.fifteenMinutes.delay
-  let clock: TestDriveClock
-  let sensor: TestTravelSensor
-  let activity: TestActivityPresenter
-  private let carAudio: CarAudioRoute
-
-  init() {
-    clock = TestDriveClock()
-    sensor = TestTravelSensor()
-    activity = TestActivityPresenter()
-    carAudio = CarAudioRoute()
-  }
+  let clock = TestDriveClock()
+  let sensor = TestTravelSensor()
+  let activity = TestActivityPresenter()
+  private let carAudio = CarAudioRoute()
 
   private func makeDrive(autoStop: LiveActivityAutoStop) -> DriveSessionController {
     let carAudio = carAudio
@@ -246,10 +236,7 @@ struct StartShortcutAwayFromTheCarTests {
   }
 
   private func reading() -> TravelSensorEvent {
-    .reading(
-      TravelReading(
-        courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
-        speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: clock.now))
+    .reading(TravelReading(at: clock.now))
   }
 
   /// Runs the Start shortcut as a CarPlay automation does, in the background with location
@@ -286,10 +273,7 @@ struct StartShortcutAwayFromTheCarTests {
   ) async {
     clock.run(until: start + DriveSessionController.carPlayAbsenceLimit + 1)
     #expect(drive.isDriving)
-    clock.run(until: start + shortcutWait)
-    #expect(drive.isDriving)
-    clock.run(until: start + shortcutWait + 0.1)
-    #expect(!drive.isDriving)
+    clock.expectEnd(of: drive, justAfter: start + shortcutWait)
     await drive.waitForPendingOperations()
     #expect(sensor.stops == 1)
   }
@@ -354,10 +338,7 @@ struct StartShortcutAwayFromTheCarTests {
       let started = clock.now
       sensor.receive?(reading())
       #expect(await shortcut.value == .startedWithoutCarPlay(wait))
-      clock.run(until: started + wait)
-      #expect(drive.isDriving)
-      clock.run(until: started + wait + 0.1)
-      #expect(!drive.isDriving)
+      clock.expectEnd(of: drive, justAfter: started + wait)
       await drive.waitForPendingOperations()
     }
   }

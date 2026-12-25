@@ -7,10 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A64DCE328A7D9AD9AC1666EC /* ChangeSignalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09AAAE017647FDAE371E21C5 /* ChangeSignalTests.swift */; };
 		F87D11B664E63E93889234D5 /* CarPlayStyleCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D7730AAF853E5A41077AA89 /* CarPlayStyleCheckTests.swift */; };
 		25ADC9DE2475197810F86FB0 /* SetupStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78E8F7DF1DA199233119AA4F /* SetupStatusTests.swift */; };
-		FA5DA1F36AFFCE5D7935FF2D /* ChangeSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CD6596854CBB7F7BF0A47AB /* ChangeSignal.swift */; };
 		CA4D10A0000000000000B002 /* DeviceMotionActivitySensor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4D10A0000000000000B001 /* DeviceMotionActivitySensor.swift */; };
 		605E0D7F022D50FF323D21AC /* SetupStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7CB47ABC0B5A97169BB792F /* SetupStatus.swift */; };
 		A5BEEE9D3A6E97EDC26FBCB5 /* OnboardingStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D91B4E0D371503B99ECD765 /* OnboardingStateTests.swift */; };
@@ -110,10 +108,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		09AAAE017647FDAE371E21C5 /* ChangeSignalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeSignalTests.swift; sourceTree = "<group>"; };
 		1D7730AAF853E5A41077AA89 /* CarPlayStyleCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayStyleCheckTests.swift; sourceTree = "<group>"; };
 		78E8F7DF1DA199233119AA4F /* SetupStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupStatusTests.swift; sourceTree = "<group>"; };
-		5CD6596854CBB7F7BF0A47AB /* ChangeSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeSignal.swift; sourceTree = "<group>"; };
 		CA4D10A0000000000000B001 /* DeviceMotionActivitySensor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMotionActivitySensor.swift; sourceTree = "<group>"; };
 		E7CB47ABC0B5A97169BB792F /* SetupStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupStatus.swift; sourceTree = "<group>"; };
 		8D91B4E0D371503B99ECD765 /* OnboardingStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingStateTests.swift; sourceTree = "<group>"; };
@@ -256,7 +252,6 @@
 			isa = PBXGroup;
 			children = (
 				CA4D10A0000000000000A001 /* CarAudioRouteMonitor.swift */,
-				5CD6596854CBB7F7BF0A47AB /* ChangeSignal.swift */,
 				CA4D10A0000000000000B001 /* DeviceMotionActivitySensor.swift */,
 				F3323475E7B406064067E6C2 /* DriveSessionController.swift */,
 				CA4D10A0000000000000B003 /* MotionActivitySensor.swift */,
@@ -374,7 +369,6 @@
 				8D91B4E0D371503B99ECD765 /* OnboardingStateTests.swift */,
 				E3C7D38FA0A3F689C02EB557 /* LiveActivityShortcutTests.swift */,
 				78E8F7DF1DA199233119AA4F /* SetupStatusTests.swift */,
-				09AAAE017647FDAE371E21C5 /* ChangeSignalTests.swift */,
 			);
 			name = AppTests;
 			path = AppTests;
@@ -531,7 +525,6 @@
 				A5BEEE9D3A6E97EDC26FBCB5 /* OnboardingStateTests.swift in Sources */,
 				91541F5E1181E1B51374D9D6 /* LiveActivityShortcutTests.swift in Sources */,
 				25ADC9DE2475197810F86FB0 /* SetupStatusTests.swift in Sources */,
-				A64DCE328A7D9AD9AC1666EC /* ChangeSignalTests.swift in Sources */,
 				29D6B7B8A0067DFD42EA7CB5 /* CompassActivityControllerTests.swift in Sources */,
 				7D2734D738F62A57FBC0C728 /* CarPlayPresentationTests.swift in Sources */,
 				F87D11B664E63E93889234D5 /* CarPlayStyleCheckTests.swift in Sources */,
@@ -576,7 +569,6 @@
 				B37CF85048BCC053467427CB /* DriveSessionController.swift in Sources */,
 				CA4D10A0000000000000B004 /* MotionActivitySensor.swift in Sources */,
 				605E0D7F022D50FF323D21AC /* SetupStatus.swift in Sources */,
-				FA5DA1F36AFFCE5D7935FF2D /* ChangeSignal.swift in Sources */,
 				CA4D10A0000000000000B002 /* DeviceMotionActivitySensor.swift in Sources */,
 				CA4D10A0000000000000A002 /* CarAudioRouteMonitor.swift in Sources */,
 				35807C85FCA4AFD3E7A5EE80 /* CompassActivityPresenting.swift in Sources */,

@@ -313,10 +313,7 @@ final class CarPlayPresentationTests: XCTestCase {
   private func reading(_ course: Double, at timestamp: Date, speed: Double = 10)
     -> TravelSensorEvent
   {
-    .reading(
-      TravelReading(
-        courseDegrees: course, courseAccuracyDegrees: 2, speedMetersPerSecond: speed,
-        speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: timestamp))
+    .reading(TravelReading(course: course, speed: speed, at: timestamp))
   }
 
   func testNativeHeaderShowsAndClearsItsCourse() throws {

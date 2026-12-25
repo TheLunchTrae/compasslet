@@ -93,7 +93,7 @@ final class CompassDiagnosticsTests: XCTestCase {
           .activity, kind: .updateRequested, matchingSession: oldSession, wall: 100, uptime: 100))
       if disable {
         try store.setEnabled(false)
-        XCTAssertNil(try store.recordingSession(.activity))
+        XCTAssertNil(store.recordingSession(.activity))
         try store.setEnabled(true)
       } else {
         try store.clear()

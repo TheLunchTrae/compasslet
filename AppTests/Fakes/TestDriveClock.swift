@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import Compass
 
 final class TestDriveClock: DriveClock {
@@ -35,6 +36,16 @@ final class TestDriveClock: DriveClock {
       next.fire()
     }
     now = date
+  }
+
+  func expectEnd(
+    of drive: DriveSessionController, justAfter limit: Date,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    run(until: limit)
+    #expect(drive.isDriving, sourceLocation: sourceLocation)
+    run(until: limit + 0.1)
+    #expect(!drive.isDriving, sourceLocation: sourceLocation)
   }
 
   nonisolated private static func earlier(_ first: Entry, _ second: Entry) -> Bool {

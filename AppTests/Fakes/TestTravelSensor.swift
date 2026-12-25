@@ -1,3 +1,4 @@
+import CompassCore
 import CoreLocation
 @testable import Compass
 
@@ -71,4 +72,12 @@ final class TestTravelSensor: TravelLocationSensor {
   }
 
   func stop() { stops += 1 }
+}
+
+extension TravelReading {
+  init(course: Double = 90, speed: Double = 10, at timestamp: Date) {
+    self.init(
+      courseDegrees: course, courseAccuracyDegrees: 2, speedMetersPerSecond: speed,
+      speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: timestamp)
+  }
 }
