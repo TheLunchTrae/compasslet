@@ -114,7 +114,6 @@ protocol ShortcutDrive: AnyObject {
   var isDriving: Bool { get }
   var compactStatus: DriveSessionController.CompactStatus { get }
   var setupStatus: DriveSessionController.SetupStatus { get }
-  var isAwaitingTheCar: Bool { get }
   var carWaitDelay: TimeInterval? { get }
   var readsMotion: Bool { get }
   var hasLiveActivity: Bool { get }
@@ -145,8 +144,7 @@ enum LiveActivityShortcut {
     _ drive: some ShortcutDrive, carWait: TimeInterval, canContinueInForeground: Bool,
     waitingUpTo timeout: Duration, continueInForeground: @MainActor () async throws -> Void
   ) async -> StartOutcome {
-    let wasRunning =
-      drive.isDriving && (drive.compactStatus == .active || drive.compactStatus == .starting)
+    let wasRunning = drive.compactStatus == .active || drive.compactStatus == .starting
     await drive.startLiveActivity(carWait: carWait)
     guard !wasRunning || !drive.isDriving else { return .alreadyRunning }
     if canContinueInForeground, await drive.needsForegroundStart(waitingUpTo: timeout),
@@ -184,7 +182,7 @@ enum LiveActivityShortcut {
     guard drive.isDriving, drive.compactStatus != .unavailable else { return .couldNotStart }
     // Read when the run ends, since the car can come or go while it runs. A drive whose car left
     // during the run ends on Auto-Stop, which the wait would misstate.
-    guard drive.isAwaitingTheCar, let wait = drive.carWaitDelay else { return .started }
+    guard let wait = drive.carWaitDelay else { return .started }
     // Motion only lengthens a stop in a vehicle to the allowance, which a longer wait covers.
     return drive.readsMotion && wait < DriveSessionController.vehicleStopAllowance
       ? .startedWithoutCarPlayReadingMotion : .startedWithoutCarPlay(wait)
@@ -201,17 +199,10 @@ extension LiveActivityShortcut.StartOutcome {
       "Allow precise location for Compasslet in the Settings app, then try again."
     case .couldNotStart:
       "The Live Activity couldn’t start. Make sure Live Activities are allowed for Compasslet in the Settings app."
+    case .startedWithoutCarPlay(60):
+      "Live Activity started. It ends after a minute without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
     case .startedWithoutCarPlay(let wait):
-      switch ShortcutCarWait.allCases.first(where: { $0.delay == wait }) {
-      case .oneMinute:
-        "Live Activity started. It ends after a minute without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
-      case .fiveMinutes:
-        "Live Activity started. It ends after 5 minutes without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
-      case .fifteenMinutes:
-        "Live Activity started. It ends after 15 minutes without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
-      case nil:
-        "Live Activity started. It ends soon after you stop driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
-      }
+      "Live Activity started. It ends after \(String(Int(wait / 60))) minutes without driving. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
     case .startedWithoutCarPlayReadingMotion:
       "Live Activity started. It ends after a minute without driving, or 5 minutes if you’re stopped in a vehicle. If you open Compasslet on CarPlay or something plays through the car, Auto-Stop applies instead."
     case .started: "Live Activity started."

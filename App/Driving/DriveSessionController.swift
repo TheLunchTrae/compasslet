@@ -27,12 +27,9 @@ final class SystemDriveClock: DriveClock {
 
   func timer(at date: Date, _ fire: @escaping @MainActor () -> Void) -> DriveTimer {
     // Measured now, so the time the task takes to start doesn't lengthen the wait.
-    let delay = date.timeIntervalSinceNow
+    let delay = max(0, date.timeIntervalSinceNow)
     let task = Task { @MainActor in
-      guard delay.isFinite else { return }
-      if delay > 0 {
-        do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-      }
+      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
       guard !Task.isCancelled else { return }
       fire()
     }
@@ -94,11 +91,6 @@ final class DriveSessionController {
     /// from the background while access is still undecided does (`phoneEnteredBackground`).
     case asked
   }
-  /// Whether a drive reads the phone's motion activity, and what that last showed.
-  private enum MotionReading: Equatable {
-    case unread
-    case read(VehicleMotion)
-  }
   /// No drive, or one drive. `liveActivityFailed` records that the last start ended because its
   /// Live Activity couldn't start, and without CarPlay nothing else would show the drive.
   private enum State {
@@ -128,14 +120,10 @@ final class DriveSessionController {
     /// When Compasslet's CarPlay scene disconnected while car audio still showed the car, until
     /// the scene connects again.
     var sceneDisconnectedAt: Date?
-    /// Whether the drive reads motion activity, and what it last showed.
-    var motionReading = MotionReading.unread
-    var readsMotion: Bool { motionReading != .unread }
-    /// What motion last showed: `unknown` while it isn't read.
-    var motion: VehicleMotion {
-      if case .read(let motion) = motionReading { return motion }
-      return .unknown
-    }
+    /// What motion activity last showed, or nil while the drive doesn't read it.
+    var motionReading: VehicleMotion?
+    var readsMotion: Bool { motionReading != nil }
+    var motion: VehicleMotion { motionReading ?? .unknown }
     /// Readings while Compasslet is active on CarPlay don't clear it: they don't show that location
     /// keeps running once the scene resigns.
     var notInUseReportedAt: Date?
@@ -150,14 +138,6 @@ final class DriveSessionController {
     var deadlineDate: Date?
 
     init(startedAt: Date) { self.startedAt = startedAt }
-
-    func cancelTimers() {
-      heartbeat?.cancel()
-      heartbeat = nil
-      deadline?.cancel()
-      deadline = nil
-      deadlineDate = nil
-    }
   }
 
   private(set) var presentation = TravelPresentation(sample: nil, status: .unavailable)
@@ -171,14 +151,8 @@ final class DriveSessionController {
 
   var isDriving: Bool { current != nil }
 
-  /// Whether the drive, or the latest start of its Live Activity, came away from the car, which
-  /// hasn't shown since, so the drive ends once the start window passes without driving unless
-  /// CarPlay or car audio connects. Shortcuts read it, not views.
-  var isAwaitingTheCar: Bool {
-    guard let session = current, case .awaited = session.car else { return false }
-    return true
-  }
-
+  /// How long the drive waits for the car that it, or the latest start of its Live Activity, came
+  /// away from, or nil once the car has shown. Shortcuts read it, not views.
   var carWaitDelay: TimeInterval? {
     guard let session = current, case .awaited(_, let limit) = session.car else { return nil }
     return limit
@@ -254,9 +228,6 @@ final class DriveSessionController {
   @ObservationIgnored private var requestedPermission = false
   @ObservationIgnored private var preparation: Task<Void, Never>?
   @ObservationIgnored private var ending: Task<Void, Never>?
-  /// Wakes `needsForegroundStart` on each sensor event, CarPlay connection and drive end, so it
-  /// checks again what it waits for.
-  private let changes = ChangeSignal()
 
   init(
     sensor: any TravelLocationSensor, activity: any CompassActivityPresenting,
@@ -278,12 +249,6 @@ final class DriveSessionController {
     refreshSetupStatus()
     refreshMotionAccess()
     observeAuthorization()
-  }
-
-  isolated deinit {
-    current?.cancelTimers()
-    sensor.stop()
-    if current?.readsMotion == true { motionSensor?.stop() }
   }
 
   private var current: DriveSession? {
@@ -338,12 +303,9 @@ final class DriveSessionController {
   /// prompt closed without an answer because the app left the foreground.
   func askForLocationPermission() {
     refreshSetupStatus()
-    guard setupStatus == .permissionRequired, sensor.authorization == .notDetermined else {
-      return
-    }
+    guard setupStatus == .permissionRequired else { return }
     requestedPermission = true
     sensor.requestAuthorization()
-    refreshSetupStatus()
   }
 
   /// Asks for Motion & Fitness access, once location is allowed, while access is undecided. A
@@ -380,15 +342,13 @@ final class DriveSessionController {
   }
 
   private func refreshMotionAccess() {
-    let access = motionSensor.flatMap { $0.isAvailable ? $0.authorization : nil }
-    if motionAccess != access { motionAccess = access }
+    motionAccess = motionSensor.flatMap { $0.isAvailable ? $0.authorization : nil }
   }
 
   func carPlayConnected() {
     isCarPlayConnected = true
     current?.car = .present
     current?.sceneDisconnectedAt = nil
-    changes.signal()
   }
 
   func carAudioChanged(connected: Bool) {
@@ -412,10 +372,7 @@ final class DriveSessionController {
     clearNotInUse()
     await prepare()
     refreshSetupStatus()
-    guard active, !suppressed, !isDriving else { return }
-    guard setupStatus == .ready else {
-      return
-    }
+    guard active, !suppressed, !isDriving, setupStatus == .ready else { return }
     await beginDrive()
   }
 
@@ -435,7 +392,7 @@ final class DriveSessionController {
       await beginDrive(carWait: carWait)
       return
     }
-    guard session.liveActivity == .dismissed || session.liveActivity == .unavailable else {
+    guard !session.liveActivity.isRunning else {
       awaitCarLonger(session, carWait: carWait)
       return
     }
@@ -578,11 +535,7 @@ final class DriveSessionController {
         || (session.hasReceivedReading && clock.now - start >= .seconds(1))
     }
     while session === current, !isCarPlayConnected, !settled(), clock.now - start < timeout {
-      guard !Task.isCancelled else { return false }
-      // Wakes on the next change, or when the second after a reading or the timeout ends.
-      let wait = session.hasReceivedReading ? min(timeout, .seconds(1)) : timeout
-      await changes.wait(until: start + wait)
-      guard !Task.isCancelled else { return false }
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return false }
     }
     guard session === current, !isCarPlayConnected else { return false }
     return session.notInUseReport.needsForeground || !session.hasReceivedReading
@@ -603,10 +556,7 @@ final class DriveSessionController {
 
   private func refreshSetupStatus() {
     if sensor.authorization != .notDetermined { requestedPermission = false }
-    let status = SetupStatus(sensor: sensor)
-    // It refreshes throughout a drive, so set it only when it changes, or each refresh would redraw
-    // the views that show it.
-    if setupStatus != status { setupStatus = status }
+    setupStatus = SetupStatus(sensor: sensor)
   }
 
   /// Whether the drive should ask iOS about location access again: `accessCheckInterval` after it
@@ -699,7 +649,6 @@ final class DriveSessionController {
       }
       armDeadline(for: session)
     }
-    changes.signal()
   }
 
   private func publish(_ value: TravelPresentation, for session: DriveSession) {
@@ -710,10 +659,8 @@ final class DriveSessionController {
   private func setLiveActivity(_ status: LiveActivityStatus, for session: DriveSession) {
     session.liveActivity = status
     // The session isn't observable, so setting the state again tells views the status changed.
-    if session === current {
-      state = .driving(session)
-      refreshMotion(for: session)
-    }
+    state = .driving(session)
+    refreshMotion(for: session)
   }
 
   private func refreshMotion(for session: DriveSession) {
@@ -723,7 +670,7 @@ final class DriveSessionController {
       && motionSensor.authorization == .authorized
     guard wanted != session.readsMotion else { return }
     if wanted {
-      session.motionReading = .read(.unknown)
+      session.motionReading = .unknown
       motionSensor.receive = { [weak self, weak session] activity in
         guard let self, let session else { return }
         self.receiveMotion(activity, for: session)
@@ -732,13 +679,13 @@ final class DriveSessionController {
     } else {
       stopReadingMotion(for: session)
       // The limit goes back to what it is without motion, which can be sooner.
-      if session === current { armDeadline(for: session) }
+      armDeadline(for: session)
     }
   }
 
   private func stopReadingMotion(for session: DriveSession) {
     guard session.readsMotion else { return }
-    session.motionReading = .unread
+    session.motionReading = nil
     motionSensor?.stop()
     motionSensor?.receive = nil
   }
@@ -753,13 +700,13 @@ final class DriveSessionController {
   private func setMotion(_ motion: VehicleMotion, for session: DriveSession) {
     let previous = session.motion
     guard session.readsMotion, motion != previous else { return }
-    session.motionReading = .read(motion)
+    session.motionReading = motion
     if motion.isInVehicle, !previous.isInVehicle {
       countCarAbsenceFromNow(for: session, drivingShows: false)
     }
     // Leaving the vehicle ends its stop allowance, which can bring the end earlier than the timer
     // already set, though never sooner than the absence's own limit.
-    if session === current { armDeadline(for: session) }
+    armDeadline(for: session)
   }
 
   /// Sets the next beat an interval after now, so each gap is at least the interval and a late
@@ -882,7 +829,7 @@ final class DriveSessionController {
     default: break
     }
     if case .onFoot(let since) = session.motion, since > now {
-      session.motionReading = .read(.onFoot(since: now))
+      session.motionReading = .onFoot(since: now)
     }
     if let since = session.notInUseSince, since > now { session.notInUseSince = now }
     if let reportedAt = session.notInUseReportedAt, reportedAt > now {
@@ -947,10 +894,8 @@ final class DriveSessionController {
   private func stopDrive(liveActivityFailed: Bool = false) -> Task<Void, Never>? {
     guard let session = current else { return nil }
     state = .idle(liveActivityFailed: liveActivityFailed)
-    session.cancelTimers()
-    // The background time keeps the app running until the Live Activity has ended.
-    let releaseBackgroundTime = session.releaseBackgroundTime
-    session.releaseBackgroundTime = nil
+    session.heartbeat?.cancel()
+    session.deadline?.cancel()
     sensor.stop()
     stopReadingMotion(for: session)
     observeAuthorization()
@@ -959,10 +904,10 @@ final class DriveSessionController {
     let ended = activity.end()
     let task = Task { @MainActor in
       await ended.value
-      releaseBackgroundTime?()
+      // The background time keeps the app running until the Live Activity has ended.
+      session.releaseBackgroundTime?()
     }
     ending = task
-    changes.signal()
     return task
   }
 

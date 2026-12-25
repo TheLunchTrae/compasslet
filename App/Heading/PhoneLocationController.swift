@@ -51,8 +51,6 @@ final class DevicePhoneLocationSensor: NSObject, PhoneLocationSensor,
     manager = nil
   }
 
-  isolated deinit { manager?.stopUpdatingLocation() }
-
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     guard manager === authorizationManager || manager === self.manager else { return }
     receive?(.authorizationChanged)
@@ -100,11 +98,6 @@ final class ApplePhoneCityLookup: PhoneCityLookup {
     task = nil
     request = nil
   }
-
-  isolated deinit {
-    task?.cancel()
-    request?.cancel()
-  }
 }
 
 @MainActor @Observable
@@ -141,11 +134,6 @@ final class PhoneLocationController {
     self.cityLookup = cityLookup
     self.now = now
     sensor.receive = { [weak self] event in self?.receive(event) }
-  }
-
-  isolated deinit {
-    sensor.stop()
-    cityLookup.cancel()
   }
 
   var elevation: Double? {

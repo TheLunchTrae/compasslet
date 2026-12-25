@@ -21,6 +21,8 @@ private let setupCases: [SetupCase] = [
   SetupCase(authorization: .restricted, expected: .restricted),
   SetupCase(precise: false, expected: .preciseLocationRequired),
   // An earlier check wins over every later one that also fails.
+  SetupCase(services: false, authorization: .notDetermined, expected: .servicesDisabled),
+  SetupCase(services: false, authorization: .restricted, expected: .servicesDisabled),
   SetupCase(
     services: false, available: false, authorization: .denied, precise: false,
     expected: .servicesDisabled),
@@ -33,21 +35,12 @@ private let setupCases: [SetupCase] = [
 
 @MainActor
 struct SetupStatusTests {
-  private func status(
-    services: Bool, available: Bool, authorization: TravelAuthorization, precise: Bool
-  ) -> DriveSessionController.SetupStatus {
-    let sensor = TestTravelSensor(
-      authorization: authorization, fullAccuracy: precise, servicesEnabled: services,
-      available: available)
-    return DriveSessionController.SetupStatus(sensor: sensor)
-  }
-
   @Test(arguments: setupCases)
   func derivesTheFirstFailingCheck(_ setup: SetupCase) {
-    let derived = status(
-      services: setup.services, available: setup.available, authorization: setup.authorization,
-      precise: setup.precise)
-    #expect(derived == setup.expected)
+    let sensor = TestTravelSensor(
+      authorization: setup.authorization, fullAccuracy: setup.precise,
+      servicesEnabled: setup.services, available: setup.available)
+    #expect(DriveSessionController.SetupStatus(sensor: sensor) == setup.expected)
   }
 
   /// Asking whether Location Services is on blocks the main thread, so a check asks only when the
@@ -57,13 +50,6 @@ struct SetupStatusTests {
     let sensor = TestTravelSensor(authorization: authorization)
     _ = DriveSessionController.SetupStatus(sensor: sensor)
     #expect(sensor.servicesEnabledReads == (authorization == .authorized ? 0 : 1))
-  }
-
-  @Test(arguments: [TravelAuthorization.notDetermined, .authorized, .denied, .restricted])
-  func locationServicesOffIsReportedWhateverTheAppsAccess(_ authorization: TravelAuthorization) {
-    let derived = status(
-      services: false, available: true, authorization: authorization, precise: true)
-    #expect(derived == .servicesDisabled)
   }
 
   /// A drive asks nothing about Location Services while it has access, and losing location ends
@@ -76,11 +62,7 @@ struct SetupStatusTests {
       autoStop: { .oneMinute })
     await controller.startLiveActivity()
     for _ in 0..<60 {
-      sensor.receive?(
-        .reading(
-          TravelReading(
-            courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
-            speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: clock.now)))
+      sensor.receive?(.reading(TravelReading(at: clock.now)))
       clock.run(until: clock.now + 1)
     }
     #expect(controller.isDriving)
@@ -106,12 +88,7 @@ struct SetupStatusTests {
     await controller.startLiveActivity()
     func drive(for seconds: Int) {
       for _ in 0..<seconds where controller.isDriving {
-        sensor.receive?(
-          .reading(
-            TravelReading(
-              courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
-              speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5,
-              timestamp: clock.now - delay)))
+        sensor.receive?(.reading(TravelReading(at: clock.now - delay)))
         clock.run(until: clock.now + 1)
       }
     }

@@ -39,8 +39,6 @@ final class CompassActivityController: CompassActivityPresenting {
   private var lastWrite: Date?
   private var operation: Task<Void, Never>?
   private var appearance: AppearanceValues
-  /// Rewrites the activity when the appearance preferences change.
-  private var appearanceObservation: Task<Void, Never>?
   /// What the card shows. Its bearing is kept through stops until a changed reading or a clear.
   private var lastContent: CompassActivityAttributes.ContentState?
   private var pendingPresentation: TravelPresentation?
@@ -114,7 +112,7 @@ final class CompassActivityController: CompassActivityPresenting {
     let changes = Observations { @MainActor in
       appearanceStore.preferences.values(for: .activity)
     }
-    appearanceObservation = Task { [weak self] in
+    Task { [weak self] in
       // The first value is the one read above, unless it has changed since.
       var last = initial
       for await value in changes where value != last {
@@ -125,18 +123,12 @@ final class CompassActivityController: CompassActivityPresenting {
     }
   }
 
-  isolated deinit {
-    appearanceObservation?.cancel()
-    heldReadingTimer?.cancel()
-  }
-
   func start() async throws {
     guard handle == nil else { return }
     guard !starting, system.enabled else { throw Failure.unavailable }
     starting = true
-    // A new activity has no retained reading to clear or replace.
+    // A new activity has no retained reading to clear.
     pendingInvalidation = false
-    heldReading = nil
     let token = generation
     let previous = operation
     let requesting = Task { @MainActor [weak self] in
@@ -168,10 +160,7 @@ final class CompassActivityController: CompassActivityPresenting {
       if initial.appearance != appearance { await rewrite(on: created) }
       await drain()
     } catch {
-      if generation == token {
-        starting = false
-        pendingPresentation = nil
-      }
+      if generation == token { starting = false }
       throw error
     }
   }
@@ -179,6 +168,11 @@ final class CompassActivityController: CompassActivityPresenting {
   /// The user or the system ended the activity, so nothing queued for it is written.
   private func dismissed(_ token: UUID) {
     guard generation == token else { return }
+    forgetActivity()
+    onDismiss?()
+  }
+
+  private func forgetActivity() {
     generation = UUID()
     handle = nil
     lastContent = nil
@@ -188,7 +182,6 @@ final class CompassActivityController: CompassActivityPresenting {
     heldReading = nil
     pendingPresentation = nil
     pendingInvalidation = false
-    onDismiss?()
   }
 
   /// The limit on changed readings unless a lower update frequency is chosen.
@@ -283,7 +276,7 @@ final class CompassActivityController: CompassActivityPresenting {
     // such as one dated ahead of the clock, clears the reading.
     let expiredTravelSample = presentation.sample?.hasExpired(at: date) ?? false
     if content.bearing == nil, retainingReading, lastContent?.bearing != nil,
-      (presentation.status != .usable || expiredTravelSample), presentation.status != .waiting
+      presentation.status != .usable || expiredTravelSample
     {
       return
     }
@@ -295,7 +288,8 @@ final class CompassActivityController: CompassActivityPresenting {
     }
     if let bearing = content.bearing {
       if let retained = lastContent?.bearing.flatMap(CompassAngle.init(degrees:)),
-        let current = CompassAngle(degrees: bearing), Self.sameReading(retained, current)
+        let current = CompassAngle(degrees: bearing),
+        retained.roundedDegrees == current.roundedDegrees
       {
         // Back to the direction shown, so a reading held to replace it is older than this one.
         heldReading = nil
@@ -382,9 +376,7 @@ final class CompassActivityController: CompassActivityPresenting {
     }
     guard let lastWrite else { return }
     let wait = max(Self.shortestRenewalInterval, repeatWait(after: lastWrite))
-    guard date.timeIntervalSince1970.isFinite,
-      !(0..<wait).contains(date.timeIntervalSince(lastWrite))
-    else { return }
+    guard !(0..<wait).contains(date.timeIntervalSince(lastWrite)) else { return }
     // Set now, so the ticks before the queued write runs don't queue more.
     self.lastWrite = date
     rewriteLastContent()
@@ -423,18 +415,9 @@ final class CompassActivityController: CompassActivityPresenting {
 
   @discardableResult
   func end() -> Task<Void, Never> {
-    generation = UUID()
-    starting = false
-    lastUsableWrite = nil
-    lastWrite = nil
-    heldReading = nil
-    pendingPresentation = nil
-    pendingInvalidation = false
     let owned = handle
-    handle = nil
-    lastContent = nil
-    observeDiagnostics(false)
-    owned?.onDismiss = nil
+    forgetActivity()
+    starting = false
     let system = system
     return enqueue {
       let finalState = CompassActivityAttributes.ContentState(bearing: nil, status: .unavailable)
@@ -460,19 +443,9 @@ final class CompassActivityController: CompassActivityPresenting {
   {
     var content = content
     let date = now()
-    guard date.timeIntervalSince1970.isFinite else {
-      content.expiry = nil
-      return content
-    }
     content.expiry = date.addingTimeInterval(Self.staleInterval)
     lastWrite = date
     return content
-  }
-
-  /// Whether two angles render the same rounded degrees and the same cardinal direction.
-  static func sameReading(_ first: CompassAngle, _ second: CompassAngle) -> Bool {
-    first.roundedDegrees == second.roundedDegrees
-      && CompassPoint(angle: first) == CompassPoint(angle: second)
   }
 
   static func content(_ presentation: TravelPresentation, now: Date)
@@ -529,7 +502,6 @@ private final class LocalCompassActivityHandle: CompassActivityHandle {
     activityID = activity.id
     observer = Task { @MainActor [weak self] in
       for await state in activity.activityStateUpdates {
-        guard !Task.isCancelled else { return }
         if state == .dismissed || state == .ended { self?.onDismiss?(); return }
       }
     }
@@ -540,7 +512,6 @@ private final class LocalCompassActivityHandle: CompassActivityHandle {
   }
   func end(_ finalState: CompassActivityAttributes.ContentState) async {
     observer?.cancel()
-    onDismiss = nil
     await Self.end(activityID: activityID, finalState: finalState)
   }
 
@@ -559,7 +530,7 @@ private final class LocalCompassActivityHandle: CompassActivityHandle {
       content.debugUpdateTime = Date()
     }
     let diagnostics = CompassDiagnostics.shared
-    let recordingSession = try? diagnostics?.recordingSession(.activity)
+    let recordingSession = diagnostics?.recordingSession(.activity)
     if let recordingSession {
       _ = try? diagnostics?.record(
         .activity, kind: .updateRequested, matchingSession: recordingSession)
