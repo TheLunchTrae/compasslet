@@ -1,6 +1,7 @@
 """Execute the real CLI boundary with an offline HTTP transport and ephemeral key."""
 import base64
 import contextlib
+from functools import partial
 import io
 import json
 import os
@@ -30,7 +31,7 @@ class MetadataCLITests(unittest.TestCase):
         self.private = key.read_bytes()
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=Test', '-c',
-                        'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'fixture'], check=True)
+                        'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'fixture'], check=True)
         self.sha = subprocess.check_output(['git', '-C', str(self.root), 'rev-parse', 'HEAD']).decode().strip()
         self.env = {
             'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
@@ -58,6 +59,7 @@ class MetadataCLITests(unittest.TestCase):
                 patch.object(metadata, 'ROOT', self.root), \
                 patch.object(metadata, 'Token', side_effect=self.token), \
                 patch.object(metadata, 'build_opener', return_value=self.apple), \
+                patch.object(metadata, 'sync', partial(metadata.sync, sleep=lambda _: None)), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             result = metadata.main()
         self.assertTrue(all(not p.exists() for p in self.paths))

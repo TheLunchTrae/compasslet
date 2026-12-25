@@ -941,7 +941,8 @@ final class DriveSessionController {
       let graceEnd = min(
         leftAt.addingTimeInterval(Self.onFootGrace),
         inVehicle.since.addingTimeInterval(inVehicle.limit))
-      guard graceEnd > absence.since.addingTimeInterval(absence.limit) else { return absence }
+      let absenceEnd = absence.since.addingTimeInterval(absence.limit)
+      guard graceEnd > max(leftAt, absenceEnd) else { return absence }
       return (since: leftAt, limit: graceEnd.timeIntervalSince(leftAt))
     }
   }
