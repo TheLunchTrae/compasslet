@@ -1037,37 +1037,196 @@ struct CompassActivityControllerTests {
     await controller.end().value
   }
 
-  @Test func theStandardUpdateFrequencyPassesOverAReadingThatComesTooSoon() async throws {
+  @Test(arguments: [1.0, 5, 15])
+  func aReadingThatComesEarlyIsWrittenWhenItsIntervalEnds(_ interval: TimeInterval) async throws {
     let system = TestActivitySystem()
-    var time = Date(timeIntervalSince1970: 100)
-    let controller = CompassActivityController(system: system, now: { time })
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer, refreshInterval: { interval })
     try await controller.start()
-    await controller.showAndWait(travel(42, at: time))
-    time += 0.5
-    await controller.showAndWait(travel(90, at: time))
-    // As before the update frequency setting: nothing holds the reading for a later write.
-    time += 1
+    await controller.showAndWait(travel(42, at: start))
+    clock.now = start + interval - 0.001
+    await controller.showAndWait(travel(90, at: clock.now))
+    #expect(system.handle.updates.map(\.bearing) == [42])
+    #expect(clock.pending == [start + interval])
+    // The car stops right after the turn: no later reading or renewal corrects the card.
+    clock.run(until: start + interval)
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42, 90])
+    #expect(system.handle.updates.last?.sampleTime == start + interval - 0.001)
+    #expect(clock.pending.isEmpty)
+    await controller.end().value
+  }
+
+  @Test func changedReadingsUnderASecondApartAreWrittenASecondApart() async throws {
+    let system = TestActivitySystem()
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer)
+    try await controller.start()
+    let start = clock.now
+    for reading in 0...10 {
+      let arrival = start + 0.95 * Double(reading)
+      // Each wait ends at its own time, before the reading that follows it.
+      while let waitEnd = clock.pending.first, waitEnd <= arrival {
+        clock.run(until: waitEnd)
+        await controller.waitForPendingOperations()
+      }
+      clock.now = arrival
+      if reading < 10 { await controller.showAndWait(travel(Double(reading) * 30, at: arrival)) }
+    }
+    #expect(system.handle.updates.map(\.bearing) == [0, 30, 60, 90, 120, 150, 180, 210, 240, 270])
+    let writes = system.handle.updates.compactMap(\.expiry)
+    #expect(zip(writes, writes.dropFirst()).allSatisfy { $1.timeIntervalSince($0) >= 1 })
+    await controller.end().value
+  }
+
+  @Test func onlyTheNewestEarlyReadingWaitsAndOnlyOneWaitIsPending() async throws {
+    let system = TestActivitySystem()
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer)
+    try await controller.start()
+    await controller.showAndWait(travel(42, at: start))
+    for (after, bearing) in [(0.3, 90.0), (0.6, 180), (0.9, 270)] {
+      clock.now = start + after
+      await controller.showAndWait(travel(bearing, at: clock.now))
+      #expect(clock.pending == [start + 1])
+    }
+    clock.run(until: start + 1)
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42, 270])
+    await controller.end().value
+  }
+
+  @Test(arguments: ["return", "clear", "end", "dismissal"])
+  func nothingWaitsOnceAnEarlyReadingIsGivenUp(_ ending: String) async throws {
+    let system = TestActivitySystem()
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer)
+    try await controller.start()
+    await controller.showAndWait(travel(42, at: start))
+    clock.now = start + 0.5
+    await controller.showAndWait(travel(90, at: clock.now))
+    #expect(clock.pending.count == 1)
+    clock.now = start + 0.7
+    switch ending {
+    case "return": await controller.showAndWait(travel(42, at: clock.now))
+    case "clear": await controller.invalidateAndWait()
+    case "end": await controller.end().value
+    default: system.handle.onDismiss?()
+    }
+    #expect(clock.pending.isEmpty)
+    clock.run(until: start + 2)
+    await controller.waitForPendingOperations()
+    #expect(!system.handle.updates.contains { $0.bearing == 90 })
+    await controller.end().value
+  }
+
+  @Test func aWaitThatEndsLateWritesThenAndStartsTheNextIntervalThere() async throws {
+    let system = TestActivitySystem()
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer)
+    try await controller.start()
+    await controller.showAndWait(travel(42, at: start))
+    clock.now = start + 0.9
+    await controller.showAndWait(travel(90, at: clock.now))
+    clock.now = start + 1.2
+    clock.fireDue()
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42, 90])
+    clock.now = start + 2.1
+    await controller.showAndWait(travel(180, at: clock.now))
+    #expect(system.handle.updates.map(\.bearing) == [42, 90])
+    #expect(clock.pending == [start + 2.2])
+    await controller.end().value
+  }
+
+  @Test func anEarlyReadingIsPassedOverWhenTheAppWasSuspendedWhileItWaited() async throws {
+    let system = TestActivitySystem()
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer)
+    try await controller.start()
+    await controller.showAndWait(travel(42, at: start))
+    clock.now = start + 0.5
+    await controller.showAndWait(travel(90, at: clock.now))
+    clock.now = start + 0.5 + 1 + CompassSample.travelLifetime + 0.1
+    clock.fireDue()
+    await controller.waitForPendingOperations()
     controller.renew()
     await controller.waitForPendingOperations()
     #expect(system.handle.updates.map(\.bearing) == [42])
     await controller.end().value
   }
 
-  @Test func theStandardUpdateFrequencyWritesReadingsThatComeSlightlyUnderASecondApart()
+  @Test func aClockSetBackWhileAnEarlyReadingWaitsShowsTheNextReadingAtOnce() async throws {
+    let system = TestActivitySystem()
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer)
+    try await controller.start()
+    await controller.showAndWait(travel(42, at: start))
+    clock.now = start + 0.5
+    await controller.showAndWait(travel(90, at: clock.now))
+    clock.now = start - 30
+    await controller.showAndWait(travel(180, at: clock.now))
+    #expect(system.handle.updates.map(\.bearing) == [42, 180])
+    #expect(clock.pending.isEmpty)
+    await controller.end().value
+  }
+
+  @Test func aLowerUpdateFrequencyChosenWhileAnEarlyReadingWaitsKeepsItForItsOwnInterval()
     async throws
   {
     let system = TestActivitySystem()
-    var time = Date(timeIntervalSince1970: 100)
-    let controller = CompassActivityController(system: system, now: { time })
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    var interval: TimeInterval = 1
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer, refreshInterval: { interval })
     try await controller.start()
-    for (gap, bearing) in [(0.0, 0.0), (0.95, 30), (1.1, 60), (0.8, 90)] {
-      time += gap
-      await controller.showAndWait(travel(bearing, at: time))
-    }
-    // The car stops right after the turn, so no later reading can correct the card.
-    time += 1
-    await controller.showAndWait(.init(sample: nil, status: .slow))
-    #expect(system.handle.updates.map(\.bearing) == [0, 30, 60, 90])
+    await controller.showAndWait(travel(42, at: start))
+    clock.now = start + 0.5
+    await controller.showAndWait(travel(90, at: clock.now))
+    interval = 5
+    clock.run(until: start + 4.9)
+    controller.renew()
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42])
+    clock.now = start + 5
+    controller.renew()
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42, 90])
+    await controller.end().value
+  }
+
+  @Test func anEarlyReadingIsWrittenWithTheAppearanceChosenWhileItWaited() async throws {
+    let system = TestActivitySystem()
+    let clock = TestDriveClock(now: Date(timeIntervalSince1970: 100))
+    let start = clock.now
+    let controller = CompassActivityController(
+      system: system, now: { clock.now }, timer: clock.timer)
+    try await controller.start()
+    await controller.showAndWait(travel(42, at: start))
+    clock.now = start + 0.5
+    await controller.showAndWait(travel(90, at: clock.now))
+    var appearance = AppearanceValues()
+    appearance.lastUpdated = .elapsed
+    await controller.updateAppearance(appearance)?.value
+    #expect(system.handle.updates.map(\.bearing) == [42, 42])
+    clock.run(until: start + 1)
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42, 42, 90])
+    #expect(system.handle.updates.last?.appearance == appearance.requiringReadout())
     await controller.end().value
   }
 
