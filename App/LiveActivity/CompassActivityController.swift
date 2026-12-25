@@ -67,6 +67,9 @@ final class CompassActivityController: CompassActivityPresenting {
   /// Whether Debug Mode is on, which adds each write's times to the card.
   private let showsDebugTimes: @MainActor () -> Bool
   private var lastWriteShowedDebugTimes = false
+  /// Whether the direction showing has been written more than once. iOS can drop an update and
+  /// doesn't say so, so a new direction is sent again before readings that repeat it are skipped.
+  private var directionWasRepeated = false
   /// Tells diagnostics whether an activity shows. The controller is the only writer of the
   /// `activity` surface's active-time clock, because it holds the activity: the clock runs from a
   /// successful request, through each renewal, until a dismissal or an end.
@@ -328,11 +331,12 @@ final class CompassActivityController: CompassActivityPresenting {
     heldReading = nil
     content.appearance = appearance
     lastContent = content
-    if let shown, Self.drawsSameCard(shown, content), !voiceOverRunning(), !showsDebugTimes(),
-      !lastWriteShowedDebugTimes
+    if let shown, directionWasRepeated, Self.drawsSameCard(shown, content), !voiceOverRunning(),
+      !showsDebugTimes(), !lastWriteShowedDebugTimes
     {
       return
     }
+    directionWasRepeated = shown.map { Self.drawsSameBearing($0, content) } ?? false
     await rewrite(on: handle)
   }
 
@@ -346,6 +350,7 @@ final class CompassActivityController: CompassActivityPresenting {
   @discardableResult
   func updateAppearance(_ value: AppearanceValues) -> Task<Void, Never>? {
     appearance = value.requiringReadout()
+    directionWasRepeated = false
     return rewriteLastContent()
   }
 
@@ -457,17 +462,23 @@ final class CompassActivityController: CompassActivityPresenting {
     _ first: CompassActivityAttributes.ContentState,
     _ second: CompassActivityAttributes.ContentState
   ) -> Bool {
-    let firstReading = CompassActivityReading(state: first, isStale: false)
-    let secondReading = CompassActivityReading(state: second, isStale: false)
-    guard firstReading.reading != nil, secondReading.reading != nil,
-      first.appearance == second.appearance, firstReading.bearing == secondReading.bearing,
+    guard drawsSameBearing(first, second), first.appearance == second.appearance,
       let firstTime = first.sampleTime, let secondTime = second.sampleTime
     else { return false }
-    return switch secondReading.appearance.lastUpdated {
+    return switch (second.appearance ?? AppearanceValues()).lastUpdated {
     case .hidden: true
     case .time: Calendar.current.isDate(firstTime, equalTo: secondTime, toGranularity: .minute)
     case .elapsed: false
     }
+  }
+
+  private static func drawsSameBearing(
+    _ first: CompassActivityAttributes.ContentState,
+    _ second: CompassActivityAttributes.ContentState
+  ) -> Bool {
+    let first = CompassActivityReading(state: first, isStale: false)
+    let second = CompassActivityReading(state: second, isStale: false)
+    return first.reading != nil && second.reading != nil && first.bearing == second.bearing
   }
 
   static func content(_ presentation: TravelPresentation, now: Date)
