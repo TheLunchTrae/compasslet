@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated December 23, 2026_
+_Last updated December 25, 2026_
 
 The Compasslet app does not collect personal information. It has no account,
 advertising, analytics or tracking, and the app sends no data to its developer, Trae
@@ -59,6 +59,10 @@ To show the nearest city, Compasslet asks Apple's map service for the place name
 current location. Apple handles that request under
 [Apple's Privacy Policy](https://www.apple.com/legal/privacy/). Trae Stevens does not
 receive it.
+
+Until the app closes, Compasslet remembers the last city it found and the place where it found
+it, so the city can show again when you return to the app nearby. Neither is saved.
+Compasslet forgets both when it finds location access or Precise Location turned off.
 
 ## Settings and Diagnostics
 

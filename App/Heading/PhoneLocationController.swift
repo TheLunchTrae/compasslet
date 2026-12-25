@@ -117,8 +117,9 @@ final class PhoneLocationController {
   private(set) var approximate = false
   private(set) var city: String?
   private let cityLookup: any PhoneCityLookup
+  @ObservationIgnored private var lastFoundCity: (name: String, place: CLLocation)?
   @ObservationIgnored private var cityToken: UUID?
-  @ObservationIgnored private var cityAnchor: CLLocation?
+  @ObservationIgnored private var cityLookupPlace: CLLocation?
   @ObservationIgnored private var lastCityAttempt: Date?
   private let sensor: any PhoneLocationSensor
   private let now: () -> Date
@@ -162,8 +163,7 @@ final class PhoneLocationController {
     active = false
     if acquiring { sensor.stop() }
     acquiring = false
-    cityToken = nil
-    cityLookup.cancel()
+    cancelCityLookup()
     if !preservingLastReading {
       clearLocation()
       approximate = false
@@ -195,7 +195,7 @@ final class PhoneLocationController {
   private func refreshAuthorization() {
     let allowed = active && sensor.authorized && sensor.servicesEnabled
     approximate = allowed && !sensor.precise
-    if !allowed || approximate { clearLocation() }
+    if !allowed || approximate { forgetLocation() }
     if allowed && !acquiring {
       acquiring = true
       sensor.start()
@@ -209,7 +209,7 @@ final class PhoneLocationController {
     guard active else {
       if case .authorizationChanged = event {
         approximate = sensor.authorized && sensor.servicesEnabled && !sensor.precise
-        if !sensor.authorized || !sensor.servicesEnabled || !sensor.precise { clearLocation() }
+        if !sensor.authorized || !sensor.servicesEnabled || !sensor.precise { forgetLocation() }
       }
       return
     }
@@ -227,36 +227,46 @@ final class PhoneLocationController {
     }
   }
 
+  private func forgetLocation() {
+    lastFoundCity = nil
+    clearLocation()
+  }
+
   private func clearLocation() {
     location = nil
     city = nil
-    cityAnchor = nil
+    cancelCityLookup()
+  }
+
+  private func cancelCityLookup() {
     cityToken = nil
+    cityLookupPlace = nil
     cityLookup.cancel()
   }
 
   private func updateCity(for fix: CLLocation) {
-    let moved = cityAnchor.map { fix.distance(from: $0) >= 500 } ?? true
-    if moved {
+    if let lastFoundCity, fix.distance(from: lastFoundCity.place) < 500 {
+      city = lastFoundCity.name
+    } else {
       city = nil
-      if cityToken != nil {
-        cityToken = nil
-        cityLookup.cancel()
-      }
     }
+    if let cityLookupPlace, fix.distance(from: cityLookupPlace) >= 500 { cancelCityLookup() }
     guard cityToken == nil else { return }
     let elapsed = lastCityAttempt.map { now().timeIntervalSince($0) } ?? .infinity
-    guard elapsed >= 60, moved || city == nil || elapsed >= 600 else { return }
+    guard elapsed >= (city == nil ? 60 : 600) else { return }
     let token = UUID()
     cityToken = token
-    cityAnchor = fix
+    cityLookupPlace = fix
     lastCityAttempt = now()
-    cityLookup.lookup(fix) { [weak self] city in
+    cityLookup.lookup(fix) { [weak self] foundCity in
       guard let self, self.active, self.cityToken == token,
         let current = self.location, current.distance(from: fix) < 500
       else { return }
       self.cityToken = nil
-      self.city = city
+      self.cityLookupPlace = nil
+      guard let foundCity else { return }
+      self.lastFoundCity = (foundCity, fix)
+      self.city = foundCity
     }
   }
 
