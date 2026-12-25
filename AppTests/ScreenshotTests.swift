@@ -588,10 +588,10 @@ final class ScreenshotTests: XCTestCase {
         headingSensor.receive?(
           .reading(degrees: heading.degrees, accuracy: heading.accuracy, timestamp: .now))
       }
-      headingController.stop(preservingLastReading: true)
+      headingController.stop()
       locationController.start()
       locationSensor.receive?(.location(TestPhoneLocationSensor.applePark(at: .now)))
-      locationController.stop(preservingLastReading: true)
+      locationController.stop()
     }
     return AnyView(
       CompassView(

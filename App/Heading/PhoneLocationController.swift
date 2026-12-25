@@ -135,30 +135,25 @@ final class PhoneLocationController {
     refreshAuthorization()
   }
 
-  func stop(preservingLastReading: Bool = false) {
-    if preservingLastReading {
-      // The reading outlasts the checks, so keep it only if access still holds now.
-      accessCheckedAt = nil
-      tick()
-    }
+  /// Keeps the last location, if it is still recent, to show while the app is inactive.
+  func stop() {
+    // The reading outlasts the checks, so keep it only if access still holds now.
+    accessCheckedAt = nil
+    tick()
     session = nil
     active = false
     if acquiring { sensor.stop() }
     acquiring = false
     cancelCityLookup()
-    if !preservingLastReading {
-      hideLocation()
-      approximate = false
-    }
   }
 
-  func run(preservingLastReadingOnStop: Bool = false) async {
+  func run() async {
     guard !Task.isCancelled else { return }
     let token = UUID()
     session = token
     start()
     defer {
-      if session == token { stop(preservingLastReading: preservingLastReadingOnStop) }
+      if session == token { stop() }
     }
     while !Task.isCancelled, session == token {
       tick()
