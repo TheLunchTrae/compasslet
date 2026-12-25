@@ -24,7 +24,7 @@ away from magnets, metal and electronics, and follow any calibration prompt.
 
 **CarPlay shows no direction.** Allow While Using location access with Precise Location
 on iPhone, then open Compasslet from the CarPlay launcher. CarPlay shows the direction
-you are travelling, so it updates once the car is moving.
+you are traveling, so it updates once the car is moving.
 
 **The Live Activity doesn't appear or doesn't end.** It starts when you open Compasslet on
 CarPlay and ends once the Auto-Stop time has passed after CarPlay disconnects (a minute
@@ -40,7 +40,7 @@ Activity is running. The same actions are in the Shortcuts app, and you can ask 
 Compasslet Live Activity". Starting it from Shortcuts or Siri usually doesn't open
 Compasslet, and it ends after the Start Live Activity action's Wait Time, 15 minutes by
 default, if Compasslet doesn't find CarPlay and you aren't driving. You can change the Wait
-Time on the action in the Shortcuts app. Travelling faster than about 10 mph (16 km/h) by
+Time on the action in the Shortcuts app. Traveling faster than about 10 mph (16 km/h) by
 other means, such as a train or bus, also keeps it running. Tap the stop button or run End
 Live Activity to end it.
 
