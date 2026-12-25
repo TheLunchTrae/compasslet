@@ -83,7 +83,7 @@ public struct TravelPresentation: Sendable, Equatable {
 
 /// Validates travel measurements and smooths usable true-north vehicle course.
 public struct TravelCourseFilter: Sendable {
-  /// Short of what a smooth swing of 3 degrees every 10 seconds puts to one side of the direction
+  /// One more than a smooth swing of 3 degrees every 10 seconds puts to one side of the direction
   /// shown, so that swing stays smoothed. A slower swing, or one that turns at a constant rate,
   /// does reach it and is followed.
   private static let readingsThatStartABend = 4
@@ -166,7 +166,8 @@ public struct TravelCourseFilter: Sendable {
   /// further from it than three times the readings' wobble and than a sideways GPS speed error of
   /// 0.75 m/s would put it: 1.5 degrees at highway speed, 8.5 at 5 m/s. It lasts while each
   /// reading turns further the same way. The two factors were set on simulated drives, not logged
-  /// ones: twice the wobble follows 5-degree swings, and 0.5 m/s follows 2-degree ones.
+  /// ones: twice the wobble follows swings of 5 degrees every 10 seconds, and 0.5 m/s follows 2
+  /// degrees every 12.
   private mutating func followsBend(to course: CompassAngle, metersPerSecond: Double) -> Bool {
     guard let previousShown, let previousCourse else { return false }
     let step = previousCourse.shortestDelta(to: course)
