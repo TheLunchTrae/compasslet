@@ -34,6 +34,11 @@ replacing any edits; re-running only an older run's failed draft job doesn't mov
 back. Test builds leave the draft alone. If the version is already published, or its
 tag already exists, the run leaves a warning and makes no draft.
 
+If a workflow file changes on `main` while Publish runs, GitHub can refuse the draft with an
+HTTP 403, and re-running the job won't help. The build is still uploaded, so create or edit the
+draft by hand: set its tag to `v<version>` and its target to the uploaded commit, generate its
+notes and end them with `**Build:** <build number> (<short commit>)`.
+
 Publishing the draft creates the version tag at the draft's commit. Before publishing,
 check that the build on the draft is the one Apple approved, since a release candidate
 uploaded after the submitted one moves the draft.
@@ -41,8 +46,9 @@ uploaded after the submitted one moves the draft.
 To include screenshots:
 
 1. Run the [Screenshots workflow](https://github.com/TheLunchTrae/compasslet/actions/workflows/screenshots.yml)
-   manually with its `ref` input set to the draft's commit, which its build line
-   shows as a short SHA. The version tag doesn't exist until the draft is published.
+   manually with its `ref` input set to the full SHA of the draft's commit, which the
+   Publish run's `release-draft` job prints. The short SHA on the draft's build line
+   doesn't work, and the version tag doesn't exist until the draft is published.
 2. Download the images from the run's `screenshots-run-<run number>` artifact.
    Images ending in `-part2`, `-part3` and so on show the rest of a screen that
    scrolls; leave them out, or set the run's `max-parts` input to 1 to capture only
@@ -57,12 +63,12 @@ while the release is still a draft.
 ## App Store listing screenshots
 
 Run the [Screenshots workflow](https://github.com/TheLunchTrae/compasslet/actions/workflows/screenshots.yml)
-manually with `set` set to `listing` and `ref` set to the commit being submitted.
-It captures the compass in light and dark on iPhone 17. Download
-`iphone-17-light-compass.png` and `iphone-17-dark-compass.png` from the run's
-`screenshots-run-<run number>` artifact (its `screenshots.json` describes the
-captures and isn't uploaded), then upload both to the version's iPhone screenshots
-in App Store Connect.
+manually with `set` set to `listing` and `ref` set to the full SHA of the commit being
+submitted. It captures the compass in light and dark on iPhone 17 and on both displays
+of iPhone Duo. Download `iphone-17-light-compass.png` and
+`iphone-17-dark-compass.png` from the run's `screenshots-run-<run number>` artifact
+(its `screenshots.json` describes the captures and isn't uploaded), then upload both to
+the version's iPhone screenshots in App Store Connect.
 
 Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 list one required iPhone size, iPhone with Dynamic Island (medium display), which
@@ -70,8 +76,8 @@ iPhone 17 is. The app is iPhone only, so no iPad screenshots are needed
 ([#309](https://github.com/TheLunchTrae/compasslet/issues/309)). Apple Watch
 ([#304](https://github.com/TheLunchTrae/compasslet/issues/304)) and iPhone Duo
 ([#305](https://github.com/TheLunchTrae/compasslet/issues/305)) screenshots are
-left out of the first release. Apple says iPhone Duo screenshots become required
-from April 2027 for apps built with the iOS 27.1 SDK or later.
+left out for now. Apple says iPhone Duo screenshots become required from April 2027
+for apps built with the iOS 27.1 SDK or later.
 
 ## Credentials and signing
 

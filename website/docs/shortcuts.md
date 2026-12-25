@@ -65,8 +65,8 @@ you to unlock your iPhone if it needs to.
 ## While You Drive
 
 - The Live Activity stays on while you drive and through stops shorter than the times below,
-  whether or not you open Compasslet on CarPlay. Dismissing it ends it unless Compasslet is
-  connected on CarPlay.
+  whether or not you open Compasslet on CarPlay. Dismissing it also stops location use unless
+  Compasslet is connected on CarPlay.
 - If your iPhone asks you to unlock it, unlock it when you're parked.
 - Compasslet finds CarPlay when you open it on CarPlay or something plays through the car. If
   it doesn't find CarPlay, a Live Activity started by Start Live Activity ends after the

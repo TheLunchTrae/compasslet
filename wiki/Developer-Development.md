@@ -88,10 +88,12 @@ invalid or older-than-five-second input clears the bearing. Reverse travel is
 travel direction, not vehicle orientation.
 
 The Live Activity retains the last valid travel sample through stops within the
-same drive. Explicit interruption clears it; disconnect, permission/service loss
-or the eight-hour limit clears and ends it. Dismissal removes only the activity
-for that drive. Changed readings update at most once per second; unchanged readings
-need no heartbeat. No prior-drive reading is restored.
+same drive. Explicit interruption clears it; permission/service loss or the
+eight-hour limit clears and ends it. After a disconnect, Auto-Stop decides when it
+ends. Dismissal also ends the drive unless Compasslet's CarPlay scene is connected.
+Changed readings update no more often than Update Frequency allows; after a minute
+without a write, the activity is renewed so it doesn't go stale. No prior-drive
+reading is restored.
 
 ## Storage
 
@@ -99,12 +101,13 @@ Appearance settings are saved in the `group.dev.lunchbox-labs.carplay-compass` A
 defaults suite. They hold the theme and one set of values each for the In-App Compass and
 the Live Activity. Earlier versions saved shared values under `global`, which a surface followed
 until it saved its own; `AppearancePreferences` reads those for a surface with no values of its
-own, and the next change saves the settings without them. Only the app reads and writes it; the Live Activity gets its appearance from the
-activity's content state, and diagnostics live in the app's Application Support. The first time
-the app opens its diagnostics store, it also deletes an older diagnostics folder from the group's
-container. The suite stays because moving to standard defaults would need a one-time migration of
-saved settings. The extension's App Group entitlement is unused but kept, since dropping it is a
-provisioning change best made alongside another entitlements change.
+own, and the next change saves the settings without them. The suite also holds the Live Activity's
+Update Frequency and Auto-Stop choices. Only the app reads and writes it; the Live Activity gets
+its appearance from the activity's content state, and diagnostics live in the app's Application
+Support. The first time the app opens its diagnostics store, it also deletes an older diagnostics
+folder from the group's container. The suite stays because moving to standard defaults would need a
+one-time migration of saved settings. The extension's App Group entitlement is unused but kept,
+since dropping it is a provisioning change best made alongside another entitlements change.
 
 Earlier versions also saved a summary of the car's CarPlay screen that nothing read, in the app's
 standard defaults. The app deletes it when its phone screen appears or its CarPlay scene connects,
