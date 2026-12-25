@@ -275,7 +275,7 @@ def main():
             finally:
                 cleanup()
         else:
-            raise ValueError('Usage: python3 scripts/testflight [cleanup]')
+            raise SigningError('Usage: python3 scripts/testflight [cleanup]')
     except Exception as error:
         # Never print exception text from subprocess, plist, JSON or credential decoding.
         detail = str(error) if isinstance(error, (SigningError, MetadataError)) else 'Review the build inputs and configuration.'

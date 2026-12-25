@@ -545,12 +545,13 @@ class CaptureRunTests(unittest.TestCase):
         self.assertLess(simulators.index("shutdown")[0], simulators.index("simctl", "boot")[1])
         self.assertEqual(len(manifest), 1)
 
-    def test_a_simulator_that_stops_twice_while_starting_ends_the_run(self):
+    def test_a_simulator_that_stops_twice_while_starting_is_shut_down_and_ends_the_run(self):
         simulators = FakeSimulators(requests=("settings-ax3",), failed_boots=2)
         with patch("sys.stderr"), self.assertRaises(subprocess.CalledProcessError):
             self.capture(simulators)
         self.assertEqual(simulators.index("test-without-building"), [])
-        self.assertEqual(simulators.commands[-1], ["xcrun", "simctl", "delete", "se-id"])
+        self.assertEqual(simulators.commands[-2:], [["xcrun", "simctl", "shutdown", "se-id"],
+                                                    ["xcrun", "simctl", "delete", "se-id"]])
 
     def test_the_hinge_tool_uses_the_selected_xcode_when_none_is_set(self):
         simulators = FakeSimulators(requests=("settings-ax3",), displays=2)

@@ -12,6 +12,12 @@ class ReleaseError(ValueError):
     """A fixed diagnostic safe to print; never carries response bodies or the token."""
 
 
+class FailedRequest(ReleaseError):
+    def __init__(self, status, method, path):
+        super().__init__('GitHub returned HTTP ' + str(status) + ' for ' + method + ' ' + path.split('?')[0] + '.')
+        self.status = status
+
+
 def require(condition, message):
     if not condition:
         raise ReleaseError(message)
@@ -33,10 +39,10 @@ class GitHub:
             with urlopen(request, timeout=30) as response:
                 return json.loads(response.read() or b'null')
         except HTTPError as error:
-            if error.code == 404:
+            error.close()
+            if error.code == 404 and method == 'GET':
                 return None
-            raise ReleaseError('GitHub returned HTTP ' + str(error.code) + ' for ' + method + ' ' +
-                               path.split('?')[0] + '.') from None
+            raise FailedRequest(error.code, method, path) from None
         except (URLError, TimeoutError, OSError):
             raise ReleaseError('Could not reach GitHub for ' + method + ' ' + path.split('?')[0] + '.') from None
 
@@ -82,14 +88,23 @@ def draft_release(github, version, build, sha, uploaded_now=True):
     notes = github.request('POST', '/releases/generate-notes', notes_request)
     require(isinstance(notes, dict) and isinstance(notes.get('body'), str),
             'GitHub returned unexpected release notes.')
-    body = notes['body'].rstrip() + '\n\n**Build:** ' + build + ' (' + sha[:7] + ')\n'
+    build_line = '**Build:** ' + build + ' (' + sha[:7] + ')'
+    body = notes['body'].rstrip() + '\n\n' + build_line + '\n'
     fields = {'tag_name': tag, 'target_commitish': sha, 'name': tag, 'body': body, 'draft': True}
-    if matches:
-        release = github.request('PATCH', '/releases/' + str(matches[0]['id']), fields)
-        action = 'Updated'
-    else:
-        release = github.request('POST', '/releases', fields)
-        action = 'Created'
+    try:
+        if matches:
+            release = github.request('PATCH', '/releases/' + str(matches[0]['id']), fields)
+            action = 'Updated'
+        else:
+            release = github.request('POST', '/releases', fields)
+            action = 'Created'
+    except FailedRequest as error:
+        if error.status not in (403, 404):
+            raise
+        raise ReleaseError(
+            str(error) + " GitHub can refuse this workflow's token when the workflow files on main have changed "
+            'since the uploaded commit. Edit the ' + tag + ' draft by hand, or create it: set its target to '
+            'commit ' + sha + ' and end its notes with this line:\n' + build_line) from None
     require(isinstance(release, dict) and release.get('draft') is True,
             'GitHub did not keep the release as a draft.')
     print(action + ' draft release ' + tag + ' for build ' + build + ' at ' + sha + '.')

@@ -405,10 +405,10 @@ struct StartShortcutAwayFromTheCarTests {
   /// wait again,
   /// whatever Auto-Stop is set to, and the drive still awaits the car.
   @Test(arguments: [LiveActivityAutoStop.oneMinute, .never])
-  func drivingAfterTheShortcutStartsItsWaitAgain(autoStop: LiveActivityAutoStop) async {
+  func drivingAfterTheShortcutStartsItsWaitAgain(autoStop: LiveActivityAutoStop) async throws {
     let drive = makeDrive(autoStop: autoStop)
     let shortcut = Task { await runStartShortcut(drive) }
-    while !drive.isDriving { await Task.yield() }
+    try await waitUntil { drive.isDriving }
     sensor.receive?(reading())
     #expect(await shortcut.value == .startedWithoutCarPlay(shortcutWait))
     clock.run(until: clock.now + 10 * 60)
@@ -451,12 +451,12 @@ struct StartShortcutAwayFromTheCarTests {
 
   /// A shorter Wait Time on the shortcut ends a parked start sooner, and each start uses the wait
   /// its own shortcut sets.
-  @Test func shortcutStartEndsAfterTheChosenWait() async {
+  @Test func shortcutStartEndsAfterTheChosenWait() async throws {
     let drive = makeDrive(autoStop: .oneMinute)
     for choice in [ShortcutCarWait.oneMinute, .fiveMinutes, .oneMinute] {
       let wait = choice.delay
       let shortcut = Task { await runStartShortcut(drive, carWait: choice) }
-      while !drive.isDriving { await Task.yield() }
+      try await waitUntil { drive.isDriving }
       let started = clock.now
       sensor.receive?(reading())
       #expect(await shortcut.value == .startedWithoutCarPlay(wait))
@@ -512,7 +512,9 @@ struct StartShortcutAwayFromTheCarTests {
   /// CarPlay disconnecting while the Live Activity starts again leaves the drive on Auto-Stop, so
   /// the shortcut doesn't announce the wait.
   @Test(arguments: [LiveActivityAutoStop.fiveMinutes, .never])
-  func carPlayDisconnectingDuringTheRestartKeepsAutoStop(autoStop: LiveActivityAutoStop) async {
+  func carPlayDisconnectingDuringTheRestartKeepsAutoStop(
+    autoStop: LiveActivityAutoStop
+  ) async throws {
     let drive = makeDrive(autoStop: autoStop)
     await drive.carPlayActivated()
     sensor.receive?(reading())
@@ -521,7 +523,7 @@ struct StartShortcutAwayFromTheCarTests {
     #expect(drive.compactStatus == .dismissed)
     activity.pauseStart = true
     let shortcut = Task { await runStartShortcut(drive) }
-    while activity.startContinuation == nil { await Task.yield() }
+    try await waitUntil { activity.startContinuation != nil }
     drive.carPlayDisconnected()
     activity.pauseStart = false
     activity.startContinuation?.resume()
@@ -533,11 +535,11 @@ struct StartShortcutAwayFromTheCarTests {
   /// Car audio dropping while the shortcut waits for location leaves a new drive on Auto-Stop, so
   /// the shortcut doesn't announce the wait.
   @Test(arguments: [LiveActivityAutoStop.fiveMinutes, .never])
-  func carAudioDroppingDuringTheWaitKeepsAutoStop(autoStop: LiveActivityAutoStop) async {
+  func carAudioDroppingDuringTheWaitKeepsAutoStop(autoStop: LiveActivityAutoStop) async throws {
     let drive = makeDrive(autoStop: autoStop)
     carAudio.connected = true
     let shortcut = Task { await runStartShortcut(drive) }
-    while drive.compactStatus != .active { await Task.yield() }
+    try await waitUntil { drive.compactStatus == .active }
     sensor.receive?(reading())
     carAudio.connected = false
     drive.carAudioChanged(connected: false)
@@ -556,10 +558,10 @@ struct StartShortcutAwayFromTheCarTests {
   }
 
   @Test(arguments: [LiveActivityAutoStop.oneMinute, .never])
-  func freshStartEndsTheShortcutWaitAfterIt(autoStop: LiveActivityAutoStop) async {
+  func freshStartEndsTheShortcutWaitAfterIt(autoStop: LiveActivityAutoStop) async throws {
     let drive = makeDrive(autoStop: autoStop)
     let shortcut = Task { await runStartShortcut(drive) }
-    while !drive.isDriving { await Task.yield() }
+    try await waitUntil { drive.isDriving }
     let started = clock.now
     sensor.receive?(reading())
     #expect(await shortcut.value == .startedWithoutCarPlay(shortcutWait))
