@@ -91,10 +91,9 @@ Keep these key IDs as environment Variables and private keys as environment Secr
 
 Private-key secrets contain base64-encoded `.p8` contents. Both team keys share
 repository Variable `ASC_API_ISSUER_ID`; keep `APPLE_TEAM_ID` as a repository
-Variable too. Match each key ID to its private key. Metadata has no fallback to
-the upload key, and the upload script does not read the former `ASC_API_KEY_ID`
-or `ASC_API_PRIVATE_KEY_BASE64` names. Verify the metadata key's actual role and
-app access: successful build upload does not prove permission to edit listings.
+Variable too. Match each key ID to its private key, and verify the metadata key's
+actual role and app access: a successful build upload does not prove permission to
+edit listings.
 
 The upload environment also needs these signing Secrets:
 
@@ -107,15 +106,12 @@ The upload environment also needs these signing Secrets:
 
 Profiles must match the app's identifiers, entitlements and signing certificate,
 including Apple's approved CarPlay capability. Never commit credential values.
-GitHub uses a same-named repository secret if an environment secret is absent;
-environment-only isolation therefore requires removing repository duplicates after
-validating their replacements. Do not create a repository fallback for the metadata
-private key. Both environments need to allow only `main`.
+Don't also store these as repository secrets: GitHub uses a same-named repository
+secret when an environment secret is absent.
 
 Keep original private keys securely: GitHub cannot reveal stored secret values and
-Apple permits downloading a `.p8` only once. Moving storage does not require key
-rotation. When replacing a key, validate its matching ID and secret before revoking
-the old key.
+Apple permits downloading a `.p8` only once. When replacing a key, validate its
+matching ID and secret before revoking the old key.
 
 ## Release copy
 
