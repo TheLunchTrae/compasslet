@@ -11,8 +11,6 @@ Compasslet now asks for Motion & Fitness access once you've allowed location. Wi
 
 Settings › Help now links to the Live Activity Shortcuts, which start the Live Activity when CarPlay connects and end it when CarPlay disconnects.
 
-The CarPlay dial now switches between light and dark with your car, even while the direction isn't changing.
-
 Start Live Activity shortcut fixes: it no longer ends a Live Activity that's working again after a location problem, and when it restarts the Live Activity away from the car, it runs for as long as the shortcut says.
 
 If location stops while Compasslet is open on CarPlay, the Live Activity now ends shortly after you switch to another CarPlay app or disconnect, instead of staying on without new directions.

@@ -139,7 +139,7 @@ final class PhoneLocationControllerTests: XCTestCase {
   }
 
   func testInactiveSnapshotClearsOnPermissionOrPrecisionLoss() {
-    for change in 0..<3 {
+    for change in 0..<2 {
       let sensor = Sensor()
       let lookup = CityLookup()
       let controller = PhoneLocationController(
@@ -150,7 +150,6 @@ final class PhoneLocationControllerTests: XCTestCase {
       controller.stop(preservingLastReading: true)
       if change == 0 { sensor.authorized = false }
       if change == 1 { sensor.precise = false }
-      if change == 2 { sensor.servicesEnabled = false }
       sensor.receive?(.authorizationChanged)
       XCTAssertNil(controller.location)
       XCTAssertNil(controller.city)
@@ -247,7 +246,7 @@ final class PhoneLocationControllerTests: XCTestCase {
     XCTAssertTrue(controller.approximate)
     sensor.receive?(.location(fix(at: time)))
     XCTAssertNil(controller.location)
-    sensor.servicesEnabled = false
+    sensor.authorized = false
     sensor.receive?(.authorizationChanged)
     XCTAssertNil(controller.location)
     XCTAssertEqual(sensor.stops, 1)
@@ -255,41 +254,166 @@ final class PhoneLocationControllerTests: XCTestCase {
 }
 
 @MainActor
-struct PhoneLocationTests {
+struct PhoneLocationReadoutTests {
   @Test(arguments: [false, true])
   func elevationThatRoundsToZeroHasNoSign(spoken: Bool) {
     #expect(
       PhoneLocationReadout.formattedElevation(-0.1, spoken: spoken)
         == PhoneLocationReadout.formattedElevation(0, spoken: spoken))
   }
+}
 
-  @Test func movingKeepsTheCityUntilTheNextLookupAnswers() {
-    let sensor = TestPhoneLocationSensor(), lookup = TestCityLookup()
-    var now = Date(timeIntervalSince1970: 1_000)
-    let controller = PhoneLocationController(sensor: sensor, cityLookup: lookup, now: { now })
-    func move(toLatitude latitude: Double, after seconds: TimeInterval) {
-      now += seconds
-      sensor.receive?(
-        .location(
-          CLLocation(
-            coordinate: .init(latitude: latitude, longitude: -78), altitude: 1,
-            horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: now)))
+@MainActor
+final class LastFoundCityTests {
+  enum Loss: CaseIterable {
+    case access, precision
+
+    @MainActor func set(_ available: Bool, on sensor: TestPhoneLocationSensor) {
+      switch self {
+      case .access: sensor.authorized = available
+      case .precision: sensor.precise = available
+      }
+      sensor.receive?(.authorizationChanged)
     }
+  }
+
+  private let sensor = TestPhoneLocationSensor()
+  private let lookup = TestCityLookup()
+  private var now = Date(timeIntervalSince1970: 1_000)
+  private lazy var controller = PhoneLocationController(
+    sensor: sensor, cityLookup: lookup, now: { [unowned self] in now })
+
+  private func receiveFix(metersNorth: Double = 0, horizontalAccuracy: Double = 5) {
+    sensor.receive?(
+      .location(
+        CLLocation(
+          coordinate: .init(latitude: 12 + metersNorth / 111_000, longitude: -78), altitude: 0,
+          horizontalAccuracy: horizontalAccuracy, verticalAccuracy: 5, timestamp: now)))
+  }
+
+  private func findFirstCity() {
     controller.start()
-    move(toLatitude: 12, after: 0)
+    receiveFix()
     lookup.completions[0]("First City")
-    move(toLatitude: 13, after: 20)
-    #expect(lookup.completions.count == 1)
     #expect(controller.city == "First City")
-    move(toLatitude: 14, after: 40)
-    #expect(lookup.completions.count == 2)
+  }
+
+  private func reopen(after seconds: Double) {
+    controller.stop(preservingLastReading: true)
+    now += seconds
+    controller.start()
+    #expect(controller.city == nil)
+  }
+
+  @Test func returnsWithTheFirstNearbyFixAfterReopening() {
+    findFirstCity()
+    reopen(after: 20)
+    receiveFix(metersNorth: 450)
     #expect(controller.city == "First City")
+    #expect(lookup.lookups == 1)
+  }
+
+  @Test func returnsAfterAPoorFixOrALocationFailure() {
+    findFirstCity()
+    receiveFix(horizontalAccuracy: 150)
+    #expect(controller.city == nil)
+    receiveFix()
+    #expect(controller.city == "First City")
+    sensor.receive?(.unavailable)
+    #expect(controller.city == nil)
+    receiveFix()
+    #expect(controller.city == "First City")
+    now += 31
+    controller.tick()
+    #expect(controller.city == nil)
+    receiveFix()
+    #expect(controller.city == "First City")
+    #expect(lookup.lookups == 1)
+  }
+
+  @Test func refreshesTenMinutesAfterTheLastLookup() {
+    findFirstCity()
+    reopen(after: 599)
+    receiveFix()
+    #expect(lookup.lookups == 1)
+    now += 1
+    receiveFix()
+    #expect(lookup.lookups == 2)
+    #expect(controller.city == "First City")
+    lookup.completions[1]("Renamed City")
+    #expect(controller.city == "Renamed City")
+  }
+
+  @Test func staysHiddenWhereThePhoneHasLeftIt() throws {
+    findFirstCity()
+    reopen(after: 20)
+    receiveFix(metersNorth: 550)
+    #expect(controller.city == nil)
+    #expect(lookup.lookups == 1)
+    now += 40
+    receiveFix(metersNorth: 550)
+    #expect(controller.city == nil)
+    try #require(lookup.completions.count == 2)
+    receiveFix(metersNorth: 900)
     lookup.completions[1]("Second City")
     #expect(controller.city == "Second City")
-    move(toLatitude: 15, after: 60)
-    #expect(lookup.completions.count == 3)
-    // Moved on again with no answer, so the city is too old to keep.
-    move(toLatitude: 16, after: 20)
+    receiveFix(metersNorth: 1_100)
+    #expect(controller.city == "Second City")
+  }
+
+  @Test func staysWhileMovingUntilTheNextLookupAnswers() throws {
+    findFirstCity()
+    now += 20
+    receiveFix(metersNorth: 550)
+    #expect(lookup.lookups == 1)
+    #expect(controller.city == "First City")
+    now += 40
+    receiveFix(metersNorth: 1_100)
+    #expect(controller.city == "First City")
+    try #require(lookup.completions.count == 2)
+    lookup.completions[1]("Second City")
+    #expect(controller.city == "Second City")
+  }
+
+  @Test(arguments: [false, true])
+  func clearsWhenTheNextLookupElsewhereFailsOrIsOvertaken(overtaken: Bool) throws {
+    findFirstCity()
+    now += 60
+    receiveFix(metersNorth: 550)
+    #expect(controller.city == "First City")
+    try #require(lookup.completions.count == 2)
+    if overtaken {
+      receiveFix(metersNorth: 1_100)
+    } else {
+      lookup.completions[1](nil)
+    }
+    #expect(controller.city == nil)
+    receiveFix()
+    #expect(controller.city == "First City")
+    #expect(lookup.lookups == 2)
+  }
+
+  @Test func outlastsAFailedRefreshOnlyNearWhereItWasFound() throws {
+    findFirstCity()
+    now += 600
+    receiveFix(metersNorth: 450)
+    try #require(lookup.completions.count == 2)
+    lookup.completions[1](nil)
+    #expect(controller.city == "First City")
+    receiveFix(metersNorth: 550)
+    #expect(controller.city == nil)
+  }
+
+  @Test(arguments: Loss.allCases, [true, false])
+  func isForgottenWhenAccessOrPrecisionIsLost(_ loss: Loss, whileOpen: Bool) {
+    findFirstCity()
+    if !whileOpen { controller.stop(preservingLastReading: true) }
+    loss.set(false, on: sensor)
+    #expect(controller.city == nil)
+    loss.set(true, on: sensor)
+    if !whileOpen { controller.start() }
+    receiveFix()
+    #expect(controller.location != nil)
     #expect(controller.city == nil)
   }
 }

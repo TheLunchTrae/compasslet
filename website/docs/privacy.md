@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated December 23, 2026_
+_Last updated December 25, 2026_
 
 The Compasslet app does not collect personal information. It has no account,
 advertising, analytics or tracking, and the app sends no data to its developer, Trae
@@ -30,7 +30,7 @@ connected on CarPlay, where travel direction continues until a minute after CarP
 disconnects, or until you end it. With Motion & Fitness access, some of these times change, as
 [Motion Activity](#motion-activity) describes.
 
-Apart from the nearest-city lookup below, location is used only on your device as it
+Apart from the nearest city, described below, location is used only on your device as it
 arrives. Compasslet does not save location or route history. The Live Activity shows
 your last travel direction, when it was recorded and your display choices, and it is
 removed when it ends or you dismiss it.
@@ -59,6 +59,10 @@ To show the nearest city, Compasslet asks Apple's map service for the place name
 current location. Apple handles that request under
 [Apple's Privacy Policy](https://www.apple.com/legal/privacy/). Trae Stevens does not
 receive it.
+
+Until the app closes, Compasslet remembers that city and where it was found, so it can show
+again nearby. Neither is saved, and both are forgotten when Compasslet finds location access
+or Precise Location turned off.
 
 ## Settings and Diagnostics
 

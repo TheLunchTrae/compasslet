@@ -48,7 +48,10 @@ CarPlay requires Apple's driving-task approval and matching external provisionin
 the checked-in entitlement and unsigned builds do not establish approval. Validate
 an entitled iPhone and car while parked, including locked-phone startup, switching
 to Maps, disconnect, stopped/reverse travel, poor GPS, permission/precision loss,
-Live Activity dismissal, accessibility and battery/thermal behavior. Start the Live
+Live Activity dismissal, accessibility and battery/thermal behavior. After
+several minutes in Maps, return to Compasslet and confirm that it shows the current
+direction at once, with a recent Updated time, and keeps updating. End the drive
+while in Maps, return, and confirm the old direction never shows. Start the Live
 Activity from a CarPlay automation with nothing playing through the car and without
 opening Compasslet on CarPlay, and confirm that it runs past the Wait Time while
 driving and ends that long after parking. Play something through the car, pause it,
@@ -91,7 +94,10 @@ The Live Activity retains the last valid travel sample through stops within the
 same drive. Explicit interruption clears it; disconnect, permission/service loss
 or the eight-hour limit clears and ends it. Dismissal removes only the activity
 for that drive. Changed readings update at most once per second; unchanged readings
-need no heartbeat. No prior-drive reading is restored.
+need no heartbeat. When the card hides the degrees, a new direction is sent twice, in case
+iOS drops an update, and a later reading that changes only the degrees waits for the next
+change on the card or the once-a-minute renewal, unless VoiceOver, which speaks them, or
+Debug Mode is on. No prior-drive reading is restored.
 
 ## Storage
 

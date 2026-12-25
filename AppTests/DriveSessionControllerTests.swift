@@ -2273,7 +2273,7 @@ struct CarWaitTests {
     await controller.startLiveActivity(carWait: shortcutWait)
     drive()
     sensor.authorization = .denied
-    drive()
+    sensor.receive?(.authorizationChanged)
     #expect(!controller.isDriving)
   }
 
