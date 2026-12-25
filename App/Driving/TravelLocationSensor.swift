@@ -51,9 +51,9 @@ final class DeviceTravelLocationSensor: NSObject, TravelLocationSensor,
   }
   var fullAccuracy: Bool { authorizationManager.accuracyAuthorization == .fullAccuracy }
   var servicesEnabled: Bool { CLLocationManager.locationServicesEnabled() }
-  var available: Bool { servicesEnabled && Self.isBuiltForTravelLocation }
+  var available: Bool { Self.isBuiltForTravelLocation }
   /// Whether the app declares the location background mode and a usage description. The bundle
-  /// doesn't change while the app runs, and setup is read on every reading and heartbeat, so
+  /// doesn't change while the app runs, and setup is read throughout a drive, so
   /// this is read once.
   private static let isBuiltForTravelLocation =
     (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?

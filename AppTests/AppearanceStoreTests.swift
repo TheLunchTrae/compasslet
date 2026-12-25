@@ -911,7 +911,7 @@ struct AppearanceStoreTests {
     let name = "live-activity-settings-tests-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: name))
     defer { defaults.removePersistentDomain(forName: name) }
-    let saved = Data(#"{"refreshRate":5,"autoStop":0,"shortcutWait":60}"#.utf8)
+    let saved = Data(#"{"updateFrequency":5,"autoStop":0,"shortcutWait":60}"#.utf8)
     defaults.set(saved, forKey: "liveActivitySettings")
     let store = LiveActivitySettingsStore(defaults: defaults)
     #expect(store.preferences.updateFrequency == .everyFiveSeconds)
@@ -919,11 +919,11 @@ struct AppearanceStoreTests {
     let rewritten = try #require(defaults.data(forKey: "liveActivitySettings"))
     let stored = try #require(
       try JSONSerialization.jsonObject(with: rewritten) as? [String: Any])
-    #expect(stored.keys.sorted() == ["autoStop", "refreshRate"])
-    #expect(stored["refreshRate"] as? Int == 5)
+    #expect(stored.keys.sorted() == ["autoStop", "updateFrequency"])
+    #expect(stored["updateFrequency"] as? Int == 5)
     #expect(stored["autoStop"] as? Int == 0)
     // Saved choices without it are left as they are.
-    let current = Data(#"{"refreshRate":15,"autoStop":300}"#.utf8)
+    let current = Data(#"{"updateFrequency":15,"autoStop":300}"#.utf8)
     defaults.set(current, forKey: "liveActivitySettings")
     _ = LiveActivitySettingsStore(defaults: defaults)
     #expect(defaults.data(forKey: "liveActivitySettings") == current)

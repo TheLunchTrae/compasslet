@@ -28,7 +28,6 @@ final class TestPhoneLocationSensor: PhoneLocationSensor {
 
   var authorized: Bool
   var precise = true
-  var servicesEnabled = true
   var receive: ((PhoneLocationEvent) -> Void)?
   /// The fix repeated while the sensor runs, or nil to leave fixes to the test.
   let fix: Fix?

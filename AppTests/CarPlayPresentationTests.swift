@@ -200,10 +200,23 @@ final class CarPlayPresentationTests: XCTestCase {
     updates.stop()
     XCTAssertEqual(clock.pending, [])
     XCTAssertEqual(shown.count, 2)
+    // Resuming within the slot holds the bearing until the same end.
+    let end = start.addingTimeInterval(CarPlayUpdateGate.slot)
+    driveClock.now = start.addingTimeInterval(8)
+    clock.now = driveClock.now
+    sensor.receive?(reading(180, at: clock.now))
+    updates.resume()
+    XCTAssertEqual(shown.count, 2)
+    XCTAssertEqual(clock.pending, [end])
+    driveClock.now = end
+    clock.run(until: end)
+    XCTAssertEqual(shown.last, "Updates every 10 seconds")
+    XCTAssertEqual(shown.count, 3)
+    updates.stop()
     await drive.endDrive()
   }
 
-  func testDriveChangesReachTheTemplateWithoutAPollUntilStopped() async {
+  func testDriveChangesReachTheTemplateWithoutAPollUntilStoppedAndAgainOnceResumed() async {
     let (drive, sensor, clock) = await runningDrive()
     let passes = Passes()
     let updates = following(drive, on: clock, into: passes)
@@ -217,6 +230,15 @@ final class CarPlayPresentationTests: XCTestCase {
     sensor.receive?(reading(90, at: clock.now))
     for _ in 0..<100 { await Task.yield() }
     XCTAssertEqual(passes.count, count)
+    // What changed meanwhile shows at once, before anything else changes.
+    updates.resume()
+    XCTAssertEqual(passes.count, count + 1)
+    XCTAssertEqual(passes.shown.last?.bearing, "90° E")
+    updates.resume()
+    XCTAssertEqual(passes.count, count + 1)
+    await next(passes) { sensor.receive?(reading(90, at: clock.now, speed: 0)) }
+    XCTAssertEqual(passes.shown.last?.status, "Stopped or moving too slowly")
+    updates.stop()
     await drive.endDrive()
   }
 
@@ -235,6 +257,15 @@ final class CarPlayPresentationTests: XCTestCase {
     XCTAssertEqual(passes.shown.last?.bearing, "—")
     XCTAssertEqual(passes.shown.last?.status, "Direction unavailable")
     XCTAssertEqual(drive.presentation.status, .unavailable)
+    // A bearing that expires while the updates are stopped is gone as soon as they resume.
+    clock.run(until: start.addingTimeInterval(CarPlayUpdateGate.slot))
+    await next(passes) { sensor.receive?(reading(90, at: clock.now)) }
+    XCTAssertEqual(passes.shown.last?.bearing, "90° E")
+    updates.stop()
+    clock.run(until: clock.now.addingTimeInterval(CompassSample.travelLifetime + 1))
+    updates.resume()
+    XCTAssertEqual(passes.shown.last?.bearing, "—")
+    XCTAssertEqual(passes.shown.last?.status, "Direction unavailable")
     updates.stop()
     await drive.endDrive()
   }
