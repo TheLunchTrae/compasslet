@@ -259,7 +259,6 @@ struct CompassActivityControllerTests {
     #expect(fresh.updates.last?.status == .slow)
     #expect(dismissed.updates.count == delivered)
     await controller.end().value
-    #expect(fresh.ends == 1)
   }
 
   @Test func cancelledStartupDisposesItsResult() async throws {
@@ -270,14 +269,15 @@ struct CompassActivityControllerTests {
       system: system, observeDiagnostics: { observed.values.append($0) })
     let startup = Task { try await controller.start() }
     try await waitUntil { system.resume != nil }
-    // The end joins the queue behind the request, which it overtakes.
+    // The end waits in the queue behind the request, so it also ends what that creates.
     let ending = controller.end()
+    for _ in 0..<10 { await Task.yield() }
+    #expect(system.cleanups == 0)
     system.resume?.resume()
     await #expect(throws: CompassActivityController.Failure.self) { try await startup.value }
     await ending.value
-    #expect(system.handle.ends == 1)
-    #expect(system.handle.finalState == .init(bearing: nil, status: .unavailable))
     #expect(system.cleanups == 1)
+    #expect(system.finalState == .init(bearing: nil, status: .unavailable))
     controller.renew()
     #expect(observed.values == [false])
   }
@@ -298,7 +298,7 @@ struct CompassActivityControllerTests {
     system.resume?.resume()
     await #expect(throws: CompassActivityController.Failure.self) { try await firstStart.value }
     await ending.value
-    #expect(abandoned.ends == 1)
+    #expect(system.cleanups == 1)
     for _ in 0..<100 where system.requests < 2 { await Task.yield() }
     try #require(system.requests == 2)
     // The restart is still starting, so another start can't request an activity beside its own.
@@ -315,8 +315,7 @@ struct CompassActivityControllerTests {
     #expect(restarted.updates.map(\.status) == [.slow])
     #expect(abandoned.updates.isEmpty)
     await controller.end().value
-    #expect(restarted.ends == 1)
-    #expect(abandoned.ends == 1)
+    #expect(system.cleanups == 2)
   }
 
   @Test func anAppearanceChosenDuringTheRequestShowsOnceTheActivityDoes() async throws {
@@ -351,7 +350,6 @@ struct CompassActivityControllerTests {
     await #expect(throws: CompassActivityController.Failure.self) { try await startup.value }
     await ending.value
     #expect(system.requests == 0)
-    #expect(system.handle.ends == 0)
     #expect(system.cleanups == 2)
   }
 
@@ -791,7 +789,7 @@ struct CompassActivityControllerTests {
     await controller.showAndWait(travel(90, at: time))
     #expect(system.handle.updates.last?.bearing == 90)
     await controller.end().value
-    #expect(system.handle.finalState == .init(bearing: nil, status: .unavailable))
+    #expect(system.finalState == .init(bearing: nil, status: .unavailable))
     let count = system.handle.updates.count
     await controller.showAndWait(travel(180, at: time))
     #expect(system.handle.updates.count == count)
@@ -1359,18 +1357,12 @@ private func travel(_ degrees: Double, at time: Date) -> TravelPresentation {
   var updates: [CompassActivityAttributes.ContentState] = []
   var suspendNextUpdate = false
   var resumeUpdate: CheckedContinuation<Void, Never>?
-  var ends = 0
-  var finalState: CompassActivityAttributes.ContentState?
   func update(_ state: CompassActivityAttributes.ContentState) async {
     updates.append(state)
     if suspendNextUpdate {
       suspendNextUpdate = false
       await withCheckedContinuation { resumeUpdate = $0 }
     }
-  }
-  func end(_ finalState: CompassActivityAttributes.ContentState) async {
-    self.finalState = finalState
-    ends += 1
   }
 }
 
@@ -1396,7 +1388,7 @@ private func travel(_ degrees: Double, at time: Date) -> TravelPresentation {
   }
   var suspendCleanup = false
   var resumeCleanup: CheckedContinuation<Void, Never>?
-  func endSurvivors(_ finalState: CompassActivityAttributes.ContentState) async {
+  func endAll(_ finalState: CompassActivityAttributes.ContentState) async {
     self.finalState = finalState
     cleanups += 1
     if suspendCleanup { await withCheckedContinuation { resumeCleanup = $0 } }
