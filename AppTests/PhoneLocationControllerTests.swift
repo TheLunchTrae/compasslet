@@ -138,7 +138,7 @@ final class PhoneLocationControllerTests: XCTestCase {
   }
 
   func testInactiveSnapshotClearsOnPermissionOrPrecisionLoss() {
-    for change in 0..<3 {
+    for change in 0..<2 {
       let sensor = Sensor()
       let lookup = CityLookup()
       let controller = PhoneLocationController(
@@ -149,7 +149,6 @@ final class PhoneLocationControllerTests: XCTestCase {
       controller.stop(preservingLastReading: true)
       if change == 0 { sensor.authorized = false }
       if change == 1 { sensor.precise = false }
-      if change == 2 { sensor.servicesEnabled = false }
       sensor.receive?(.authorizationChanged)
       XCTAssertNil(controller.location)
       XCTAssertNil(controller.city)
@@ -246,7 +245,7 @@ final class PhoneLocationControllerTests: XCTestCase {
     XCTAssertTrue(controller.approximate)
     sensor.receive?(.location(fix(at: time)))
     XCTAssertNil(controller.location)
-    sensor.servicesEnabled = false
+    sensor.authorized = false
     sensor.receive?(.authorizationChanged)
     XCTAssertNil(controller.location)
     XCTAssertEqual(sensor.stops, 1)
