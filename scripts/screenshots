@@ -80,7 +80,7 @@ APPEARANCE_PAGES = ("settings-appearance",
                     "settings-appearance-minor-ticks", "settings-appearance-cardinal-labels",
                     "settings-appearance-rotation", "settings-appearance-reduce-motion")
 LARGER_TEXT = (COMPASS_WITH_LIVE_ACTIVITY_BUTTON, LIVE_ACTIVITY_TIP, *TOUR, "settings",
-               "settings-bottom", *APPEARANCE_PAGES, "settings-live-activity",
+               *APPEARANCE_PAGES, "settings-live-activity",
                "settings-live-activity-auto-stop-info", "settings-motion-denied",
                "settings-motion-undecided",
                "compass-location-denied")
@@ -88,7 +88,7 @@ CONTRAST = (COMPASS_WITH_LIVE_ACTIVITY_BUTTON, LIVE_ACTIVITY_TIP, "compass-setti
             "settings", "settings-motion-denied", "settings-location-undecided")
 DARK_INTERFACE = (*TOUR, "compass", COMPASS_WITH_LIVE_ACTIVITY_BUTTON, LIVE_ACTIVITY_TIP,
                   "compass-location-denied", "compass-settings-sheet", "settings",
-                  "settings-bottom", "settings-diagnostics-export", "settings-motion-denied",
+                  "settings-diagnostics-export", "settings-motion-denied",
                   "settings-location-undecided",
                   "settings-live-activity-auto-stop-info", "live-activity")
 
@@ -99,7 +99,7 @@ ACCESSIBILITY_SET = (
     CapturePass(SMALL_PHONE, "light", LARGER_TEXT,
                 text_variants=("ax3", "ax3-bold", "ax5", "ax5-bold")),
     CapturePass(SECOND_SMALL_PHONE, "light",
-                (COMPASS_WITH_LIVE_ACTIVITY_BUTTON, *TOUR, "settings", "settings-bottom",
+                (COMPASS_WITH_LIVE_ACTIVITY_BUTTON, *TOUR, "settings",
                  "compass-location-denied", "live-activity", "live-activity-elapsed-time",
                  "live-activity-status"), text_variants=("ax5-bold",)),
     CapturePass(CURRENT_PHONE, "light", ("live-activity", "live-activity-status"),
