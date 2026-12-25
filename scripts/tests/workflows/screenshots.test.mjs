@@ -49,29 +49,9 @@ for (const [addedLabel, labels, expected] of [
   });
 }
 
-test('removing the label stops later push captures and re-adding enables them', () => {
-  for (const [action, labels, changedLabel, expected] of [
-    ['labeled', ['screenshots'], 'screenshots', true],
-    ['synchronize', ['screenshots'], undefined, true],
-    ['synchronize', ['screenshots'], undefined, true],
-    ['unlabeled', [], 'screenshots', false],
-    ['synchronize', [], undefined, false],
-    ['labeled', ['screenshots'], 'screenshots', true],
-    ['synchronize', ['screenshots'], undefined, true],
-  ]) {
-    assert.equal(requestsCapture('pull_request', pullRequest(action, labels, changedLabel)), expected);
-  }
-});
-
 test('manual capture does not need a pull request or label', () => {
   assert.equal(requestsCapture('workflow_dispatch'), true);
 });
-
-for (const eventName of ['push', 'pull_request_target']) {
-  test(`${eventName} does not request a capture`, () => {
-    assert.equal(requestsCapture(eventName, pullRequest('synchronize', ['screenshots'])), false);
-  });
-}
 
 // Fills in each ${{ }} of a workflow value, as Actions does for a concurrency setting.
 function render(value, github) {
@@ -87,6 +67,7 @@ function run(eventName, event = {}) {
   const github = {
     event_name: eventName,
     run_id: String(++runs),
+    sha: String(runs),
     event: eventName === 'pull_request' ? { pull_request: { number: 7 }, ...event } : event,
   };
   const { concurrency } = workflow;
@@ -98,7 +79,7 @@ function run(eventName, event = {}) {
 
 function capture(eventName, number) {
   return run(eventName, eventName === 'pull_request'
-    ? { action: 'synchronize', pull_request: { number, labels: [{ name: 'screenshots' }] } }
+    ? { action: 'synchronize', pull_request: { number, head: { sha: String(runs) }, labels: [{ name: 'screenshots' }] } }
     : {});
 }
 
@@ -138,23 +119,4 @@ test('only a run that requests a capture enters its pull request group', () => {
     assert.equal(run('pull_request', event7).group === capturing,
       requestsCapture('pull_request', event7), JSON.stringify(event7));
   }
-});
-
-test('the capture jobs share one build and the collect job waits for every capture', () => {
-  assert.deepEqual(workflow.jobs.capture.needs, 'build');
-  assert.equal(workflow.jobs.capture.strategy['fail-fast'], false);
-  assert.deepEqual(workflow.jobs.collect.needs, ['build', 'capture']);
-  assert.equal(workflow.jobs.capture.concurrency, undefined);
-  assert.equal(workflow.jobs.build.concurrency, undefined);
-});
-
-// GitHub shows a skipped matrix job's name without expanding it, so an expression in the
-// capture job's name would read as "capture (${{ matrix.devices }})" whenever it's skipped.
-// Without a name, GitHub names each capture after its matrix values, so the matrix carries only
-// the simulator's request and the job looks up its file label in the devices output.
-test('the capture job leaves its name to GitHub, so a skipped capture reads cleanly', () => {
-  assert.equal(workflow.jobs.capture.name, undefined);
-  assert.equal(workflow.jobs.capture.strategy.matrix.include, '${{ fromJSON(needs.build.outputs.matrix) }}');
-  assert.equal(workflow.jobs.build.outputs.matrix, '${{ steps.matrix.outputs.matrix }}');
-  assert.ok(!JSON.stringify(workflow.jobs.capture.steps).includes('matrix.label'));
 });

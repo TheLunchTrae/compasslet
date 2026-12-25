@@ -15,10 +15,14 @@ function render(value, github) {
   });
 }
 
-const concurrency = (event_name, ref) => ({
-  group: render(workflow.concurrency.group, { event_name, ref }),
-  cancels: render(workflow.concurrency['cancel-in-progress'], { event_name, ref }) === 'true',
-});
+let runs = 0;
+function concurrency(event_name, ref) {
+  const github = { event_name, ref, sha: String(++runs), run_id: String(runs) };
+  return {
+    group: render(workflow.concurrency.group, github),
+    cancels: render(workflow.concurrency['cancel-in-progress'], github) === 'true',
+  };
+}
 
 test('a newer push to a pull request cancels its older build', () => {
   const older = concurrency('pull_request', 'refs/pull/3/merge');

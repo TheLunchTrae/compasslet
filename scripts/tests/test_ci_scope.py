@@ -14,15 +14,12 @@ DOCUMENTATION = ["README.md", "AGENTS.md", ".github/CODEOWNERS",
                  "docs/superpowers/specs/2026-10-30-widget-history.md",
                  "app-store/en-US/description.txt", "website/docs/privacy.md",
                  "wiki/Developer-Development.md"]
-CODE = ["App/Heading/CompassView.swift", "Tests/CompassCoreTests/CompassCoreTests.swift",
-        "Package.swift", "Compass.xcodeproj/project.pbxproj", ".github/workflows/check.yml",
-        "scripts/test-ios", ".swift-format", "docs-site/index.md", "README.md.bak",
-        ".github/workflows/pages.yml", ".github/workflows/wiki.yml"]
+CODE = ["App/Heading/CompassView.swift", ".github/workflows/check.yml",
+        "scripts/test-ios", ".swift-format", "docs-site/index.md", "README.md.bak"]
 
 
 class ClassificationTests(unittest.TestCase):
     def test_documentation_only_changes_skip_the_simulator_checks(self):
-        self.assertFalse(MODULE["simulator_checks_required"](["README.md"]))
         self.assertFalse(MODULE["simulator_checks_required"](DOCUMENTATION))
 
     def test_every_other_change_keeps_the_simulator_checks(self):

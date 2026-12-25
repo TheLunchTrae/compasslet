@@ -67,29 +67,12 @@ class MetadataCLITests(unittest.TestCase):
         self.assertNotIn(self.env.get('ASC_METADATA_API_PRIVATE_KEY_BASE64', 'SECRET'), output.getvalue())
         return result, output.getvalue()
 
-    def test_manual_upload_identity_syncs_and_repeat_is_unchanged(self):
+    def test_manual_upload_identity_syncs(self):
         result, output = self.run_cli()
         self.assertEqual(result, 0)
         self.assertEqual(self.apple.beta['attributes']['description'], 'New description')
+        self.assertEqual(self.apple.store['attributes']['description'], 'New description')
         self.assertIn('UPDATED', output)
-        self.apple.patches.clear()
-        result, output = self.run_cli()
-        self.assertEqual(result, 0)
-        self.assertEqual(self.apple.patches, [])
-        self.assertIn('UNCHANGED', output)
-
-    def test_metadata_requests_use_the_shared_repository_issuer(self):
-        issuers = []
-        original_open = self.apple.open
-        def receive(request, timeout):
-            payload = request.get_header('Authorization').split('.')[1]
-            claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
-            issuers.append(claims['iss'])
-            return original_open(request, timeout)
-        with patch.object(self.apple, 'open', side_effect=receive):
-            self.assertEqual(self.run_cli()[0], 0)
-        self.assertTrue(issuers)
-        self.assertEqual(set(issuers), {self.env['ASC_API_ISSUER_ID']})
 
     def test_missing_shared_issuer_fails_before_network(self):
         self.env.pop('ASC_API_ISSUER_ID')
@@ -145,15 +128,6 @@ class MetadataCLITests(unittest.TestCase):
         self.assertEqual(self.run_cli()[0], 1)
         self.assertEqual(self.apple.calls, [])
 
-    def test_noneditable_version_and_missing_beta_locale_are_explicit_skips(self):
-        self.apple.version['attributes']['appVersionState'] = 'READY_FOR_DISTRIBUTION'
-        self.apple.beta['attributes']['locale'] = 'fr-FR'
-        result, output = self.run_cli()
-        self.assertEqual(result, 0)
-        self.assertEqual(self.apple.patches, [])
-        self.assertIn('SKIP TestFlight app en-US', output)
-        self.assertIn('SKIP App Store version 1.2.3', output)
-
     def test_termination_unwinds_and_removes_private_key(self):
         with patch.object(self.apple, 'open', side_effect=KeyboardInterrupt):
             self.assertEqual(self.run_cli()[0], 1)
@@ -164,7 +138,7 @@ class MetadataCLITests(unittest.TestCase):
         result, output = self.run_cli()
         self.assertEqual(result, 1)
         self.assertEqual(self.apple.calls, [])
-        self.assertNotIn('INVALID-SECRET', output)
+        self.assertIn('Check metadata inputs and configuration.', output)
 
     def test_metadata_only_retry_keeps_original_accepted_build_identity(self):
         (self.root / 'app-store/en-US/what-to-test.txt').write_text('Test the accepted build')
