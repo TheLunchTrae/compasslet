@@ -73,7 +73,6 @@ struct CarPlayUpdateGate {
 @MainActor
 final class CarPlayTemplateUpdates {
   private let drive: DriveSessionController
-  private let diagnostics: CompassDiagnostics?
   private let clock: any DriveClock
   private let pass: @MainActor (CarPlayPresentation?) -> Void
   private var gate = CarPlayUpdateGate()
@@ -81,14 +80,11 @@ final class CarPlayTemplateUpdates {
   private var slotEnd: (date: Date, timer: DriveTimer)?
 
   /// `pass` runs on every pass, with the value to show or nil when the template keeps its own.
-  /// A pass when Debug Mode is switched lets the owner start or stop observing diagnostics.
   init(
-    drive: DriveSessionController, diagnostics: CompassDiagnostics? = CompassDiagnostics.shared,
-    clock: any DriveClock = SystemDriveClock(),
+    drive: DriveSessionController, clock: any DriveClock = SystemDriveClock(),
     pass: @escaping @MainActor (CarPlayPresentation?) -> Void
   ) {
     self.drive = drive
-    self.diagnostics = diagnostics
     self.clock = clock
     self.pass = pass
   }
@@ -99,10 +95,9 @@ final class CarPlayTemplateUpdates {
   func start() {
     guard observing == nil else { return }
     let drive = drive
-    let diagnostics = diagnostics
     let changes = Observations { @MainActor in
       // Reading everything `update` reads from the drive ends each wait at the next change.
-      _ = (drive.presentation, drive.setupStatus, drive.isDriving, diagnostics?.isEnabled)
+      _ = (drive.presentation, drive.setupStatus, drive.isDriving)
     }
     observing = Task { [weak self] in
       for await _ in changes {
@@ -153,60 +148,6 @@ final class CarPlayTemplateUpdates {
   private func cancelSlotEnd() {
     slotEnd?.timer.cancel()
     slotEnd = nil
-  }
-}
-
-/// Checks the car's light or dark style and display scale while the CarPlay scene is active,
-/// once `interval` has passed with no other check. CarPlay doesn't tell a non-navigation app
-/// when they change, and passes come only with drive changes, so without this an idle scene would
-/// keep the dial's old style. Each pass checks too, so while passes keep coming this never fires.
-@MainActor
-final class CarPlayStyleCheck {
-  /// How long the active scene goes without a check before it checks.
-  static let interval: TimeInterval = 1
-  private enum State {
-    case inactive
-    case active(nextCheck: DriveTimer)
-  }
-  private let clock: any DriveClock
-  private let checkStyle: @MainActor () -> Void
-  private var state = State.inactive
-
-  /// `check` compares the car's traits with the ones the dial was drawn for, and redraws only
-  /// when they differ.
-  init(clock: any DriveClock = SystemDriveClock(), check: @escaping @MainActor () -> Void) {
-    self.clock = clock
-    checkStyle = check
-  }
-
-  isolated deinit { resign() }
-
-  /// Checks now, then again whenever the scene goes `interval` without a check, until `resign`.
-  func activate() {
-    resign()
-    state = .active(nextCheck: scheduleCheck())
-    checkStyle()
-  }
-
-  /// Checks now. While the scene is active, the next check waits a full `interval` from now.
-  func check() {
-    if case .active(let nextCheck) = state {
-      nextCheck.cancel()
-      state = .active(nextCheck: scheduleCheck())
-    }
-    checkStyle()
-  }
-
-  /// Stops checking on its own, as when the scene resigns active or disconnects.
-  func resign() {
-    if case .active(let nextCheck) = state { nextCheck.cancel() }
-    state = .inactive
-  }
-
-  private func scheduleCheck() -> DriveTimer {
-    clock.timer(at: clock.now.addingTimeInterval(Self.interval)) { [weak self] in
-      self?.check()
-    }
   }
 }
 

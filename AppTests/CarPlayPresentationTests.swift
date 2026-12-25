@@ -126,7 +126,7 @@ final class CarPlayPresentationTests: XCTestCase {
     let (drive, sensor, driveClock) = await runningDrive()
     let clock = TestDriveClock(now: driveClock.now)
     var shown: [String] = []
-    let updates = CarPlayTemplateUpdates(drive: drive, diagnostics: nil, clock: clock) { next in
+    let updates = CarPlayTemplateUpdates(drive: drive, clock: clock) { next in
       if let next { shown.append(next.status) }
     }
     let start = clock.now
@@ -243,25 +243,6 @@ final class CarPlayPresentationTests: XCTestCase {
     await drive.endDrive()
   }
 
-  func testSwitchingDebugModeMakesAPass() async throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-      UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-    let diagnostics = try CompassDiagnostics(directory: directory)
-    let (drive, _, clock) = await runningDrive()
-    let passes = Passes()
-    let updates = following(drive, on: clock, into: passes, diagnostics: diagnostics)
-    await next(passes) { updates.start() }
-    // Nothing on the drive changes, so the pass only lets the owner observe diagnostics.
-    await next(passes, showing: false) { try? diagnostics.setEnabled(true) }
-    XCTAssertTrue(diagnostics.isEnabled)
-    XCTAssertEqual(passes.shown.count, 1)
-    updates.stop()
-    try diagnostics.setEnabled(false)
-    await drive.endDrive()
-  }
-
   @MainActor
   private final class Passes {
     private(set) var shown: [CarPlayPresentation] = []
@@ -281,14 +262,10 @@ final class CarPlayPresentationTests: XCTestCase {
     }
   }
 
-  /// Updates for `drive` whose passes go to `passes`, and that observe only these diagnostics.
   private func following(
-    _ drive: DriveSessionController, on clock: TestDriveClock, into passes: Passes,
-    diagnostics: CompassDiagnostics? = nil
+    _ drive: DriveSessionController, on clock: TestDriveClock, into passes: Passes
   ) -> CarPlayTemplateUpdates {
-    CarPlayTemplateUpdates(drive: drive, diagnostics: diagnostics, clock: clock) { next in
-      passes.pass(next)
-    }
+    CarPlayTemplateUpdates(drive: drive, clock: clock) { next in passes.pass(next) }
   }
 
   private func next(_ passes: Passes, showing: Bool = true, after change: () -> Void) async {
@@ -339,13 +316,17 @@ final class CarPlayPresentationTests: XCTestCase {
     screen.update(dialValue(59, at: now), traits: day)
     let before = try XCTUnwrap(screen.template.listHeader)
     XCTAssertFalse(screen.refresh(traits: day))
-    screen.refresh(traits: night)
+    XCTAssertTrue(screen.refresh(traits: night))
     let after = try XCTUnwrap(screen.template.listHeader)
     XCTAssertEqual(after.title, before.title)
     XCTAssertEqual(after.subtitle, before.subtitle)
     XCTAssertNotEqual(
       try XCTUnwrap(after.thumbnail.image.renderedPixels),
       try XCTUnwrap(before.thumbnail.image.renderedPixels))
+    XCTAssertFalse(screen.refresh(traits: night))
+    XCTAssertTrue(screen.refresh(traits: carTraits(.dark, scale: 3)))
+    XCTAssertEqual(screen.template.listHeader?.thumbnail.image.scale, 3)
+    XCTAssertEqual(screen.template.listHeader?.title, before.title)
   }
 
   func testDialSnapshotFitsThumbnailLimitAndMatchesCarScaleAndStyle() throws {
