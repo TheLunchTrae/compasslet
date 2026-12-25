@@ -2810,6 +2810,22 @@ struct MotionDetectionTests {
     await controller.endLiveActivity()
   }
 
+  /// Choosing a shorter Auto-Stop once its time and the stop allowance have both passed ends the
+  /// drive, though walking showed only after the allowance.
+  @Test func aShorterAutoStopChosenLongAfterWalkingAwayEndsTheDrive() async {
+    choices.autoStop = .never
+    let left = await startThenLoseCarAudio()
+    motion.send(stoppedAtALight)
+    clock.run(until: left + stopAllowance + 60)
+    motion.send(walking)
+    clock.run(until: clock.now + 30)
+    #expect(controller.isDriving)
+    choices.autoStop = .oneMinute
+    clock.run(until: clock.now + 1)
+    #expect(!controller.isDriving)
+    await controller.waitForPendingOperations()
+  }
+
   /// While the car shows, motion ends nothing, and the car leaving counts from when it leaves.
   @Test func walkingWhileTheCarShowsEndsNothing() async {
     choices.carAudio = true
