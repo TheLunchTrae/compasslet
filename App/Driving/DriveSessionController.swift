@@ -133,9 +133,6 @@ final class DriveSessionController {
     var notInUseSince: Date?
     var releaseBackgroundTime: (@MainActor () -> Void)?
     var heartbeat: DriveTimer?
-    /// The timer for the next limit, and when it fires.
-    var deadline: DriveTimer?
-    var deadlineDate: Date?
 
     init(startedAt: Date) { self.startedAt = startedAt }
   }
@@ -206,7 +203,8 @@ final class DriveSessionController {
   static let driveLimit: TimeInterval = 8 * 60 * 60
   /// How often a drive re-reads the car audio route and renews its Live Activity, which
   /// keeps the activity's diagnostics clock running. Diagnostics treat a gap over 2 seconds as a
-  /// new session.
+  /// new session. A drive also checks its limits and its reading's age this often, so it ends, or
+  /// its direction clears, up to this long after the time for it.
   static let heartbeatInterval: TimeInterval = 1
 
   private let sensor: any TravelLocationSensor
@@ -214,8 +212,8 @@ final class DriveSessionController {
   private let clock: any DriveClock
   private let readCarAudioRoute: @MainActor () -> Bool
   private let holdBackgroundTime: @MainActor () -> @MainActor () -> Void
-  /// The auto-stop choice, read whenever a limit is checked or set, so a change applies to the
-  /// drive in progress.
+  /// The auto-stop choice, read whenever a limit is checked, so a change applies to the drive in
+  /// progress.
   private let autoStop: @MainActor () -> LiveActivityAutoStop
   private let motionSensor: (any MotionActivitySensor)?
   /// Nil on a phone that doesn't report motion activity.
@@ -361,7 +359,6 @@ final class DriveSessionController {
       let withTheScene =
         session.sceneDisconnectedAt.map { !hasPassed(Self.sceneAndAudioGap, since: $0) } ?? false
       session.car = .left(since: clock.now, sceneDisconnected: withTheScene)
-      armDeadline(for: session)
     }
   }
 
@@ -412,7 +409,6 @@ final class DriveSessionController {
     refreshCarAudio()
     guard !isCarPlayConnected, !isCarAudioConnected else { return }
     session.car = .awaited(since: clock.now, limit: carWait)
-    armDeadline(for: session)
   }
 
   private func awaitCarLonger(_ session: DriveSession, carWait: TimeInterval) {
@@ -495,7 +491,6 @@ final class DriveSessionController {
       return
     }
     session.car = .left(since: clock.now, sceneDisconnected: true)
-    armDeadline(for: session)
   }
 
   func endDrive() async {
@@ -636,13 +631,12 @@ final class DriveSessionController {
         session.drivingReadingsInARow = 1
       }
       if session.drivingReadingsInARow >= Self.drivingReadingsToShowDriving {
-        // A limit already passed ends the drive, though the timer for it has yet to run.
+        // A limit already passed ends the drive, though the beat that checks it has yet to run.
         if endsAtLimit(session) { return }
         countCarAbsenceFromNow(for: session, drivingShows: true)
         // Driving shows that a reading of walking was wrong, or that its owner drove on.
         if case .onFoot = session.motion { setMotion(.unknown, for: session) }
       }
-      armDeadline(for: session)
     }
   }
 
@@ -673,8 +667,6 @@ final class DriveSessionController {
       motionSensor.start()
     } else {
       stopReadingMotion(for: session)
-      // The limit goes back to what it is without motion, which can be sooner.
-      armDeadline(for: session)
     }
   }
 
@@ -699,9 +691,6 @@ final class DriveSessionController {
     if motion.isInVehicle, !previous.isInVehicle {
       countCarAbsenceFromNow(for: session, drivingShows: false)
     }
-    // Leaving the vehicle ends its stop allowance, which can bring the end earlier than the timer
-    // already set, though never sooner than the absence's own limit.
-    armDeadline(for: session)
   }
 
   /// Sets the next beat an interval after now, so each gap is at least the interval and a late
@@ -732,7 +721,6 @@ final class DriveSessionController {
     // already show, so it is renewed too; the activity's controller does nothing without one.
     if session.liveActivity.isRunning { activity.renew() }
     expireReading(of: session)
-    armDeadline(for: session)
     scheduleHeartbeat(for: session)
   }
 
@@ -841,48 +829,9 @@ final class DriveSessionController {
     session.drivingReadingsInARow = 0
   }
 
-  /// Sets a timer for the next limit, so each one ends on time rather than at the next beat.
-  private func armDeadline(for session: DriveSession) {
-    var dates: [Date] = []
-    if let absence = carAbsence(of: session) {
-      dates.append(passing(absence.limit, since: absence.since))
-    }
-    if let since = session.notInUseSince {
-      dates.append(passing(Self.notInUseLimit, since: since))
-    }
-    if let reading = session.lastReading {
-      dates.append(passing(Self.readingLifetime, since: reading.timestamp))
-    }
-    // A timer already set for an earlier time sets the next one when it fires.
-    guard let next = dates.min(), next < session.deadlineDate ?? .distantFuture else { return }
-    session.deadline?.cancel()
-    session.deadlineDate = next
-    session.deadline = clock.timer(at: next) { [weak self, weak session] in
-      guard let self, let session else { return }
-      session.deadline = nil
-      session.deadlineDate = nil
-      self.deadlineCame(for: session)
-    }
-  }
-
-  private func deadlineCame(for session: DriveSession) {
-    guard session === current, !endsAtLimit(session) else { return }
-    expireReading(of: session)
-    armDeadline(for: session)
-  }
-
   /// Whether more than `limit` seconds have passed since `date`, or the clock is before it.
   private func hasPassed(_ limit: TimeInterval, since date: Date) -> Bool {
     !(0...limit).contains(clock.now.timeIntervalSince(date))
-  }
-
-  /// When `hasPassed(_:since:)` becomes true: now, if the clock is before `date`, and otherwise
-  /// the first moment after the limit, because the limit itself still counts as within it.
-  private func passing(_ limit: TimeInterval, since date: Date) -> Date {
-    let now = clock.now
-    guard now >= date else { return now }
-    let end = date.addingTimeInterval(limit).timeIntervalSinceReferenceDate
-    return Date(timeIntervalSinceReferenceDate: end.nextUp)
   }
 
   @discardableResult
@@ -890,7 +839,6 @@ final class DriveSessionController {
     guard let session = current else { return nil }
     state = .idle(liveActivityFailed: liveActivityFailed)
     session.heartbeat?.cancel()
-    session.deadline?.cancel()
     sensor.stop()
     stopReadingMotion(for: session)
     observeAuthorization()
@@ -911,7 +859,6 @@ final class DriveSessionController {
     session.notInUseSince = clock.now
     // A drive that lost location in the background could otherwise be suspended before it ends.
     session.releaseBackgroundTime = holdBackgroundTime()
-    armDeadline(for: session)
   }
 
   private func clearNotInUse() {
