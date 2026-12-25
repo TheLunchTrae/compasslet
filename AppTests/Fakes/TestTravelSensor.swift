@@ -6,8 +6,23 @@ import CoreLocation
 final class TestTravelSensor: TravelLocationSensor {
   enum Failure: Error { case unavailable }
 
-  var authorization: TravelAuthorization
-  var fullAccuracy: Bool
+  /// The app's own access, which the system reports as denied while Location Services is off,
+  /// unless `reportsAccessLoss` is false.
+  var authorization: TravelAuthorization {
+    get {
+      reportsAccessLoss && !locationServicesOn && chosenAccess == .authorized
+        ? .denied : chosenAccess
+    }
+    set { chosenAccess = newValue }
+  }
+  var fullAccuracy: Bool {
+    get {
+      fullAccuracyReads += 1
+      return preciseLocationOn
+    }
+    set { preciseLocationOn = newValue }
+  }
+  private(set) var fullAccuracyReads = 0
   var servicesEnabled: Bool {
     get {
       servicesEnabledReads += 1
@@ -16,6 +31,8 @@ final class TestTravelSensor: TravelLocationSensor {
     set { locationServicesOn = newValue }
   }
   private(set) var servicesEnabledReads = 0
+  /// Set false for the moment when location has failed but access still reads as authorized.
+  var reportsAccessLoss = true
   var available: Bool
   var receive: ((TravelSensorEvent) -> Void)?
   /// Whether `requestAuthorization()` also asks the system while access is undecided, so the
@@ -26,15 +43,17 @@ final class TestTravelSensor: TravelLocationSensor {
   var requests = 0
   var starts = 0
   var stops = 0
+  private var chosenAccess: TravelAuthorization
   private var locationServicesOn: Bool
+  private var preciseLocationOn: Bool
   private var permissionManager: CLLocationManager?
 
   init(
     authorization: TravelAuthorization = .authorized, fullAccuracy: Bool = true,
     servicesEnabled: Bool = true, available: Bool = true, showsSystemPrompt: Bool = false
   ) {
-    self.authorization = authorization
-    self.fullAccuracy = fullAccuracy
+    chosenAccess = authorization
+    preciseLocationOn = fullAccuracy
     locationServicesOn = servicesEnabled
     self.available = available
     self.showsSystemPrompt = showsSystemPrompt

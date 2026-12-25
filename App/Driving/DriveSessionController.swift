@@ -713,7 +713,7 @@ final class DriveSessionController {
     switch event {
     case .authorizationChanged: break
     case .authorizationLost:
-      setupStatus = .denied
+      setupStatus = sensor.servicesEnabled ? .denied : .servicesDisabled
       stopDrive()
     case .notInUse:
       session.notInUseReport = .reported(at: clock.now)
