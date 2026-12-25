@@ -1053,6 +1053,44 @@ struct CompassActivityControllerTests {
     await controller.end().value
   }
 
+  @Test func theStandardUpdateFrequencyWritesReadingsThatComeSlightlyUnderASecondApart()
+    async throws
+  {
+    let system = TestActivitySystem()
+    var time = Date(timeIntervalSince1970: 100)
+    let controller = CompassActivityController(system: system, now: { time })
+    try await controller.start()
+    for (gap, bearing) in [(0.0, 0.0), (0.95, 30), (1.1, 60), (0.8, 90)] {
+      time += gap
+      await controller.showAndWait(travel(bearing, at: time))
+    }
+    // The car stops right after the turn, so no later reading can correct the card.
+    time += 1
+    await controller.showAndWait(.init(sample: nil, status: .slow))
+    #expect(system.handle.updates.map(\.bearing) == [0, 30, 60, 90])
+    await controller.end().value
+  }
+
+  @Test func aLowerUpdateFrequencyWaitsOutItsWholeInterval() async throws {
+    let system = TestActivitySystem()
+    let start = Date(timeIntervalSince1970: 100)
+    var time = start
+    let controller = CompassActivityController(
+      system: system, now: { time }, refreshInterval: { 5 })
+    try await controller.start()
+    await controller.showAndWait(travel(42, at: time))
+    time = start + 4.95
+    await controller.showAndWait(travel(90, at: time))
+    controller.renew()
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42])
+    time = start + 5
+    controller.renew()
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.bearing) == [42, 90])
+    await controller.end().value
+  }
+
   @Test func aClockSetBackDoesNotHoldBackChangedReadings() async throws {
     for interval in [1.0, 15] {
       let system = TestActivitySystem()
