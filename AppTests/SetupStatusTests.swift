@@ -1,3 +1,5 @@
+import CompassCore
+import Foundation
 import Testing
 @testable import Compass
 
@@ -53,6 +55,22 @@ struct SetupStatusTests {
     #expect(derived == setup.expected)
   }
 
+  /// Asking whether Location Services is on blocks the main thread, so a check asks only when the
+  /// app has no access, and then once.
+  @Test(arguments: [TravelAuthorization.notDetermined, .authorized, .denied, .restricted])
+  func asksAboutLocationServicesOnlyWithoutAccess(_ authorization: TravelAuthorization) {
+    let sensor = TestTravelSensor(authorization: authorization)
+    _ = DriveSessionController.SetupStatus(sensor: sensor)
+    #expect(sensor.servicesEnabledReads == (authorization == .authorized ? 0 : 1))
+  }
+
+  @Test(arguments: [TravelAuthorization.notDetermined, .authorized, .denied, .restricted])
+  func locationServicesOffIsReportedWhateverTheAppsAccess(_ authorization: TravelAuthorization) {
+    let derived = status(
+      services: false, available: true, authorization: authorization, precise: true)
+    #expect(derived == .servicesDisabled)
+  }
+
   /// Of every combination the sensor can report, only the fully eligible one is ready.
   @Test func onlyAFullyEligibleSensorIsReady() {
     let authorizations: [TravelAuthorization] = [.notDetermined, .authorized, .denied, .restricted]
@@ -70,5 +88,54 @@ struct SetupStatusTests {
       }
     }
     #expect(ready == 1)
+  }
+  /// A drive asks nothing about Location Services while it has access, and losing location ends
+  /// it with the reason, at the next heartbeat if iOS reports no change.
+  @Test(arguments: LocationLoss.allCases, [true, false])
+  func losingLocationEndsTheDriveAndSaysWhy(_ loss: LocationLoss, reported: Bool) async {
+    let clock = TestDriveClock(), sensor = TestTravelSensor()
+    let controller = DriveSessionController(
+      sensor: sensor, activity: TestActivityPresenter(), clock: clock, carAudioRoute: { true },
+      autoStop: { .oneMinute })
+    await controller.startLiveActivity()
+    for _ in 0..<60 {
+      sensor.receive?(
+        .reading(
+          TravelReading(
+            courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
+            speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: 5, timestamp: clock.now)))
+      clock.run(until: clock.now + 1)
+    }
+    #expect(controller.isDriving)
+    #expect(sensor.servicesEnabledReads == 0)
+    loss.apply(to: sensor)
+    if reported {
+      sensor.receive?(.authorizationChanged)
+    } else {
+      clock.run(until: clock.now + 1)
+    }
+    #expect(!controller.isDriving)
+    #expect(controller.setupStatus == loss.status)
+    await controller.waitForPendingOperations()
+  }
+}
+
+enum LocationLoss: CaseIterable {
+  case servicesOff, accessDenied, preciseLocationOff
+
+  var status: DriveSessionController.SetupStatus {
+    switch self {
+    case .servicesOff: .servicesDisabled
+    case .accessDenied: .denied
+    case .preciseLocationOff: .preciseLocationRequired
+    }
+  }
+
+  @MainActor func apply(to sensor: TestTravelSensor) {
+    switch self {
+    case .servicesOff: sensor.servicesEnabled = false
+    case .accessDenied: sensor.authorization = .denied
+    case .preciseLocationOff: sensor.fullAccuracy = false
+    }
   }
 }

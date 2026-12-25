@@ -36,10 +36,12 @@ final class DevicePhoneLocationSensor: NSObject, PhoneLocationSensor,
     [.authorizedWhenInUse, .authorizedAlways].contains(authorizationManager.authorizationStatus)
   }
   var precise: Bool { authorizationManager.accuracyAuthorization == .fullAccuracy }
-  var servicesEnabled: Bool { CLLocationManager.locationServicesEnabled() }
+  /// Location Services being off also denies the app's own access, so an authorized app skips
+  /// asking, which blocks the main thread on another process.
+  var servicesEnabled: Bool { authorized || CLLocationManager.locationServicesEnabled() }
 
   func start() {
-    guard manager == nil, authorized, servicesEnabled else { return }
+    guard manager == nil, authorized else { return }
     let manager = CLLocationManager()
     manager.delegate = self
     manager.desiredAccuracy = kCLLocationAccuracyBest
