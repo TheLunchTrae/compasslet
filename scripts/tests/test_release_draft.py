@@ -200,20 +200,19 @@ class MainTests(unittest.TestCase):
 
     WRITES = [('POST', []), ('PATCH', [{'id': 7, 'tag_name': 'v1.1.0', 'draft': True}])]
 
-    def test_a_forbidden_release_write_gives_what_to_put_on_the_draft_by_hand(self):
-        for method, releases in self.WRITES:
-            with self.subTest(method=method):
-                errors = self.errors_when_the_release_write_returns(403, releases)
-                self.assertIn('HTTP 403 for ' + method, errors)
-                self.assertIn(SHA, errors)
-                self.assertIn('**Build:** 51.1 (aaaaaaa)', errors.splitlines())
+    def test_a_refused_release_write_gives_what_to_put_on_the_draft_by_hand(self):
+        for status in (403, 404):
+            for method, releases in self.WRITES:
+                with self.subTest(status=status, method=method):
+                    errors = self.errors_when_the_release_write_returns(status, releases)
+                    self.assertIn('HTTP ' + str(status) + ' for ' + method, errors)
+                    self.assertIn(SHA, errors)
+                    self.assertIn('**Build:** 51.1 (aaaaaaa)', errors.splitlines())
 
-    def test_a_release_write_that_returns_404_reports_that_status(self):
-        for method, releases in self.WRITES:
-            with self.subTest(method=method):
-                errors = self.errors_when_the_release_write_returns(404, releases)
-                self.assertIn('HTTP 404 for ' + method, errors)
-                self.assertNotIn(SHA, errors)
+    def test_another_failed_release_write_reports_only_its_status(self):
+        errors = self.errors_when_the_release_write_returns(500, [])
+        self.assertIn('HTTP 500 for POST', errors)
+        self.assertNotIn(SHA, errors)
 
 
 if __name__ == '__main__':

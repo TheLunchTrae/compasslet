@@ -98,10 +98,10 @@ def draft_release(github, version, build, sha, uploaded_now=True):
             release = github.request('POST', '/releases', fields)
             action = 'Created'
     except FailedRequest as error:
-        if error.status != 403:
+        if error.status not in (403, 404):
             raise
         raise ReleaseError(
-            str(error) + " GitHub refuses this workflow's token when the workflow files on main have changed "
+            str(error) + " GitHub can refuse this workflow's token when the workflow files on main have changed "
             'since the uploaded commit. Edit the ' + tag + ' draft by hand, or create it: set its target to '
             'commit ' + sha + ' and end its notes with this line:\n' + build_line) from None
     require(isinstance(release, dict) and release.get('draft') is True,
