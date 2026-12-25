@@ -27,8 +27,9 @@ on:
         required: false
         default: ""
       max-parts:
-        description: Most captures of each screen that scrolls, counting the first, from 1 (only the top) to 9
-        required: false
+        description: Most captures of each screen that scrolls, counting the first; 1 captures only the top
+        type: choice
+        options: ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
         default: "9"
       log-images:
         description: Also print the images into the log as base64, for clients that can't download artifacts

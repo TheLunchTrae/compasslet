@@ -162,6 +162,14 @@ class PublishIdentityTests(unittest.TestCase):
                     testflight.publish()
                 self.assertIn(expected, str(raised.exception))
 
+    def test_an_unknown_argument_prints_the_usage_and_publishes_nothing(self):
+        with patch.object(testflight, 'publish') as publish, \
+                patch.object(testflight.sys, 'argv', ['scripts/testflight', 'clean']), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(testflight.main(), 1)
+        publish.assert_not_called()
+        self.assertIn('scripts/testflight [cleanup]', stderr.getvalue())
+
     def test_publish_failure_still_cleans_signing_material_and_reports_safe_error(self):
         error = testflight.MetadataError('Archived app does not match the uploaded bundle and build.')
         with patch.object(testflight, 'publish', side_effect=error), \
