@@ -1,5 +1,6 @@
 import CompassCore
 import Observation
+import Testing
 import XCTest
 @testable import Compass
 
@@ -232,7 +233,7 @@ final class HeadingControllerTests: XCTestCase {
     controller.setReducedMotion(false)
     sensor.receive?(.reading(degrees: 11, accuracy: 1, timestamp: time))
     XCTAssertEqual(controller.sample?.angle.degrees, 11)
-    sensor.receive?(.reading(degrees: 19, accuracy: 1, timestamp: time))
+    sensor.receive?(.reading(degrees: 15, accuracy: 1, timestamp: time))
     XCTAssertEqual(controller.sample?.angle.degrees, 13)
   }
 
@@ -252,6 +253,24 @@ final class HeadingControllerTests: XCTestCase {
     sensor.receive?(.reading(degrees: 180, accuracy: 1, timestamp: time.addingTimeInterval(1)))
     XCTAssertEqual(controller.status, .stale)
     XCTAssertNil(controller.sample)
+  }
+}
+
+@MainActor
+struct HeadingAfterATurnTests {
+  @Test(arguments: [1.0, 2, 5, 9, 30, -5])
+  func headingStaysCloseToTheLastReading(turnPerReading: Double) throws {
+    let sensor = TestHeadingSensor()
+    let time = Date(timeIntervalSince1970: 1_000)
+    let controller = HeadingController(sensor: sensor, now: { time })
+    controller.start()
+    var lastReading = try #require(CompassAngle(degrees: 0))
+    for reading in 0..<20 {
+      lastReading = try #require(CompassAngle(degrees: turnPerReading * Double(reading)))
+      sensor.receive?(.reading(degrees: lastReading.degrees, accuracy: 3, timestamp: time))
+    }
+    let shown = try #require(controller.sample?.angle)
+    #expect(abs(shown.shortestDelta(to: lastReading)) <= 2.001)
   }
 }
 
