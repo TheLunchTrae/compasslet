@@ -428,24 +428,6 @@ final class DriveSessionControllerTests: XCTestCase {
     }
   }
 
-  func testUnavailableAndBackgroundStartFailureDoNotCreateActivity() async {
-    for available in [false, true] {
-      let sensor = Sensor(), activity = Activity()
-      sensor.available = available
-      sensor.fails = true
-      let controller = make(sensor, activity)
-      await controller.carPlayActivated()
-      XCTAssertFalse(controller.isDriving)
-      XCTAssertEqual(controller.setupStatus, .unavailable)
-      XCTAssertEqual(activity.starts, 0)
-      XCTAssertEqual(sensor.stops, available ? 1 : 0)
-      sensor.available = true
-      sensor.fails = false
-      await controller.carPlayActivated()
-      XCTAssertTrue(controller.isDriving)
-    }
-  }
-
   func testResignationDuringSurvivorCleanupDoesNotStartLocation() async throws {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     activity.pauseEnd = true
@@ -1051,37 +1033,6 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertTrue(controller.isDriving)
     XCTAssertEqual(sensor.stops, 1)
     await controller.endDrive()
-  }
-
-  func testLocationStartFailureLeavesNoLiveActivityState() async {
-    let sensor = Sensor(), activity = Activity()
-    activity.fails = true
-    let controller = make(sensor, activity)
-    await controller.startLiveActivity()
-    XCTAssertEqual(controller.compactStatus, .unavailable)
-    activity.fails = false
-    sensor.fails = true
-    await controller.startLiveActivity()
-    XCTAssertFalse(controller.isDriving)
-    XCTAssertEqual(controller.setupStatus, .unavailable)
-    XCTAssertEqual(controller.compactStatus, .inactive)
-    XCTAssertFalse(controller.isLiveActivityRunning)
-    XCTAssertEqual(activity.starts, 1)
-  }
-
-  func testPermissionChangeAfterALocationStartFailureRefreshesSetup() async {
-    let sensor = Sensor(), activity = Activity()
-    sensor.fails = true
-    let controller = make(sensor, activity)
-    await controller.startLiveActivity()
-    XCTAssertEqual(controller.setupStatus, .unavailable)
-    sensor.receive?(.authorizationChanged)
-    XCTAssertEqual(controller.setupStatus, .ready)
-    XCTAssertFalse(controller.isDriving)
-    sensor.authorization = .denied
-    sensor.receive?(.authorizationChanged)
-    XCTAssertEqual(controller.setupStatus, .denied)
-    XCTAssertEqual(sensor.starts, 0)
   }
 
   func testInterruptionHandsOverAClearOnlyWhileTheActivityRuns() async throws {

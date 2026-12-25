@@ -173,11 +173,6 @@ struct LiveActivityShortcutTests {
   }
 
   @Test func startThatCantRunExplainsWhy() async {
-    let unavailable = FakeDrive()
-    unavailable.setupStatus = .unavailable
-    unavailable.startResult = nil
-    #expect(await start(unavailable) == .unavailable)
-
     for status: DriveSessionController.SetupStatus in [
       .permissionRequired, .denied, .restricted, .servicesDisabled, .preciseLocationRequired,
     ] {

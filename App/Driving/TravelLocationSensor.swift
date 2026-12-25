@@ -17,10 +17,9 @@ protocol TravelLocationSensor: AnyObject {
   var authorization: TravelAuthorization { get }
   var fullAccuracy: Bool { get }
   var servicesEnabled: Bool { get }
-  var available: Bool { get }
   var receive: ((TravelSensorEvent) -> Void)? { get set }
   func requestAuthorization()
-  func start() throws
+  func start()
   func stop()
 }
 
@@ -50,24 +49,11 @@ final class DeviceTravelLocationSensor: NSObject, TravelLocationSensor,
   }
   var fullAccuracy: Bool { authorizationManager.accuracyAuthorization == .fullAccuracy }
   var servicesEnabled: Bool { CLLocationManager.locationServicesEnabled() }
-  var available: Bool { Self.isBuiltForTravelLocation }
-  /// Whether the app declares the location background mode and a usage description. The bundle
-  /// doesn't change while the app runs, and setup is read throughout a drive, so
-  /// this is read once.
-  private static let isBuiltForTravelLocation =
-    (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?
-    .contains("location") == true
-    && !(Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription")
-      as? String ?? "").isEmpty
 
   func requestAuthorization() { authorizationManager.requestWhenInUseAuthorization() }
 
-  enum StartError: Error { case unavailable }
-  func start() throws {
+  func start() {
     guard manager == nil else { return }
-    guard available, authorization == .authorized, fullAccuracy else {
-      throw StartError.unavailable
-    }
     let manager = CLLocationManager()
     manager.delegate = self
     manager.activityType = .automotiveNavigation

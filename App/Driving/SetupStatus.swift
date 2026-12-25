@@ -1,8 +1,7 @@
 extension DriveSessionController {
   /// Whether location lets a drive run, and if not, what the user has to change first.
   enum SetupStatus {
-    case ready, permissionRequired, denied, restricted, servicesDisabled, preciseLocationRequired,
-      unavailable
+    case ready, permissionRequired, denied, restricted, servicesDisabled, preciseLocationRequired
 
     /// Location Services being off also denies the app's own access, so an authorized app skips
     /// that question: answering it blocks the main thread on another process.
@@ -11,8 +10,6 @@ extension DriveSessionController {
       let authorization = sensor.authorization
       if authorization != .authorized && !sensor.servicesEnabled {
         self = .servicesDisabled
-      } else if !sensor.available {
-        self = .unavailable
       } else {
         switch authorization {
         case .notDetermined: self = .permissionRequired

@@ -292,7 +292,7 @@ final class DriveSessionController {
       refreshCarAudio()
       guard !isCarPlayConnected, !isCarAudioConnected else { return }
       askForMotionAccess()
-    case .denied, .restricted, .servicesDisabled, .unavailable:
+    case .denied, .restricted, .servicesDisabled:
       break
     }
   }
@@ -426,14 +426,7 @@ final class DriveSessionController {
       guard let self, let session else { return }
       self.receive(event, for: session)
     }
-    do { try sensor.start() } catch {
-      sensor.stop()
-      // No drive follows, so a permission change must still refresh the status set here.
-      observeAuthorization()
-      setupStatus = .unavailable
-      state = .idle(liveActivityFailed: false)
-      return
-    }
+    sensor.start()
     awaitCarIfAway(session, carWait: carWait)
     presentation = TravelPresentation(sample: nil, status: .waiting)
     state = .driving(session)
