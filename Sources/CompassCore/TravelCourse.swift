@@ -40,6 +40,9 @@ extension TravelReading {
       && speedAccuracyMetersPerSecond >= 0
       && speedMetersPerSecond - speedAccuracyMetersPerSecond >= Self.drivingSpeedMetersPerSecond
   }
+
+  /// Whether the position is known, and to within 50 meters.
+  public var hasUsablePositionAccuracy: Bool { (0...50).contains(horizontalAccuracyMeters) }
 }
 
 /// Whether a vehicle travel direction can currently be presented. Its raw values are the Live
@@ -136,8 +139,7 @@ public struct TravelCourseFilter: Sendable {
     else { return reject(.slow) }
     guard reading.courseDegrees.isFinite, reading.courseDegrees >= 0, reading.courseDegrees < 360,
       reading.courseAccuracyDegrees.isFinite, reading.courseAccuracyDegrees >= 0,
-      reading.courseAccuracyDegrees <= 30, reading.horizontalAccuracyMeters.isFinite,
-      reading.horizontalAccuracyMeters >= 0, reading.horizontalAccuracyMeters <= 50
+      reading.courseAccuracyDegrees <= 30, reading.hasUsablePositionAccuracy
     else { return reject(.unreliable) }
 
     if let previousTimestamp,

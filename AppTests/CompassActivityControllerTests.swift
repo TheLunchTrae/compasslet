@@ -334,6 +334,59 @@ struct CompassActivityControllerTests {
     #expect(system.cleanups == 1)
   }
 
+  @Test func anEndAndARestartDuringTheRequestLeaveOnlyTheNewActivity() async throws {
+    let system = TestActivitySystem()
+    system.suspend = true
+    let controller = CompassActivityController(system: system)
+    let abandoned = system.handle
+    let firstStart = Task { try await controller.start() }
+    while system.resume == nil { await Task.yield() }
+    let ending = controller.end()
+    controller.show(.init(sample: nil, status: .slow))
+    let restart = Task { try await controller.start() }
+    // The restart joins the queue behind the first request and the end.
+    for _ in 0..<10 { await Task.yield() }
+    #expect(system.requests == 1)
+    system.resume?.resume()
+    await #expect(throws: CompassActivityController.Failure.self) { try await firstStart.value }
+    await ending.value
+    #expect(abandoned.ends == 1)
+    for _ in 0..<100 where system.requests < 2 { await Task.yield() }
+    try #require(system.requests == 2)
+    // The restart is still starting, so another start can't request an activity beside its own.
+    let another = Task { try await controller.start() }
+    for _ in 0..<10 { await Task.yield() }
+    let restarted = TestActivityHandle()
+    system.handle = restarted
+    system.suspend = false
+    system.resume?.resume()
+    try await restart.value
+    await #expect(throws: CompassActivityController.Failure.self) { try await another.value }
+    await controller.waitForPendingOperations()
+    #expect(system.requests == 2)
+    #expect(restarted.updates.map(\.status) == [.slow])
+    #expect(abandoned.updates.isEmpty)
+    await controller.end().value
+    #expect(restarted.ends == 1)
+    #expect(abandoned.ends == 1)
+  }
+
+  @Test func anAppearanceChosenDuringTheRequestShowsOnceTheActivityDoes() async throws {
+    let system = TestActivitySystem()
+    system.suspend = true
+    let controller = CompassActivityController(system: system)
+    let startup = Task { try await controller.start() }
+    while system.resume == nil { await Task.yield() }
+    var appearance = AppearanceValues()
+    appearance.showDegrees = false
+    controller.updateAppearance(appearance)
+    system.resume?.resume()
+    try await startup.value
+    await controller.waitForPendingOperations()
+    #expect(system.handle.updates.map(\.appearance?.showDegrees) == [false])
+    await controller.end().value
+  }
+
   @Test func endBeforeAQueuedStartupRunsMeansNoRequest() async throws {
     let system = TestActivitySystem()
     system.suspendCleanup = true
@@ -519,7 +572,7 @@ struct CompassActivityControllerTests {
     (.time, [300, 302, 306, 340, nil, 341]),
     (.elapsed, [300, 302, 304, 306, 340, nil, 341]),
   ])
-  func hiddenDegreesOnlyRepeatANewDirectionOnce(
+  func readingsThatLeaveTheCardAsItIsAreSentOnlyToRepeatANewDirection(
     lastUpdated: ActivityTimestampMode, bearings: [Double?]
   ) async throws {
     let system = TestActivitySystem()
@@ -538,35 +591,59 @@ struct CompassActivityControllerTests {
     await controller.end().value
   }
 
-  @Test(arguments: [1.0, 15])
-  func renewalAndShowingDegreesUseTheNewestReading(interval: TimeInterval) async throws {
+  @Test(arguments: [
+    (1.0, true, [0.0, 1, 4, 11, 29, 74, 134, 194]),
+    (1.0, false, [0.0, 10, 26, 66, 126, 186]),
+    (15.0, true, [0.0, 15, 53, 113, 173]),
+  ])
+  func aNewDirectionOrAppearanceRepeatsAfterGrowingWaitsWithTheNewestReading(
+    interval: TimeInterval, degreesChange: Bool, seconds: [TimeInterval]
+  ) async throws {
     let system = TestActivitySystem()
-    let start = Date(timeIntervalSince1970: 120)
-    var time = start
+    var time = Date(timeIntervalSince1970: 120)
+    let store = directionOnly(.hidden)
     let controller = CompassActivityController(
-      system: system, now: { time }, appearanceStore: directionOnly(.hidden),
-      refreshInterval: { interval })
+      system: system, now: { time }, appearanceStore: store, refreshInterval: { interval })
     try await controller.start()
-    for second in stride(from: 0.0, to: 60, by: 15) {
-      time = start + second
-      await controller.showAndWait(travel(300 + second / 5, at: time))
+    for (direction, appearanceChanges) in [(90.0, false), (300, false), (300, true)] {
+      system.handle.updates = []
+      time += interval
+      let turn = time
+      if appearanceChanges {
+        await controller.updateAppearance(store.preferences.values(for: .activity))?.value
+      }
+      for second in 0..<200 {
+        time = turn + Double(second)
+        let degrees = degreesChange ? direction + Double(second % 10) : direction
+        await controller.showAndWait(travel(degrees, at: time))
+        controller.renew()
+        await controller.waitForPendingOperations()
+      }
+      let writes = system.handle.updates.compactMap { update in
+        update.expiry.map { $0 - CompassActivityController.staleInterval }
+      }
+      #expect(writes.map { $0.timeIntervalSince(turn) } == seconds)
+      for (write, update) in zip(writes, system.handle.updates).dropFirst() where degreesChange {
+        #expect(write.timeIntervalSince(try #require(update.sampleTime)) < interval)
+      }
+    }
+    await controller.end().value
+  }
+
+  @Test func aClockSetBackDoesNotKeepRepeatingADirection() async throws {
+    let system = TestActivitySystem()
+    var time = Date(timeIntervalSince1970: 10_000)
+    let controller = CompassActivityController(
+      system: system, now: { time }, appearanceStore: directionOnly(.hidden))
+    try await controller.start()
+    await controller.showAndWait(travel(300, at: time))
+    time -= 3600
+    for _ in 0..<60 {
       controller.renew()
       await controller.waitForPendingOperations()
+      time += 1
     }
-    #expect(system.handle.updates.map(\.bearing) == [300, 303])
-    time = start + 75
-    controller.renew()
-    await controller.waitForPendingOperations()
-    #expect(system.handle.updates.map(\.bearing) == [300, 303, 309])
-    #expect(system.handle.updates.last?.sampleTime == start + 45)
-    #expect(
-      system.handle.updates.last?.expiry
-        == time.addingTimeInterval(CompassActivityController.staleInterval))
-    await controller.showAndWait(travel(312, at: time))
-    #expect(system.handle.updates.count == 3)
-    await controller.updateAppearance(AppearanceValues())?.value
-    #expect(system.handle.updates.map(\.bearing) == [300, 303, 309, 312])
-    #expect(system.handle.updates.last?.sampleTime == time)
+    #expect(system.handle.updates.count == 2)
     await controller.end().value
   }
 
@@ -579,8 +656,8 @@ struct CompassActivityControllerTests {
       voiceOverRunning: { voiceOver })
     try await controller.start()
     func show(_ degrees: Double) async {
-      time += 1
       await controller.showAndWait(travel(degrees, at: time))
+      time += 1
     }
     func setVoiceOver(_ running: Bool) async {
       voiceOver = running
@@ -602,29 +679,6 @@ struct CompassActivityControllerTests {
     // With the degrees shown, the card already has them.
     await setVoiceOver(true)
     #expect(system.handle.updates.count == 5)
-    await controller.end().value
-  }
-
-  @Test func debugModeWritesEveryChangeAndItsTimesGoOnceItIsOff() async throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-      UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let diagnostics = try CompassDiagnostics(directory: directory)
-    let system = TestActivitySystem()
-    var time = Date(timeIntervalSince1970: 120)
-    let controller = CompassActivityController(
-      system: system, now: { time }, appearanceStore: directionOnly(.hidden),
-      showsDebugTimes: { diagnostics.isEnabled })
-    try await controller.start()
-    for degrees in [300.0, 302, 304, 306, 308, 310] {
-      if degrees == 302 { try diagnostics.setEnabled(true) }
-      if degrees == 306 { try diagnostics.setEnabled(false) }
-      await controller.showAndWait(travel(degrees, at: time))
-      time += 1
-    }
-    // 306 replaces the card that still showed the debug times.
-    #expect(system.handle.updates.map(\.bearing) == [300, 302, 304, 306])
     await controller.end().value
   }
 
