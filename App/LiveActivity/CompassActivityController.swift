@@ -62,6 +62,11 @@ final class CompassActivityController: CompassActivityPresenting {
   /// unless a newer write, a return to the direction shown or a clear replaces it first, so a turn
   /// just before a stop still reaches the card.
   private var heldReading: CompassActivityAttributes.ContentState?
+  /// Whether VoiceOver is on, which speaks the degrees even when the card hides them.
+  private let voiceOverRunning: @MainActor () -> Bool
+  /// Whether Debug Mode is on, which adds each write's times to the card.
+  private let showsDebugTimes: @MainActor () -> Bool
+  private var lastWriteShowedDebugTimes = false
   /// Tells diagnostics whether an activity shows. The controller is the only writer of the
   /// `activity` surface's active-time clock, because it holds the activity: the clock runs from a
   /// successful request, through each renewal, until a dismissal or an end.
@@ -84,6 +89,10 @@ final class CompassActivityController: CompassActivityPresenting {
     refreshInterval: @escaping @MainActor () -> TimeInterval = {
       CompassActivityController.changedReadingInterval
     },
+    voiceOverRunning: @escaping @MainActor () -> Bool = { false },
+    showsDebugTimes: @escaping @MainActor () -> Bool = {
+      CompassDiagnostics.shared?.isEnabled == true
+    },
     observeDiagnostics: @escaping @MainActor (Bool) -> Void = { active in
       _ = try? CompassDiagnostics.shared?.observe(.activity, active: active)
     }
@@ -91,6 +100,8 @@ final class CompassActivityController: CompassActivityPresenting {
     self.system = system
     self.now = now
     self.refreshInterval = refreshInterval
+    self.voiceOverRunning = voiceOverRunning
+    self.showsDebugTimes = showsDebugTimes
     self.observeDiagnostics = observeDiagnostics
     let initial = appearanceStore.preferences.values(for: .activity)
     appearance = initial
@@ -299,11 +310,13 @@ final class CompassActivityController: CompassActivityPresenting {
 
   /// Writes content with the current appearance and a new stale date. A bearing becomes the one
   /// retained and starts a new refresh interval; content without one clears the retained reading.
-  /// Either replaces a held reading.
+  /// Either replaces a held reading. A reading that would draw the card already showing is only
+  /// kept as the last content, for the next rewrite.
   private func commit(
     _ content: CompassActivityAttributes.ContentState, at date: Date,
     on handle: any CompassActivityHandle
   ) async {
+    let shown = lastContent
     var content = content
     if let bearing = content.bearing {
       lastUsableWrite = date
@@ -314,9 +327,19 @@ final class CompassActivityController: CompassActivityPresenting {
     }
     heldReading = nil
     content.appearance = appearance
-    content = stamped(content)
     lastContent = content
-    await handle.update(content)
+    if let shown, Self.drawsSameCard(shown, content), !voiceOverRunning(), !showsDebugTimes(),
+      !lastWriteShowedDebugTimes
+    {
+      return
+    }
+    await rewrite(on: handle)
+  }
+
+  /// Gives VoiceOver the latest degrees when it turns on, in case the card hides them.
+  func voiceOverChanged() {
+    guard voiceOverRunning(), !appearance.showDegrees else { return }
+    rewriteLastContent()
   }
 
   /// Changes only presentation, serialized with course updates and teardown.
@@ -368,6 +391,7 @@ final class CompassActivityController: CompassActivityPresenting {
     content.appearance = appearance
     content = stamped(content)
     lastContent = content
+    lastWriteShowedDebugTimes = showsDebugTimes()
     await handle.update(content)
   }
 
@@ -425,6 +449,25 @@ final class CompassActivityController: CompassActivityPresenting {
   static func sameReading(_ first: CompassAngle, _ second: CompassAngle) -> Bool {
     first.roundedDegrees == second.roundedDegrees
       && CompassPoint(angle: first) == CompassPoint(angle: second)
+  }
+
+  /// Whether two readings draw the same card, as when only degrees it hides differ. An elapsed
+  /// timer restarts with each reading, so it always draws a new one.
+  static func drawsSameCard(
+    _ first: CompassActivityAttributes.ContentState,
+    _ second: CompassActivityAttributes.ContentState
+  ) -> Bool {
+    let firstReading = CompassActivityReading(state: first, isStale: false)
+    let secondReading = CompassActivityReading(state: second, isStale: false)
+    guard firstReading.reading != nil, secondReading.reading != nil,
+      first.appearance == second.appearance, firstReading.bearing == secondReading.bearing,
+      let firstTime = first.sampleTime, let secondTime = second.sampleTime
+    else { return false }
+    return switch secondReading.appearance.lastUpdated {
+    case .hidden: true
+    case .time: Calendar.current.isDate(firstTime, equalTo: secondTime, toGranularity: .minute)
+    case .elapsed: false
+    }
   }
 
   static func content(_ presentation: TravelPresentation, now: Date)
