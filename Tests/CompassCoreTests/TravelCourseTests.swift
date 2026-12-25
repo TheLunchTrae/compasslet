@@ -144,6 +144,110 @@ struct TravelCourseTests {
         .sample?.angle.degrees == 180.5)
   }
 
+  /// The directions shown for readings a second apart.
+  private func directionsShown(
+    for courses: [Double], speed: Double = 29, speedAtReading: [Int: Double] = [:]
+  ) -> [Double] {
+    var filter = TravelCourseFilter()
+    return courses.enumerated().compactMap { second, course in
+      filter.update(
+        reading(course: course, speed: speedAtReading[second] ?? speed, offset: Double(second)),
+        now: time.addingTimeInterval(Double(second))
+      ).sample?.angle.degrees
+    }
+  }
+
+  private let straightRoad = (0..<60).map { 350 + ($0.isMultiple(of: 2) ? 0.2 : -0.2) }
+  private let gentleBend = (1...20).map { Double(330 + $0) }
+  private let bendThroughNorth = (1...20).map {
+    (350 + 1.5 * Double($0)).truncatingRemainder(dividingBy: 360)
+  }
+
+  @Test func aSteadyBendIsShownAsItIsReadAndTheRoadAfterItIsSmoothedAgain() {
+    let shown = directionsShown(for: straightRoad + bendThroughNorth + [20, 20, 21])
+    #expect(shown.dropLast(3).suffix(12) == bendThroughNorth.suffix(12))
+    #expect(shown.suffix(3) == [20, 20, 20.25])
+  }
+
+  @Test func aGentleBendIsShownAsItIsReadFromItsFourthReadingClearlyToOneSide() {
+    let shown = directionsShown(for: gentleBend)
+    #expect(shown[4] != gentleBend[4])
+    #expect(shown.dropFirst(5) == gentleBend.dropFirst(5))
+  }
+
+  @Test func aBendAfterAWobblingRoadIsFollowedFromItsSixthReading() {
+    for wobbleDegrees in [0.2, 0.3] {
+      let wobblingRoad = (0..<60).map {
+        350 + ($0.isMultiple(of: 2) ? wobbleDegrees : -wobbleDegrees)
+      }
+      let shown = directionsShown(for: wobblingRoad + bendThroughNorth)
+      #expect(shown[64] != bendThroughNorth[4])
+      #expect(shown.suffix(15) == bendThroughNorth.suffix(15))
+    }
+  }
+
+  @Test func aBendEndsWithTheFirstReadingThatTurnsBack() {
+    #expect(directionsShown(for: gentleBend + [349, 348]).suffix(2) == [349.75, 349.3125])
+  }
+
+  @Test func aBendIsJudgedAfreshAfterAGapOrARepeatedTime() {
+    for secondsToNextReading in [6.0, 0] {
+      var filter = TravelCourseFilter()
+      var second = 0.0
+      func shown(for course: Double, after seconds: Double = 1) -> Double? {
+        second += seconds
+        return filter.update(
+          reading(course: course, speed: 29, offset: second), now: time.addingTimeInterval(second)
+        ).sample?.angle.degrees
+      }
+      for course in gentleBend { _ = shown(for: course) }
+      #expect(shown(for: 351, after: secondsToNextReading) == 351)
+      #expect(shown(for: 352) == 351.25)
+    }
+  }
+
+  @Test func readingsToOneSideOnlyCountWhenInARow() {
+    let shown = directionsShown(for: gentleBend, speedAtReading: [4: 3])
+    #expect(shown[7] != gentleBend[7])
+    #expect(shown.dropFirst(8) == gentleBend.dropFirst(8))
+  }
+
+  @Test func aSmoothSwingEveryTenSecondsIsStillSmoothed() {
+    let swinging = (0..<120).map { 90 + 3 * sin(2 * Double.pi * Double($0) / 10) }
+    #expect(directionsShown(for: swinging).dropFirst(10).allSatisfy { abs($0 - 90) < 1.5 })
+  }
+
+  @Test func aBendIsJudgedAfreshAfterAnInterruptionButScatterIsRemembered() {
+    var filter = TravelCourseFilter()
+    var second = 0.0
+    func shown(for course: Double?) -> Double? {
+      second += 1
+      return filter.update(
+        course.map { reading(course: $0, speed: 29, offset: second) },
+        now: time.addingTimeInterval(second)
+      ).sample?.angle.degrees
+    }
+    for course in straightRoad + bendThroughNorth { #expect(shown(for: course) != nil) }
+    #expect(shown(for: nil) == nil)
+    #expect(shown(for: 21.5) == 21.5)
+    #expect(shown(for: 23) == 21.875)
+    #expect(shown(for: 24.5) != 24.5)
+    #expect(shown(for: 26) != 26)
+    #expect(shown(for: 27.5) == 27.5)
+
+    for scattered in 0..<40 { _ = shown(for: scattered % 4 < 2 ? 93 : 87) }
+    #expect(shown(for: nil) == nil)
+    for course in [90.0, 92, 94, 96] { _ = shown(for: course) }
+    #expect(shown(for: 98) != 98)
+    #expect(shown(for: 100) != 100)
+  }
+
+  @Test func theSameBendAtSlowSpeedIsStillSmoothed() throws {
+    let shown = directionsShown(for: straightRoad + bendThroughNorth, speed: 5)
+    #expect(bendThroughNorth.last == 20)
+    #expect(try (14...17).contains(#require(shown.last)))
+  }
+
   @Test func smoothingCrossesNorthByShortestRotation() {
     var northward = TravelCourseFilter()
     _ = northward.update(reading(course: 5), now: time)

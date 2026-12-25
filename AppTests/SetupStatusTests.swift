@@ -166,6 +166,68 @@ struct SetupStatusTests {
     #expect(controller.setupStatus == (servicesOn ? .denied : .servicesDisabled))
     await controller.waitForPendingOperations()
   }
+
+  /// Without Precise Location, readings are only accurate to kilometers.
+  @Test(arguments: [50.1, 3_000, -1, .nan, .infinity])
+  func aReadingAsPoorAsWithoutPreciseLocationAsksAtOnce(accuracy: Double) async {
+    let (controller, sensor, clock) = await startDrive()
+    for _ in 0..<5 {
+      sensor.receive?(reading(at: clock.now))
+      clock.run(until: clock.now + 1)
+    }
+    sensor.receive?(reading(at: clock.now, accurateTo: accuracy))
+    #expect(controller.isDriving)
+    sensor.fullAccuracy = false
+    sensor.receive?(reading(at: clock.now, accurateTo: accuracy))
+    #expect(!controller.isDriving)
+    #expect(controller.setupStatus == .preciseLocationRequired)
+    await controller.waitForPendingOperations()
+  }
+
+  @Test(arguments: [true, false])
+  func theNextCheckAfterAnInterruptionAsksAtOnce(isReading: Bool) async {
+    let (controller, sensor, clock) = await startDrive()
+    sensor.receive?(reading(at: clock.now))
+    sensor.receive?(.interrupted)
+    #expect(controller.isDriving)
+    sensor.fullAccuracy = false
+    if isReading {
+      sensor.receive?(reading(at: clock.now))
+    } else {
+      clock.run(until: clock.now + 1)
+    }
+    #expect(!controller.isDriving)
+    await controller.waitForPendingOperations()
+  }
+
+  /// The phone app can find location off just before it comes back on.
+  @Test func locationBackOnBeforeTheNextReadingKeepsTheDrive() async {
+    let (controller, sensor, clock) = await startDrive()
+    sensor.receive?(reading(at: clock.now))
+    sensor.servicesEnabled = false
+    controller.requestPhoneAuthorization(isForeground: true)
+    #expect(controller.setupStatus == .servicesDisabled)
+    sensor.servicesEnabled = true
+    sensor.receive?(reading(at: clock.now))
+    #expect(controller.isDriving)
+    #expect(controller.setupStatus == .ready)
+    await controller.endDrive()
+  }
+
+  private func startDrive() async -> (DriveSessionController, TestTravelSensor, TestDriveClock) {
+    let clock = TestDriveClock(), sensor = TestTravelSensor()
+    let controller = DriveSessionController(
+      sensor: sensor, activity: TestActivityPresenter(), clock: clock, carAudioRoute: { true })
+    await controller.startLiveActivity()
+    return (controller, sensor, clock)
+  }
+
+  private func reading(at time: Date, accurateTo meters: Double = 5) -> TravelSensorEvent {
+    .reading(
+      TravelReading(
+        courseDegrees: 90, courseAccuracyDegrees: 2, speedMetersPerSecond: 10,
+        speedAccuracyMetersPerSecond: 1, horizontalAccuracyMeters: meters, timestamp: time))
+  }
 }
 
 enum LocationLoss: CaseIterable {
