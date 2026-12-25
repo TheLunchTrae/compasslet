@@ -500,10 +500,18 @@ private final class LocalCompassActivitySystem: CompassActivitySystem {
   func request(_ state: CompassActivityAttributes.ContentState) async throws
     -> any CompassActivityHandle
   {
-    let activity = try Activity.request(
+    let activity = try await Self.requestActivity(showing: state)
+    return LocalCompassActivityHandle(activity)
+  }
+
+  // ActivityKit keeps the calling thread waiting for the system's answer.
+  @concurrent
+  nonisolated private static func requestActivity(
+    showing state: CompassActivityAttributes.ContentState
+  ) async throws -> sending Activity<CompassActivityAttributes> {
+    try Activity.request(
       attributes: CompassActivityAttributes(),
       content: ActivityContent(state: state, staleDate: state.expiry), pushType: nil)
-    return LocalCompassActivityHandle(activity)
   }
   func endSurvivors(_ finalState: CompassActivityAttributes.ContentState) async {
     for activity in Activity<CompassActivityAttributes>.activities {
