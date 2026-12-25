@@ -144,6 +144,55 @@ struct TravelCourseTests {
         .sample?.angle.degrees == 180.5)
   }
 
+  /// The directions shown for readings a second apart.
+  private func directionsShown(for courses: [Double], speed: Double = 29) -> [Double] {
+    var filter = TravelCourseFilter()
+    return courses.enumerated().compactMap { second, course in
+      filter.update(
+        reading(course: course, speed: speed, offset: Double(second)),
+        now: time.addingTimeInterval(Double(second))
+      ).sample?.angle.degrees
+    }
+  }
+
+  private let straightRoad = (0..<60).map { 350 + ($0.isMultiple(of: 2) ? 0.2 : -0.2) }
+  private let bendThroughNorth = (1...20).map {
+    (350 + 1.5 * Double($0)).truncatingRemainder(dividingBy: 360)
+  }
+
+  @Test func aSteadyBendIsShownAsItIsReadAndTheRoadAfterItIsSmoothedAgain() {
+    let shown = directionsShown(for: straightRoad + bendThroughNorth + [20, 20, 21])
+    #expect(shown.dropLast(3).suffix(12) == bendThroughNorth.suffix(12))
+    #expect(shown.last == 20.25)
+  }
+
+  @Test func aBendIsJudgedAfreshAfterAnInterruption() {
+    var filter = TravelCourseFilter()
+    var second = 0.0
+    func shown(for course: Double?) -> Double? {
+      second += 1
+      return filter.update(
+        course.map { reading(course: $0, speed: 29, offset: second) },
+        now: time.addingTimeInterval(second)
+      ).sample?.angle.degrees
+    }
+    for course in straightRoad + bendThroughNorth { #expect(shown(for: course) != nil) }
+    #expect(shown(for: nil) == nil)
+    #expect(shown(for: 21.5) == 21.5)
+    #expect(shown(for: 23) == 21.875)
+  }
+
+  @Test func theSameBendAtSlowSpeedIsStillSmoothed() throws {
+    let shown = directionsShown(for: straightRoad + bendThroughNorth, speed: 5)
+    #expect(bendThroughNorth.last == 20)
+    #expect(try (14...17).contains(#require(shown.last)))
+  }
+
+  @Test func readingsThatScatterOnAStraightRoadAreStillSmoothed() {
+    let scattered = (0..<120).map { 90 + ($0 % 4 < 2 ? 3.0 : -3.0) }
+    #expect(directionsShown(for: scattered).dropFirst(4).allSatisfy { abs($0 - 90) < 1.5 })
+  }
+
   @Test func smoothingCrossesNorthByShortestRotation() {
     var northward = TravelCourseFilter()
     _ = northward.update(reading(course: 5), now: time)

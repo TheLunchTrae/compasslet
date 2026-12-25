@@ -85,9 +85,17 @@ public struct TravelPresentation: Sendable, Equatable {
 public struct TravelCourseFilter: Sendable {
   private var smoother: CompassSmoother
   private var previousTimestamp: Date?
+  private var previous: (shown: CompassAngle, course: CompassAngle, followedBend: Bool)?
+  private var previousStep = 0.0
+  /// How much one step between readings differs from the next, averaged over the last eight or
+  /// so. A steady bend makes equal steps, so this measures the readings' own noise and not the
+  /// road. It starts high, so a new filter only smooths until about half a minute of readings has
+  /// shown how steady they are.
+  private var wobble = 10.0
 
   /// Location course arrives about once a second and is already filtered by the hardware, so
-  /// small changes are damped while a turn-sized change of 20 degrees or more is adopted at once.
+  /// small changes are damped, while a turn-sized change of 20 degrees or more, or a steady bend,
+  /// is adopted at once.
   public init() {
     guard let smoother = CompassSmoother(fraction: 0.25, fullTrackingDelta: 20) else {
       preconditionFailure("The fixed smoothing fraction must be valid")
@@ -98,6 +106,7 @@ public struct TravelCourseFilter: Sendable {
   public mutating func reset() {
     smoother.reset()
     previousTimestamp = nil
+    previous = nil
   }
 
   /// Rejects missing, old, future, inaccurate, or insufficient movement measurements.
@@ -120,15 +129,40 @@ public struct TravelCourseFilter: Sendable {
       reading.horizontalAccuracyMeters >= 0, reading.horizontalAccuracyMeters <= 50
     else { return reject(.unreliable) }
 
-    if let previousTimestamp, reading.timestamp <= previousTimestamp {
-      smoother.reset()
+    if let previousTimestamp,
+      reading.timestamp <= previousTimestamp
+        || now.timeIntervalSince(previousTimestamp) > CompassSample.travelLifetime
+    {
+      reset()
     }
-    let sample = CompassSample(
-      degrees: reading.courseDegrees, source: .vehicleCourse, reference: .trueNorth,
-      accuracyDegrees: reading.courseAccuracyDegrees, timestamp: reading.timestamp)
+    guard
+      let sample = CompassSample(
+        degrees: reading.courseDegrees, source: .vehicleCourse, reference: .trueNorth,
+        accuracyDegrees: reading.courseAccuracyDegrees, timestamp: reading.timestamp)
+    else { return reject(.unreliable) }
+    let followsBend = continuesBend(sample.angle, metersPerSecond: reading.speedMetersPerSecond)
+    if followsBend { smoother.reset() }
     let smoothed = smoother.update(sample, now: now, maximumAge: CompassSample.travelLifetime)
+    previous = smoothed.map { ($0.angle, sample.angle, followsBend) }
     previousTimestamp = reading.timestamp
     return TravelPresentation(sample: smoothed, status: .usable)
+  }
+
+  /// Whether to show `course` as it is instead of smoothing it. A bend starts when this reading
+  /// and the one before both lie to one side of the direction shown, further from it than three
+  /// times the readings' wobble and than a sideways GPS speed error of 0.75 m/s would put them.
+  /// It lasts until a reading comes within a third of that.
+  private mutating func continuesBend(_ course: CompassAngle, metersPerSecond: Double) -> Bool {
+    guard let previous else { return false }
+    let step = previous.course.shortestDelta(to: course)
+    wobble += (abs(step - previousStep) - wobble) / 8
+    previousStep = step
+    let courseErrorFromSpeedError = atan(0.75 / metersPerSecond) * 180 / .pi
+    let needed = max(courseErrorFromSpeedError, 3 * wobble)
+    let offset = previous.shown.shortestDelta(to: course)
+    if previous.followedBend { return abs(offset) >= needed / 3 }
+    let previousOffset = previous.shown.shortestDelta(to: previous.course)
+    return min(offset, previousOffset) >= needed || max(offset, previousOffset) <= -needed
   }
 
   private mutating func reject(_ status: TravelStatus) -> TravelPresentation {
