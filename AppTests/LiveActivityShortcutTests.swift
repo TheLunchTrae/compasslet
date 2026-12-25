@@ -420,6 +420,35 @@ struct StartShortcutAwayFromTheCarTests {
     await expectEndAfterTheStartWindow(of: drive, from: clock.now)
   }
 
+  /// Running the shortcut while the Live Activity runs starts its wait again, unless the Live
+  /// Activity would run for longer without it.
+  @Test func shortcutRunAgainKeepsTheLaterEnd() async {
+    let drive = makeDrive(autoStop: .oneMinute)
+    await drive.startLiveActivity(carWait: ShortcutCarWait.fiveMinutes.delay)
+    clock.run(until: clock.now + 4 * 60)
+    #expect(await runStartShortcut(drive) == .alreadyRunning)
+    let ranAgain = clock.now
+    clock.run(until: ranAgain + 30)
+    #expect(await runStartShortcut(drive, carWait: .oneMinute) == .alreadyRunning)
+    await expectEndAfterTheStartWindow(of: drive, from: ranAgain)
+  }
+
+  @Test(arguments: [LiveActivityAutoStop.oneMinute, .never])
+  func shortcutRunAfterTheCarLeavesKeepsTheLaterEnd(autoStop: LiveActivityAutoStop) async {
+    let drive = makeDrive(autoStop: autoStop)
+    await drive.carPlayActivated()
+    drive.carPlayDisconnected()
+    clock.run(until: clock.now + 50)
+    #expect(await runStartShortcut(drive) == .alreadyRunning)
+    if autoStop == .never {
+      clock.run(until: clock.now + 2 * shortcutWait)
+      #expect(drive.isDriving)
+      await drive.endDrive()
+    } else {
+      await expectEndAfterTheStartWindow(of: drive, from: clock.now)
+    }
+  }
+
   /// A shorter Wait Time on the shortcut ends a parked start sooner, and each start uses the wait
   /// its own shortcut sets.
   @Test func shortcutStartEndsAfterTheChosenWait() async {

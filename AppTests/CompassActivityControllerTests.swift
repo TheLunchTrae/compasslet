@@ -737,6 +737,7 @@ struct CompassActivityControllerTests {
       usable.spokenDescription
         == "45 degrees, northeast, last recorded travel direction")
     #expect(presentation(.usable, bearing: 359.6).bearing == "N 0°")
+    #expect(presentation(.usable, bearing: 1).spokenDescription.hasPrefix("1 degree, north,"))
     // A stale payload, any non-usable status, or an out-of-range bearing is never spoken as a
     // recorded travel direction; each falls back to its spoken status.
     let withoutReading =
