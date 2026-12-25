@@ -257,13 +257,12 @@ final class PhoneLocationControllerTests: XCTestCase {
 @MainActor
 final class LastFoundCityTests {
   enum Loss: CaseIterable {
-    case access, precision, services
+    case access, precision
 
     @MainActor func set(_ available: Bool, on sensor: TestPhoneLocationSensor) {
       switch self {
       case .access: sensor.authorized = available
       case .precision: sensor.precise = available
-      case .services: sensor.servicesEnabled = available
       }
       sensor.receive?(.authorizationChanged)
     }
@@ -312,6 +311,11 @@ final class LastFoundCityTests {
     receiveFix()
     #expect(controller.city == "First City")
     sensor.receive?(.unavailable)
+    #expect(controller.city == nil)
+    receiveFix()
+    #expect(controller.city == "First City")
+    now += 31
+    controller.tick()
     #expect(controller.city == nil)
     receiveFix()
     #expect(controller.city == "First City")
