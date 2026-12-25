@@ -1,6 +1,5 @@
 import base64
 import contextlib
-from functools import partial
 import io
 import json
 import os
@@ -57,7 +56,6 @@ class MetadataCLITests(unittest.TestCase):
                 patch.object(metadata, 'ROOT', self.root), \
                 patch.object(metadata, 'signed_token', side_effect=self.token), \
                 patch.object(metadata, 'build_opener', return_value=self.apple), \
-                patch.object(metadata, 'sync', partial(metadata.sync, sleep=lambda _: None)), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             result = metadata.main()
         self.assertTrue(all(not p.exists() for p in self.paths))
@@ -135,11 +133,7 @@ class MetadataCLITests(unittest.TestCase):
         self.assertEqual(self.apple.calls, [])
         self.assertIn('Check metadata inputs and configuration.', output)
 
-    def test_metadata_only_retry_keeps_original_accepted_build_identity(self):
-        (self.root / 'app-store/en-US/what-to-test.txt').write_text('Test the accepted build')
+    def test_metadata_only_retry_syncs_for_the_build_an_earlier_attempt_uploaded(self):
         self.env['GITHUB_RUN_ATTEMPT'] = '3'
         self.assertEqual(self.run_cli()[0], 0)
-        queries = [query for _, path, query in self.apple.calls if path == '/v1/builds']
-        self.assertTrue(queries)
-        self.assertTrue(all(query['filter[version]'] == ['17.2'] for query in queries))
-        self.assertEqual(self.apple.notes['attributes']['whatsNew'], 'Test the accepted build')
+        self.assertEqual(self.apple.beta['attributes']['description'], 'New description')

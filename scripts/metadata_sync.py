@@ -17,22 +17,19 @@ import uuid
 
 ORIGIN = 'https://api.appstoreconnect.apple.com'
 FIELDS = {
-    'appInfoLocalizations': {'name', 'subtitle', 'privacyPolicyUrl', 'privacyChoicesUrl'},
-    'appStoreVersionLocalizations': {'description', 'keywords', 'marketingUrl', 'promotionalText',
-                                     'supportUrl', 'whatsNew'},
+    'appInfoLocalizations': {'name', 'subtitle', 'privacyPolicyUrl'},
+    'appStoreVersionLocalizations': {'description', 'keywords', 'promotionalText', 'supportUrl',
+                                     'whatsNew'},
 }
 FILES = {'description.txt': ('description', 4000),
          'promotional-text.txt': ('promotionalText', 170),
          'keywords.txt': ('keywords', 100),
          'whats-new.txt': ('whatsNew', 4000),
-         'what-to-test.txt': ('whatToTest', 4000),
          'name.txt': ('name', 30),
          'subtitle.txt': ('subtitle', 30),
          'privacy-policy-url.txt': ('privacyPolicyUrl', 2000),
-         'privacy-choices-url.txt': ('privacyChoicesUrl', 2000),
-         'support-url.txt': ('supportUrl', 2000),
-         'marketing-url.txt': ('marketingUrl', 2000)}
-URL_FIELDS = {'privacyPolicyUrl', 'privacyChoicesUrl', 'supportUrl', 'marketingUrl'}
+         'support-url.txt': ('supportUrl', 2000)}
+URL_FIELDS = {'privacyPolicyUrl', 'supportUrl'}
 EDITABLE = {'PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED'}
 
 
@@ -169,8 +166,7 @@ class Client:
             raise MetadataError('Metadata API request failed; earlier changes may have succeeded.') from None
 
     def collection(self, path, params=None):
-        value = self.request('GET', path, params=params)
-        return value['data'], value.get('included', [])
+        return self.request('GET', path, params=params)['data']
 
     def patch(self, kind, resource_id, attributes):
         return self.request('PATCH', '/v1/' + kind + '/' + resource_id,
@@ -200,39 +196,10 @@ def editable_info(record):
     return record.get('attributes', {}).get('state') in EDITABLE
 
 
-def processed_build(client, app_id, marketing_version, build_number, attempts, sleep):
-    for attempt in range(attempts):
-        builds, included = client.collection('/v1/builds', {
-            'filter[app]': app_id, 'filter[version]': build_number,
-            'filter[preReleaseVersion.version]': marketing_version,
-            'include': 'preReleaseVersion,app', 'limit': 200})
-        prereleases = {r['id']: r for r in included if r.get('type') == 'preReleaseVersions'}
-
-        def matches(record):
-            relationships = record.get('relationships', {})
-            app = relationships.get('app', {}).get('data') or {}
-            pre = relationships.get('preReleaseVersion', {}).get('data') or {}
-            release = prereleases.get(pre.get('id'), {}).get('attributes', {})
-            return (record.get('type') == 'builds' and app.get('id') == app_id
-                    and record.get('attributes', {}).get('version') == build_number
-                    and release.get('version') == marketing_version and release.get('platform') == 'IOS')
-
-        build = exact_one(builds, matches, 'uploaded build', optional=True)
-        if build:
-            state = build.get('attributes', {}).get('processingState')
-            if state == 'VALID':
-                return build['id']
-            require(state == 'PROCESSING', 'The exact uploaded build failed processing or has an unknown state.')
-        if attempt + 1 < attempts:
-            sleep(30)
-    raise MetadataError('The exact uploaded build is not processed yet. Upload remains accepted; metadata notes were not synced.')
-
-
-def sync(client, copy, bundle_id, marketing_version, build_number, *, release_candidate,
-         report=print, attempts=20, sleep=time.sleep):
+def sync(client, copy, bundle_id, marketing_version, *, release_candidate, report=print):
     """Resolve all read targets before writing; PATCHes are idempotent but not transactional.
     Test builds can't be submitted, so they update only TestFlight copy, never the App Store listing."""
-    apps, _ = client.collection('/v1/apps', {'filter[bundleId]': bundle_id, 'limit': 200})
+    apps = client.collection('/v1/apps', {'filter[bundleId]': bundle_id, 'limit': 200})
     app = exact_one(apps, lambda r: r.get('type') == 'apps'
                     and r.get('attributes', {}).get('bundleId') == bundle_id, 'app bundle ID')
     app_id = app['id']
@@ -252,7 +219,7 @@ def sync(client, copy, bundle_id, marketing_version, build_number, *, release_ca
         plans.append((kind, target['id'], changes, label + ' ' + locale, guard))
 
     if any('description' in fields for fields in copy.values()):
-        rows, _ = client.collection('/v1/apps/' + app_id + '/betaAppLocalizations', {'limit': 200})
+        rows = client.collection('/v1/apps/' + app_id + '/betaAppLocalizations', {'limit': 200})
         for locale, fields in copy.items():
             if 'description' in fields:
                 plan('betaAppLocalizations', rows, locale, {'description': fields['description']}, 'TestFlight app')
@@ -264,7 +231,7 @@ def sync(client, copy, bundle_id, marketing_version, build_number, *, release_ca
         wants_version = wants_info = False
     version_still_editable = None
     if wants_version or wants_info:
-        versions, _ = client.collection('/v1/apps/' + app_id + '/appStoreVersions', {
+        versions = client.collection('/v1/apps/' + app_id + '/appStoreVersions', {
             'filter[platform]': 'IOS', 'filter[versionString]': marketing_version, 'limit': 200})
         version = exact_one(versions, lambda r: is_version(r, marketing_version),
                             'iOS marketing version', optional=True)
@@ -278,35 +245,26 @@ def sync(client, copy, bundle_id, marketing_version, build_number, *, release_ca
                 return is_version(current, marketing_version) and editable(current)
 
             if wants_version:
-                rows, _ = client.collection('/v1/appStoreVersions/' + version_id + '/appStoreVersionLocalizations', {'limit': 200})
+                rows = client.collection('/v1/appStoreVersions/' + version_id + '/appStoreVersionLocalizations', {'limit': 200})
                 for locale, fields in copy.items():
                     desired = {k: v for k, v in fields.items() if k in FIELDS['appStoreVersionLocalizations']}
                     if desired:
                         plan('appStoreVersionLocalizations', rows, locale, desired, 'App Store version',
                              version_still_editable)
 
-    if any('whatToTest' in fields for fields in copy.values()):
-        build_id = processed_build(client, app_id, marketing_version, build_number, attempts, sleep)
-        rows, _ = client.collection('/v1/builds/' + build_id + '/betaBuildLocalizations', {'limit': 200})
-        for locale, fields in copy.items():
-            if 'whatToTest' in fields:
-                plan('betaBuildLocalizations', rows, locale, {'whatsNew': fields['whatToTest']}, 'TestFlight build')
-    else:
-        report('SKIP TestFlight build notes: no what-to-test.txt supplied.')
-
     # App info has no version relationship, so it is edited only while the uploaded version is
-    # editable, and written last so a rejected name cannot block the build's own notes.
+    # editable, and written last so a rejected name cannot block the other updates.
     if wants_info and not version_still_editable:
-        report('SKIP app info: the uploaded version is absent or not editable; name, subtitle and privacy URLs unchanged.')
+        report('SKIP app info: the uploaded version is absent or not editable; name, subtitle and privacy policy URL unchanged.')
     elif wants_info:
-        infos, _ = client.collection('/v1/apps/' + app_id + '/appInfos', {'limit': 200})
+        infos = client.collection('/v1/apps/' + app_id + '/appInfos', {'limit': 200})
         info = exact_one(infos, lambda r: r.get('type') == 'appInfos' and editable_info(r),
                          'editable app info', optional=True)
         if not info:
-            report('SKIP app info: no editable app info; name, subtitle and privacy URLs unchanged.')
+            report('SKIP app info: no editable app info; name, subtitle and privacy policy URL unchanged.')
         else:
             info_id = info['id']
-            rows, _ = client.collection('/v1/appInfos/' + info_id + '/appInfoLocalizations', {'limit': 200})
+            rows = client.collection('/v1/appInfos/' + info_id + '/appInfoLocalizations', {'limit': 200})
 
             def info_still_editable():
                 current = client.request('GET', '/v1/appInfos/' + info_id).get('data', {})
@@ -355,12 +313,12 @@ def workflow_identity():
         require(env.get('GITHUB_REF') == 'refs/heads/main', 'Manual metadata sync requires main.')
     else:
         raise MetadataError('Only manual builds from main can sync metadata.')
-    return version, build, release_candidate == 'true'
+    return version, release_candidate == 'true'
 
 
 def main():
     try:
-        version, build, release_candidate = workflow_identity()
+        version, release_candidate = workflow_identity()
         copy = read_copy(ROOT / 'app-store')
         require(bool(copy), 'No repository metadata fields supplied.')
         encoded = os.environ.pop('ASC_METADATA_API_PRIVATE_KEY_BASE64', '')
@@ -372,7 +330,7 @@ def main():
             path.write_bytes(private)
             token = signed_token(os.environ.get('ASC_METADATA_API_KEY_ID'),
                                  os.environ.get('ASC_API_ISSUER_ID'), path)
-            sync(Client(token), copy, 'dev.lunchbox-labs.carplay-compass', version, build,
+            sync(Client(token), copy, 'dev.lunchbox-labs.carplay-compass', version,
                  release_candidate=release_candidate)
         return 0
     except Exception as error:

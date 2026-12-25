@@ -124,29 +124,27 @@ The metadata job uses the uploaded commit, not newer edits on `main`.
 | `promotional-text.txt` | App Store promotional text | 170 characters |
 | `keywords.txt` | App Store keywords | 100 UTF-8 bytes |
 | `whats-new.txt` | App Store release notes | 4,000 characters |
-| `what-to-test.txt` | Uploaded TestFlight build's testing instructions | 4,000 characters |
 | `name.txt` | App Store name | 30 characters |
 | `subtitle.txt` | App Store subtitle | 30 characters |
 | `privacy-policy-url.txt` | Privacy policy URL | One `https` URL, 2,000 characters |
-| `privacy-choices-url.txt` | Privacy choices URL | One `https` URL, 2,000 characters |
 | `support-url.txt` | Support URL | One `https` URL, 2,000 characters |
-| `marketing-url.txt` | Marketing URL | One `https` URL, 2,000 characters |
 
 Missing files leave fields unchanged; blank or overlong files fail validation.
-The TestFlight description also affects existing beta builds. Release notes and
-testing instructions are separate fields, never substituted for each other.
+Files not listed here are ignored: set any other field, such as a TestFlight build's
+What to Test notes, in App Store Connect. The TestFlight description also affects
+existing beta builds.
 
 After upload, sync updates only supplied, changed fields in existing localizations.
-Test builds update only the TestFlight description and testing instructions.
+Test builds update only the TestFlight description.
 App Store edits require an existing editable iOS version matching the archive's
-marketing version. Name, subtitle and privacy URLs belong to the app info record
-rather than a version, and are updated only when exactly one app info is editable.
+marketing version. Name, subtitle and privacy policy URL belong to the app info
+record rather than a version, and are updated only when exactly one app info is
+editable.
 Review `UPDATED`, `UNCHANGED` and `SKIP` messages: missing or noneditable versions
 and missing locales are skipped. Create any needed version or locale in App Store
 Connect. Sync does not create resources, submit for review or distribute builds.
 
-When testing instructions are supplied, sync waits up to about ten minutes for
-the exact uploaded build to finish processing. A metadata failure does not undo
-the accepted upload or earlier metadata edits. Check App Store Connect and the
-job log before retrying. Re-run only the metadata job to retry the original build
-and copy; re-running the entire workflow uploads another build of the same kind.
+A metadata failure does not undo the accepted upload or earlier metadata edits.
+Check App Store Connect and the job log before retrying. Re-run only the metadata
+job to retry the original build and copy; re-running the entire workflow uploads
+another build of the same kind.

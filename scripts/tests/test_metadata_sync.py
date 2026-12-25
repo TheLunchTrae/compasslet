@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import metadata_sync as metadata
@@ -29,12 +29,6 @@ class FakeApple:
         self.beta = resource('betaAppLocalizations', 'beta1', locale='en-US', description='Old beta')
         self.store = resource('appStoreVersionLocalizations', 'store1', locale='en-US',
                               description='Old store', promotionalText='Old promo', keywords='keep me')
-        self.notes = resource('betaBuildLocalizations', 'notes1', locale='en-US', whatsNew='Old notes')
-        self.build = resource('builds', 'build1', version='17.2', processingState='VALID')
-        self.build['relationships'] = {
-            'app': {'data': {'type': 'apps', 'id': 'app1'}},
-            'preReleaseVersion': {'data': {'type': 'preReleaseVersions', 'id': 'pre1'}}}
-        self.pre = resource('preReleaseVersions', 'pre1', version='1.2.3', platform='IOS')
         self.live_info = resource('appInfos', 'info0', state='READY_FOR_DISTRIBUTION')
         self.info = resource('appInfos', 'info1', state='PREPARE_FOR_SUBMISSION')
         self.info_copy = resource('appInfoLocalizations', 'infoloc1', locale='en-US',
@@ -46,8 +40,7 @@ class FakeApple:
 
     def open(self, request, timeout):
         path = urlsplit(request.full_url).path
-        query = parse_qs(urlsplit(request.full_url).query)
-        self.calls.append((request.method, path, query))
+        self.calls.append((request.method, path))
         self.authorizations.add(request.get_header('Authorization'))
         if path in self.overrides:
             value = self.overrides[path]
@@ -57,7 +50,7 @@ class FakeApple:
         if request.method == 'PATCH':
             payload = json.loads(request.data)['data']
             self.patches.append((path, copy.deepcopy(payload)))
-            target = {'beta1': self.beta, 'store1': self.store, 'notes1': self.notes,
+            target = {'beta1': self.beta, 'store1': self.store,
                       'infoloc1': self.info_copy}[payload['id']]
             target['attributes'].update(payload['attributes'])
             return io.BytesIO(json.dumps({'data': target}).encode())
@@ -67,16 +60,10 @@ class FakeApple:
             '/v1/apps/app1/appStoreVersions': [self.version],
             '/v1/appStoreVersions/version1': self.version,
             '/v1/appStoreVersions/version1/appStoreVersionLocalizations': [self.store],
-            '/v1/builds/build1/betaBuildLocalizations': [self.notes],
             '/v1/apps/app1/appInfos': [self.live_info, self.info],
             '/v1/appInfos/info1': self.info,
             '/v1/appInfos/info1/appInfoLocalizations': [self.info_copy],
         }
-        if path == '/v1/builds':
-            build = copy.deepcopy(self.build)
-            if 'app' not in query.get('include', [''])[0].split(','):
-                build['relationships']['app'] = {'links': {'related': '/v1/builds/build1/app'}}
-            return io.BytesIO(json.dumps({'data': [build], 'included': [self.pre]}).encode())
         if path not in values:
             raise AssertionError('Unexpected API request: ' + path)
         return io.BytesIO(json.dumps({'data': values[path]}).encode())
@@ -98,8 +85,8 @@ class MetadataTests(unittest.TestCase):
     def sync(self, **kwargs):
         kwargs.setdefault('release_candidate', True)
         return metadata.sync(self.client, metadata.read_copy(self.root),
-                             'dev.example.compass', '1.2.3', '17.2',
-                             report=self.messages.append, attempts=2, sleep=lambda _: None, **kwargs)
+                             'dev.example.compass', '1.2.3',
+                             report=self.messages.append, **kwargs)
 
     def test_supplied_fields_patch_only_their_scopes_and_repeat_is_noop(self):
         self.sync()
@@ -109,56 +96,20 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(self.apple.patches[1][1]['attributes'],
                          {'description': 'New description', 'promotionalText': 'New promo'})
         self.assertEqual(self.apple.store['attributes']['keywords'], 'keep me')
-        self.assertFalse(any(path == '/v1/builds' for _, path, _ in self.apple.calls))
         self.apple.patches.clear()
         self.sync()
         self.assertEqual(self.apple.patches, [])
 
     def test_test_builds_update_only_testflight_copy(self):
-        (self.locale / 'what-to-test.txt').write_text('Test these changes')
         (self.locale / 'name.txt').write_text('New name')
         self.sync(release_candidate=False)
-        self.assertEqual(sorted(p[0] for p in self.apple.patches),
-                         ['/v1/betaAppLocalizations/beta1', '/v1/betaBuildLocalizations/notes1'])
+        self.assertEqual([p[0] for p in self.apple.patches], ['/v1/betaAppLocalizations/beta1'])
         self.assertEqual(self.apple.store['attributes']['description'], 'Old store')
         self.assertEqual(self.apple.info_copy['attributes']['name'], 'Old name')
         self.assertFalse(any('appStoreVersions' in path or 'appInfos' in path
-                             for _, path, _ in self.apple.calls))
+                             for _, path in self.apple.calls))
         self.assertIn('SKIP App Store listing and app info: test builds update only TestFlight copy.',
                       self.messages)
-
-    def test_notes_bind_exact_processed_build_and_do_not_use_store_release_notes(self):
-        (self.locale / 'what-to-test.txt').write_text('Test these changes')
-        (self.locale / 'whats-new.txt').write_text('Release changes')
-        self.sync()
-        notes = next(p for p in self.apple.patches if p[0].startswith('/v1/betaBuildLocalizations/'))
-        self.assertEqual(notes[1]['attributes'], {'whatsNew': 'Test these changes'})
-        self.assertEqual(self.apple.store['attributes']['whatsNew'], 'Release changes')
-        query = next(q for _, p, q in self.apple.calls if p == '/v1/builds')
-        self.assertEqual(query['filter[app]'], ['app1'])
-        self.assertEqual(query['filter[version]'], ['17.2'])
-        self.assertEqual(query['filter[preReleaseVersion.version]'], ['1.2.3'])
-
-    def test_wrong_build_or_app_or_marketing_version_never_receives_notes(self):
-        (self.locale / 'what-to-test.txt').write_text('Only this build')
-        for change in ('build', 'app', 'version', 'platform'):
-            with self.subTest(change=change):
-                self.apple = FakeApple()
-                self.client = metadata.Client('fake-token', opener=self.apple)
-                if change == 'build': self.apple.build['attributes']['version'] = '18.1'
-                if change == 'app': self.apple.build['relationships']['app']['data']['id'] = 'other'
-                if change == 'version': self.apple.pre['attributes']['version'] = '9.9.9'
-                if change == 'platform': self.apple.pre['attributes']['platform'] = 'MAC_OS'
-                with self.assertRaises(metadata.MetadataError): self.sync()
-                self.assertEqual(self.apple.patches, [])
-
-    def test_processing_is_bounded_and_failed_build_is_not_updated(self):
-        (self.locale / 'what-to-test.txt').write_text('Only this build')
-        for state in ('PROCESSING', 'FAILED', 'INVALID'):
-            with self.subTest(state=state):
-                self.apple.build['attributes']['processingState'] = state
-                with self.assertRaises(metadata.MetadataError): self.sync()
-                self.assertEqual(self.apple.patches, [])
 
     def test_missing_locale_and_noneditable_version_skip_without_creating_or_live_fallback(self):
         self.apple.beta['attributes']['locale'] = 'fr-FR'
@@ -167,16 +118,13 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(self.apple.patches, [])
         self.assertTrue(any('SKIP' in m and 'en-US' in m for m in self.messages))
         self.assertTrue(any('SKIP' in m and 'version' in m for m in self.messages))
-        self.assertTrue(all(method == 'GET' for method, _, _ in self.apple.calls))
+        self.assertTrue(all(method == 'GET' for method, _ in self.apple.calls))
 
-    def test_missing_version_and_missing_build_locale_are_explicit_skips(self):
-        (self.locale / 'what-to-test.txt').write_text('Test this build')
+    def test_a_missing_version_is_an_explicit_skip(self):
         self.apple.overrides['/v1/apps/app1/appStoreVersions'] = {'data': []}
-        self.apple.notes['attributes']['locale'] = 'fr-FR'
         self.sync()
         self.assertEqual([p[0] for p in self.apple.patches], ['/v1/betaAppLocalizations/beta1'])
         self.assertTrue(any('SKIP' in m and 'version' in m for m in self.messages))
-        self.assertTrue(any('SKIP' in m and 'build' in m for m in self.messages))
 
     def test_version_becoming_noneditable_before_patch_does_not_get_listing_update(self):
         changed = copy.deepcopy(self.apple.version)
@@ -184,6 +132,11 @@ class MetadataTests(unittest.TestCase):
         self.apple.overrides['/v1/appStoreVersions/version1'] = {'data': changed}
         self.sync()
         self.assertEqual([p[0] for p in self.apple.patches], ['/v1/betaAppLocalizations/beta1'])
+
+    def test_a_file_with_no_destination_is_left_out_of_the_copy(self):
+        (self.locale / 'what-to-test.txt').write_text('Test these changes')
+        self.assertEqual(set(metadata.read_copy(self.root)['en-US']),
+                         {'description', 'promotionalText'})
 
     def test_absent_fields_and_locales_are_not_cleared_and_empty_files_fail(self):
         (self.locale / 'description.txt').unlink()
@@ -202,23 +155,6 @@ class MetadataTests(unittest.TestCase):
             'data': [self.apple.version, self.apple.version]}
         with self.assertRaises(metadata.MetadataError): self.sync()
         self.assertEqual(self.apple.patches, [])
-
-    def test_missing_build_relationship_fails_closed(self):
-        (self.locale / 'what-to-test.txt').write_text('Test this build')
-        self.apple.build['relationships']['app'] = {'links': {'related': '/v1/builds/build1/app'}}
-        with self.assertRaises(metadata.MetadataError): self.sync()
-        self.assertEqual(self.apple.patches, [])
-
-    def test_processing_build_can_become_valid_before_notes_are_written(self):
-        self.apple.build['attributes']['processingState'] = 'PROCESSING'
-        sleeps = []
-        def advance(seconds):
-            sleeps.append(seconds)
-            self.assertEqual(self.apple.patches, [])
-            self.apple.build['attributes']['processingState'] = 'VALID'
-        result = metadata.processed_build(self.client, 'app1', '1.2.3', '17.2', 2, advance)
-        self.assertEqual(result, 'build1')
-        self.assertEqual(sleeps, [30])
 
     def test_patch_failure_keeps_prior_changes_and_does_not_report_completion(self):
         self.apple.overrides['/v1/appStoreVersionLocalizations/store1'] = HTTPError(
@@ -255,7 +191,6 @@ class MetadataTests(unittest.TestCase):
 
     def test_app_info_and_listing_urls_patch_the_editable_records_and_repeat_is_noop(self):
         self.write_listing_identity()
-        (self.locale / 'what-to-test.txt').write_text('Test this build')
         self.sync()
         self.assertEqual([p[0] for p in self.apple.patches][-1], '/v1/appInfoLocalizations/infoloc1')
         patches = dict(self.apple.patches)
@@ -265,9 +200,7 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(patches['/v1/appStoreVersionLocalizations/store1']['attributes'],
                          {'description': 'New description', 'promotionalText': 'New promo',
                           'supportUrl': 'https://example.com/support'})
-        self.assertNotIn('marketingUrl', self.apple.store['attributes'])
-        self.assertNotIn('privacyChoicesUrl', self.apple.info_copy['attributes'])
-        self.assertFalse(any('info0' in path for _, path, _ in self.apple.calls))
+        self.assertFalse(any('info0' in path for _, path in self.apple.calls))
         self.apple.patches.clear()
         self.sync()
         self.assertEqual(self.apple.patches, [])
@@ -285,14 +218,11 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaises(metadata.MetadataError): self.sync()
         self.assertEqual(self.apple.patches, [])
 
-    def test_optional_urls_patch_when_supplied_and_rejected_app_info_is_editable(self):
-        (self.locale / 'marketing-url.txt').write_text('https://example.com/\n')
-        (self.locale / 'privacy-choices-url.txt').write_text('https://example.com/choices\n')
+    def test_rejected_app_info_is_editable(self):
+        self.write_listing_identity()
         self.apple.info['attributes']['state'] = 'REJECTED'
         self.sync()
-        self.assertEqual(self.apple.store['attributes']['marketingUrl'], 'https://example.com/')
-        self.assertEqual(self.apple.info_copy['attributes']['privacyChoicesUrl'],
-                         'https://example.com/choices')
+        self.assertEqual(self.apple.info_copy['attributes']['name'], 'Compasslet')
 
     def test_app_info_is_not_written_unless_the_uploaded_version_is_editable(self):
         self.write_listing_identity()
@@ -324,8 +254,8 @@ class MetadataTests(unittest.TestCase):
     def test_listing_identity_files_are_validated_before_any_request(self):
         cases = [('name.txt', 'N' * 31), ('subtitle.txt', 'S' * 31),
                  ('support-url.txt', 'http://example.com/support'),
-                 ('marketing-url.txt', 'https://example.com/a page'),
-                 ('privacy-choices-url.txt', 'example.com/choices')]
+                 ('support-url.txt', 'https://example.com/a page'),
+                 ('privacy-policy-url.txt', 'example.com/privacy')]
         for filename, value in cases:
             with self.subTest(filename=filename, value=value):
                 path = self.locale / filename
