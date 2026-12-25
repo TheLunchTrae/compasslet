@@ -57,11 +57,28 @@ final class CompassActivityController: CompassActivityPresenting {
   /// The shortest time between two changed readings written, from the update frequency. It is
   /// read at each write, so a change applies at once.
   private let refreshInterval: @MainActor () -> TimeInterval
-  /// At an update frequency lower than the standard one, the newest changed reading that came too
-  /// soon after the last one written. A drive's renewal writes it once the interval has passed,
-  /// unless a newer write, a return to the direction shown or a clear replaces it first, so a turn
-  /// just before a stop still reaches the card.
-  private var heldReading: CompassActivityAttributes.ContentState?
+  /// The newest changed reading that came before the refresh interval ended. It is written when
+  /// the interval ends, unless a newer write, a return to the direction shown or a clear replaces
+  /// it first, so the card doesn't run a reading behind in a turn or through a stop that follows.
+  private var heldReading: CompassActivityAttributes.ContentState? {
+    didSet {
+      if heldReading == nil {
+        heldReadingTimer?.cancel()
+        heldReadingTimer = nil
+      } else if heldReadingTimer == nil, let lastUsableWrite {
+        let intervalEnd = lastUsableWrite.addingTimeInterval(refreshInterval())
+        heldReadingTimer = timer(intervalEnd) { [weak self] in
+          self?.heldReadingTimer = nil
+          self?.queueDrain()
+        }
+      }
+    }
+  }
+  /// The one wait for the held reading's interval to end. A drive's renewal stands in for it when
+  /// it fires before the interval has ended on `now`'s clock, as after the update frequency or
+  /// the clock changes.
+  private var heldReadingTimer: DriveTimer?
+  private let timer: @MainActor (Date, @escaping @MainActor () -> Void) -> DriveTimer
   /// Whether VoiceOver is on, which speaks the degrees even when the card hides them.
   private let voiceOverRunning: @MainActor () -> Bool
   /// When the direction showing first showed, or the appearance last changed.
@@ -87,6 +104,8 @@ final class CompassActivityController: CompassActivityPresenting {
   init(
     system: any CompassActivitySystem = LocalCompassActivitySystem(),
     now: @escaping () -> Date = Date.init,
+    timer: @escaping @MainActor (Date, @escaping @MainActor () -> Void) -> DriveTimer =
+      SystemDriveClock().timer(at:_:),
     appearanceStore: AppearanceStore = .shared,
     refreshInterval: @escaping @MainActor () -> TimeInterval = {
       CompassActivityController.changedReadingInterval
@@ -98,6 +117,7 @@ final class CompassActivityController: CompassActivityPresenting {
   ) {
     self.system = system
     self.now = now
+    self.timer = timer
     self.refreshInterval = refreshInterval
     self.voiceOverRunning = voiceOverRunning
     self.observeDiagnostics = observeDiagnostics
@@ -117,7 +137,10 @@ final class CompassActivityController: CompassActivityPresenting {
     }
   }
 
-  isolated deinit { appearanceObservation?.cancel() }
+  isolated deinit {
+    appearanceObservation?.cancel()
+    heldReadingTimer?.cancel()
+  }
 
   func start() async throws {
     guard handle == nil else { return }
@@ -187,6 +210,9 @@ final class CompassActivityController: CompassActivityPresenting {
   /// changed readings remain rate-limited, to this standard interval unless a lower update
   /// frequency is chosen.
   static let changedReadingInterval = LiveActivityUpdateFrequency.everySecond.interval
+  /// The longest a changed reading waits for the standard interval to end, so the longest the
+  /// card can run behind the readings because of the wait.
+  static let earlyReadingHold: TimeInterval = 0.25
 
   func show(_ presentation: TravelPresentation) {
     pendingPresentation = presentation
@@ -241,6 +267,15 @@ final class CompassActivityController: CompassActivityPresenting {
     return Self.hasPassed(refreshInterval(), since: lastUsableWrite, at: date)
   }
 
+  /// Whether a changed reading that came at `date`, before the refresh interval ended, waits for
+  /// its end. At the standard rate one that came longer before it than the hold is passed over,
+  /// because the readings after it would then each be written as much later than they came.
+  private func holdsEarlyReading(at date: Date) -> Bool {
+    let interval = refreshInterval()
+    guard interval <= Self.changedReadingInterval, let lastUsableWrite else { return true }
+    return Self.hasPassed(interval - Self.earlyReadingHold, since: lastUsableWrite, at: date)
+  }
+
   /// Whether `interval` has passed since `earlier`, or the clock is now before it, as after the
   /// clock is set back, so a limit never also waits out the time the clock went back.
   private static func hasPassed(_ interval: TimeInterval, since earlier: Date, at date: Date)
@@ -252,8 +287,8 @@ final class CompassActivityController: CompassActivityPresenting {
 
   /// Whether a held reading is still worth writing: recorded no longer ago than the refresh
   /// interval and a reading's lifetime. A held reading is written up to an interval after it was
-  /// recorded, past the lifetime a handed-over reading has, but one held longer, as when the
-  /// renewal came late, or one dated after `date`, is passed over.
+  /// recorded, past the lifetime a handed-over reading has, but one held longer, as when the app
+  /// was suspended meanwhile, or one dated after `date`, is passed over.
   private func isRecentEnough(
     _ held: CompassActivityAttributes.ContentState, at date: Date
   ) -> Bool {
@@ -294,12 +329,8 @@ final class CompassActivityController: CompassActivityPresenting {
       // At a slower rate, the first direction after a clear shows at once rather than waiting out
       // the interval; the standard rate keeps its limit, as before the setting existed.
       let limited = retainedBearing != nil || interval <= Self.changedReadingInterval
-      if limited, let lastUsableWrite,
-        !Self.hasPassed(interval, since: lastUsableWrite, at: date)
-      {
-        // At the standard rate the next reading follows about when the interval ends, so this one
-        // is passed over; a slower rate holds it for the renewal to write.
-        if interval > Self.changedReadingInterval { heldReading = content }
+      if limited, !refreshIntervalHasPassed(at: date) {
+        if holdsEarlyReading(at: date) { heldReading = content }
         return
       }
     }
