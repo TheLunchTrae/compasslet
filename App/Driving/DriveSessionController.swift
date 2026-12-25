@@ -405,9 +405,9 @@ final class DriveSessionController {
     await startActivity(for: session)
   }
 
-  /// Away from the car, a drive whose Live Activity starts again waits for the car as a new drive
-  /// does, so it gets the start window from now, whatever auto-stop is set to, rather than the
-  /// auto-stop delay counted from when the car left.
+  /// Away from the car, a new drive waits for it from now, and so does a drive whose Live Activity
+  /// starts again, whatever auto-stop is set to, rather than for the auto-stop delay counted from
+  /// when the car left.
   private func awaitCarIfAway(_ session: DriveSession, carWait: TimeInterval) {
     refreshCarAudio()
     guard !isCarPlayConnected, !isCarAudioConnected else { return }
@@ -438,16 +438,11 @@ final class DriveSessionController {
       state = .idle(liveActivityFailed: false)
       return
     }
-    // A notification can be missed while the app is suspended, so read the route itself.
-    isCarAudioConnected = readCarAudioRoute()
-    if !isCarPlayConnected, !isCarAudioConnected {
-      session.car = .awaited(since: session.startedAt, limit: carWait)
-    }
+    awaitCarIfAway(session, carWait: carWait)
     presentation = TravelPresentation(sample: nil, status: .waiting)
     state = .driving(session)
     refreshMotion(for: session)
     scheduleHeartbeat(for: session)
-    armDeadline(for: session)
     await startActivity(for: session)
   }
 
