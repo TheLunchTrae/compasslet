@@ -50,7 +50,8 @@ an entitled iPhone and car while parked, including locked-phone startup, switchi
 to Maps, disconnect, stopped/reverse travel, poor GPS, permission/precision loss,
 Live Activity dismissal, accessibility and battery/thermal behavior. After
 several minutes in Maps, return to Compasslet and confirm that it shows the current
-direction at once, with a recent Updated time, and keeps updating. Start the Live
+direction at once, with a recent Updated time, and keeps updating. End the drive
+while in Maps, return, and confirm the old direction never shows. Start the Live
 Activity from a CarPlay automation with nothing playing through the car and without
 opening Compasslet on CarPlay, and confirm that it runs past the Wait Time while
 driving and ends that long after parking. Play something through the car, pause it,
