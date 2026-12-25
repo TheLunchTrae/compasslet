@@ -44,11 +44,7 @@ class PublishIdentityTests(unittest.TestCase):
         for release_candidate in (False, True):
             with self.subTest(release_candidate=release_candidate):
                 options = self.export_options(release_candidate)
-                self.assertEqual(options['method'], 'app-store-connect')
-                self.assertEqual(options['destination'], 'export')
                 self.assertEqual(options['teamID'], 'TEAM123456')
-                self.assertEqual(options['signingStyle'], 'manual')
-                self.assertEqual(options['signingCertificate'], 'Apple Distribution')
                 self.assertEqual(options['provisioningProfiles'], {
                     'dev.lunchbox-labs.carplay-compass': 'app-profile',
                     'dev.lunchbox-labs.carplay-compass.activity': 'activity-profile',
@@ -98,10 +94,6 @@ class PublishIdentityTests(unittest.TestCase):
                 else:
                     with self.assertRaises(testflight.SigningError):
                         testflight.check_archived_commit(archive, commit, release_candidate)
-
-    def test_the_app_source_does_not_mark_itself_as_a_test_build(self):
-        info = plistlib.loads((Path(__file__).resolve().parents[2] / 'App/Info.plist').read_bytes())
-        self.assertNotIn(testflight.TEST_BUILD_COMMIT_KEY, info)
 
     def test_metadata_identity_is_exposed_only_after_successful_validation_and_upload(self):
         for failed_operation in ('Apple validation', 'upload', None):

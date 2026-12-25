@@ -35,6 +35,8 @@ by name: renaming one leaves pull requests waiting for a check that never report
   before adding another that covers the same thing.
 - Don't write tests that freeze wording, source text, configuration or counts, unless that output
   is itself what has to stay the same.
+- Write new app tests with Swift Testing. Configure the fakes in `AppTests/Fakes` instead of adding
+  private copies.
 - Don't add automatic retries or repeated test runs to Check. To look into a flaky test, repeat it
   locally as the [Development](wiki/Developer-Development.md#checks) page describes.
 

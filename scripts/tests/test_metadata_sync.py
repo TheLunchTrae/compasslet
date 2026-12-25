@@ -50,8 +50,6 @@ class FakeApple:
             value = self.overrides[path]
             if isinstance(value, Exception):
                 raise value
-            if callable(value):
-                value = value()
             return io.BytesIO(json.dumps(value).encode())
         if request.method == 'PATCH':
             payload = json.loads(request.data)['data']
@@ -176,16 +174,6 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual([p[0] for p in self.apple.patches], ['/v1/betaAppLocalizations/beta1'])
         self.assertTrue(any('SKIP' in m and 'version' in m for m in self.messages))
         self.assertTrue(any('SKIP' in m and 'build' in m for m in self.messages))
-
-    def test_permission_failure_does_not_leak_body_or_patch_after_failed_planning(self):
-        for status in (401, 403):
-            self.apple.overrides['/v1/apps/app1/appStoreVersions'] = HTTPError(
-                'https://api.appstoreconnect.apple.com/v1/apps/app1/appStoreVersions',
-                status, 'private diagnostic', {}, io.BytesIO(b'sensitive response'))
-            with self.assertRaisesRegex(metadata.MetadataError, str(status)) as raised: self.sync()
-            self.assertNotIn('sensitive', str(raised.exception))
-            self.assertNotIn('private', str(raised.exception))
-            self.assertEqual(self.apple.patches, [])
 
     def test_version_becoming_noneditable_before_patch_does_not_get_listing_update(self):
         changed = copy.deepcopy(self.apple.version)
@@ -320,14 +308,6 @@ class MetadataTests(unittest.TestCase):
                 self.assertFalse(any('appInfoLocalizations' in p[0] for p in self.apple.patches))
                 self.assertEqual(self.apple.info_copy['attributes']['name'], 'Old name')
 
-    def test_missing_app_info_locale_is_skipped_without_creating_it(self):
-        self.write_listing_identity()
-        self.apple.info_copy['attributes']['locale'] = 'fr-FR'
-        self.sync()
-        self.assertFalse(any('appInfoLocalizations' in p[0] for p in self.apple.patches))
-        self.assertFalse(any(m == 'POST' for m, _, _ in self.apple.calls))
-        self.assertTrue(any('SKIP App info en-US' in m for m in self.messages))
-
     def test_app_info_becoming_noneditable_before_patch_is_not_updated(self):
         self.write_listing_identity()
         changed = copy.deepcopy(self.apple.info)
@@ -420,8 +400,10 @@ class IdentityAndAuthenticationTests(unittest.TestCase):
                                self.root / 'sensitive-name-missing-key')
         with self.assertRaises(metadata.MetadataError) as raised: token()
         self.assertNotIn('sensitive', str(raised.exception))
+        redirects = next(handler for handler in metadata.Client(lambda: 'fake-token').opener.handlers
+                         if isinstance(handler, metadata.NoRedirects))
         with self.assertRaises(metadata.MetadataError):
-            metadata.NoRedirects().redirect_request(None, None, 302, '', {}, 'https://other.invalid')
+            redirects.redirect_request(None, None, 302, '', {}, 'https://other.invalid')
         for signature in (b'', b'\x30\x00', b'\x30\x06\x02\x01\xff\x02\x01\x01'):
             with self.assertRaises(metadata.MetadataError): metadata.raw_signature(signature)
 

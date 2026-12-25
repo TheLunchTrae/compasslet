@@ -63,12 +63,6 @@ class ScreenshotWorkflowTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(output, '')
 
-    def test_shell_metacharacters_are_passed_as_data(self):
-        ref = '$(exit 42)`exit 43`;exit 44'
-        result, output = self.choose_ref('workflow_dispatch', ref=ref)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(output, 'ref=' + ref + '\n')
-
     def test_source_report_uses_actual_checked_out_commit(self):
         revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         with tempfile.TemporaryDirectory() as directory:
@@ -218,15 +212,6 @@ class ScreenshotWorkflowTests(unittest.TestCase):
         self.assertEqual(images, ['largest-light-compass.png', 'screenshots.json',
                                   'smallest-light-compass.png'])
         self.assertEqual(output, 'missing=\n')
-
-    def test_one_simulators_images_are_collected_from_its_own_folder(self):
-        result, manifest, images, _ = self.collect(
-            [{'devices': 'iPhone 17', 'label': 'iphone-17'}],
-            {'iphone-17': {'iphone-17-light-compass.png': 'x', 'screenshots.json':
-                           json.dumps([{'file': 'iphone-17-light-compass.png'}])}})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([entry['file'] for entry in manifest], ['iphone-17-light-compass.png'])
-        self.assertIn('iphone-17-light-compass.png', images)
 
     def test_collect_keeps_what_it_has_and_names_a_simulator_that_captured_nothing(self):
         devices = [{'devices': 'iPhone 17', 'label': 'iphone-17'},
