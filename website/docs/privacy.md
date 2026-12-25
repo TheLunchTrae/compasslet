@@ -30,7 +30,7 @@ connected on CarPlay, where travel direction continues until a minute after CarP
 disconnects, or until you end it. With Motion & Fitness access, some of these times change, as
 [Motion Activity](#motion-activity) describes.
 
-Apart from the nearest-city lookup below, location is used only on your device as it
+Apart from the nearest city, described below, location is used only on your device as it
 arrives. Compasslet does not save location or route history. The Live Activity shows
 your last travel direction, when it was recorded and your display choices, and it is
 removed when it ends or you dismiss it.
@@ -60,9 +60,9 @@ current location. Apple handles that request under
 [Apple's Privacy Policy](https://www.apple.com/legal/privacy/). Trae Stevens does not
 receive it.
 
-Until the app closes, Compasslet remembers the last city it found and the place where it found
-it, so the city can show again when you return to the app nearby. Neither is saved.
-Compasslet forgets both when it finds location access or Precise Location turned off.
+Until the app closes, Compasslet remembers that city and where it was found, so it can show
+again nearby. Neither is saved, and both are forgotten when Compasslet finds location access
+or Precise Location turned off.
 
 ## Settings and Diagnostics
 

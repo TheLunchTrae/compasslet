@@ -341,9 +341,10 @@ final class LastFoundCityTests {
     receiveFix(metersNorth: 550)
     #expect(controller.city == nil)
     try #require(lookup.completions.count == 2)
+    receiveFix(metersNorth: 900)
     lookup.completions[1]("Second City")
     #expect(controller.city == "Second City")
-    receiveFix()
+    receiveFix(metersNorth: 1_100)
     #expect(controller.city == nil)
   }
 

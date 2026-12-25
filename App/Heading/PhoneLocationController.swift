@@ -152,7 +152,7 @@ final class PhoneLocationController {
   }
 
   func start() {
-    clearLocation()
+    hideLocation()
     active = true
     refreshAuthorization()
   }
@@ -165,7 +165,7 @@ final class PhoneLocationController {
     acquiring = false
     cancelCityLookup()
     if !preservingLastReading {
-      clearLocation()
+      hideLocation()
       approximate = false
     }
   }
@@ -188,14 +188,14 @@ final class PhoneLocationController {
     guard active else { return }
     refreshAuthorization()
     if let location, !(0...30).contains(now().timeIntervalSince(location.timestamp)) {
-      clearLocation()
+      hideLocation()
     }
   }
 
   private func refreshAuthorization() {
     let allowed = active && sensor.authorized && sensor.servicesEnabled
     approximate = allowed && !sensor.precise
-    if !allowed || approximate { forgetLocation() }
+    if !allowed || approximate { clearLocation() }
     if allowed && !acquiring {
       acquiring = true
       sensor.start()
@@ -209,30 +209,30 @@ final class PhoneLocationController {
     guard active else {
       if case .authorizationChanged = event {
         approximate = sensor.authorized && sensor.servicesEnabled && !sensor.precise
-        if !sensor.authorized || !sensor.servicesEnabled || !sensor.precise { forgetLocation() }
+        if !sensor.authorized || !sensor.servicesEnabled || !sensor.precise { clearLocation() }
       }
       return
     }
     refreshAuthorization()
     switch event {
     case .authorizationChanged: break
-    case .unavailable: clearLocation()
+    case .unavailable: hideLocation()
     case .location(let fix):
       guard acquiring, !approximate, CLLocationCoordinate2DIsValid(fix.coordinate),
         fix.horizontalAccuracy.isFinite, (0...100).contains(fix.horizontalAccuracy),
         (0...30).contains(now().timeIntervalSince(fix.timestamp))
-      else { clearLocation(); return }
+      else { hideLocation(); return }
       location = fix
       updateCity(for: fix)
     }
   }
 
-  private func forgetLocation() {
+  private func clearLocation() {
     lastFoundCity = nil
-    clearLocation()
+    hideLocation()
   }
 
-  private func clearLocation() {
+  private func hideLocation() {
     location = nil
     city = nil
     cancelCityLookup()
