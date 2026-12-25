@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import sys
 import unittest
@@ -176,6 +177,43 @@ class MainTests(unittest.TestCase):
             self.assertEqual(release_draft.main(), 1)
         self.assertIn('HTTP 403', errors.getvalue())
         self.assertNotIn('PRIVATE', errors.getvalue())
+        self.assertNotIn(SHA, errors.getvalue())
+
+    def errors_when_the_release_write_returns(self, status, releases):
+        from urllib.error import HTTPError
+
+        def respond(request, timeout):
+            path = request.full_url.split('/repos/owner/repo')[1]
+            if path.startswith('/releases?'):
+                return io.BytesIO(json.dumps(releases).encode())
+            if path == '/releases/generate-notes':
+                return io.BytesIO(b'{"body": "Notes"}')
+            code = 404 if request.method == 'GET' else status
+            raise HTTPError(request.full_url, code, 'PRIVATE_REASON', {}, io.BytesIO(b'PRIVATE_BODY'))
+
+        with patch.dict(os.environ, self.ENV, clear=True), \
+                patch.object(release_draft, 'urlopen', side_effect=respond), \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(release_draft.main(), 1)
+        self.assertNotIn('PRIVATE', errors.getvalue())
+        return errors.getvalue()
+
+    WRITES = [('POST', []), ('PATCH', [{'id': 7, 'tag_name': 'v1.1.0', 'draft': True}])]
+
+    def test_a_forbidden_release_write_gives_what_to_put_on_the_draft_by_hand(self):
+        for method, releases in self.WRITES:
+            with self.subTest(method=method):
+                errors = self.errors_when_the_release_write_returns(403, releases)
+                self.assertIn('HTTP 403 for ' + method, errors)
+                self.assertIn(SHA, errors)
+                self.assertIn('**Build:** 51.1 (aaaaaaa)', errors.splitlines())
+
+    def test_a_release_write_that_returns_404_reports_that_status(self):
+        for method, releases in self.WRITES:
+            with self.subTest(method=method):
+                errors = self.errors_when_the_release_write_returns(404, releases)
+                self.assertIn('HTTP 404 for ' + method, errors)
+                self.assertNotIn(SHA, errors)
 
 
 if __name__ == '__main__':

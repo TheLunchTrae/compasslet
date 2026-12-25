@@ -353,10 +353,17 @@ final class ScreenshotTests: XCTestCase {
       namedScreens.isEmpty
       ? Self.screens.filter { !$0.onlyWhenNamed }
       : namedScreens.compactMap { name in Self.screens.first { $0.name == name } }
-    let selected = listed.filter { screen in
+    func matchesFilter(_ screen: Screen) -> Bool {
       nameFilter.isEmpty || nameFilter.contains { screen.name.hasPrefix($0) }
     }
-    XCTAssertFalse(selected.isEmpty, "No screen name starts with \(nameFilter)")
+    let selected = listed.filter { matchesFilter($0) }
+    let needingACaptureSet = Self.screens.filter { $0.onlyWhenNamed && matchesFilter($0) }
+      .map(\.name)
+    XCTAssertFalse(
+      selected.isEmpty,
+      needingACaptureSet.isEmpty
+        ? "No screen name starts with \(nameFilter)"
+        : "Only a capture set, such as accessibility, can capture \(needingACaptureSet)")
     if selected.contains(where: { $0.name == "settings-diagnostics-export" }) {
       try Self.writeSampleDiagnosticsExport()
     }
