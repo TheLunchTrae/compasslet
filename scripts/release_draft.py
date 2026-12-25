@@ -39,6 +39,7 @@ class GitHub:
             with urlopen(request, timeout=30) as response:
                 return json.loads(response.read() or b'null')
         except HTTPError as error:
+            error.close()
             if error.code == 404 and method == 'GET':
                 return None
             raise FailedRequest(error.code, method, path) from None
