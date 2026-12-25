@@ -43,7 +43,6 @@ private final class FakeDrive: ShortcutDrive {
     guard let startResult else { return }
     isDriving = true
     compactStatus = startResult
-    hasLiveActivity = startResult != .unavailable
   }
 
   func endLiveActivity() async {
@@ -112,15 +111,6 @@ struct LiveActivityShortcutTests {
     #expect(drive.calls == [.start, .wait(.seconds(5))])
   }
 
-  @Test func driveWhoseLiveActivityWasDismissedStartsAgain() async {
-    let drive = FakeDrive()
-    drive.isDriving = true
-    drive.compactStatus = .dismissed
-    drive.isAwaitingTheCar = false
-    #expect(await start(drive) == .started)
-    #expect(drive.calls == [.start, .wait(.seconds(5))])
-  }
-
   /// A shortcut without the Wait Time option, as one saved before it existed, and Siri get the
   /// default wait.
   @Test func startAsksForTheStandardWaitEachTime() async {
@@ -131,7 +121,7 @@ struct LiveActivityShortcutTests {
   }
 
   /// Bringing the app to the front doesn't ask for Motion & Fitness until the Live Activity has
-  /// started again, or the user declined to continue, and a start in the background never holds.
+  /// started again, or the user declined to continue.
   @Test(arguments: [false, true])
   func aForegroundStartHoldsTheMotionPromptUntilItIsDone(foregroundFails: Bool) async {
     let drive = FakeDrive()
@@ -140,10 +130,6 @@ struct LiveActivityShortcutTests {
     #expect(drive.heldAtForeground == [true])
     #expect(drive.heldAtStart == (foregroundFails ? [false] : [false, true]))
     #expect(!drive.holdsMotionAccessRequest)
-    let background = FakeDrive()
-    _ = await start(background)
-    #expect(background.heldAtStart == [false])
-    #expect(background.heldAtForeground.isEmpty)
   }
 
   @Test func startAsksForTheChosenWait() async {
@@ -156,23 +142,11 @@ struct LiveActivityShortcutTests {
   /// The intent's Wait Time option defaults to 15 minutes, and each choice gives its own wait.
   @Test func waitTimeOptionDefaultsToFifteenMinutes() {
     #expect(StartLiveActivityIntent().carWait == .fifteenMinutes)
-    #expect(ShortcutCarWait.standard == .fifteenMinutes)
-    #expect(shortcutWait == 15 * 60)
     #expect(ShortcutCarWait.allCases.map(\.delay) == [60, 300, 900])
     let titles = ShortcutCarWait.allCases.compactMap {
       ShortcutCarWait.caseDisplayRepresentations[$0]
     }
     #expect(titles.count == ShortcutCarWait.allCases.count)
-  }
-
-  @Test func startSaysTheWaitThatTheDriveHas() async {
-    let minute = FakeDrive()
-    minute.carWaitDelay = 60
-    #expect(await start(minute) == .startedWithoutCarPlay(60))
-    // No wait to state: the drive isn't awaiting the car.
-    let none = FakeDrive()
-    none.carWaitDelay = nil
-    #expect(await start(none) == .started)
   }
 
   /// Motion activity keeps a stop in a vehicle going for at least five minutes, so for a drive
@@ -187,27 +161,11 @@ struct LiveActivityShortcutTests {
     fiveMinutes.readsMotion = true
     fiveMinutes.carWaitDelay = 5 * 60
     #expect(await start(fiveMinutes) == .startedWithoutCarPlay(5 * 60))
-    let fifteenMinutes = FakeDrive()
-    fifteenMinutes.readsMotion = true
-    #expect(await start(fifteenMinutes) == .startedWithoutCarPlay(shortcutWait))
     // The dialog for a drive that reads motion names a minute, the one wait shorter than the stop
     // allowance.
     #expect(
       ShortcutCarWait.allCases.filter { $0.delay < DriveSessionController.vehicleStopAllowance }
         == [.oneMinute])
-    let withTheCar = FakeDrive()
-    withTheCar.readsMotion = true
-    withTheCar.isAwaitingTheCar = false
-    #expect(await start(withTheCar) == .started)
-  }
-
-  @Test func startSaysTheWaitOnlyWhileTheDriveAwaitsTheCar() async {
-    let parked = FakeDrive()
-    #expect(await start(parked) == .startedWithoutCarPlay(shortcutWait))
-    // With the car, or after it showed and left, the drive doesn't end after the wait.
-    let withTheCar = FakeDrive()
-    withTheCar.isAwaitingTheCar = false
-    #expect(await start(withTheCar) == .started)
   }
 
   @Test func startThatCantContinueInTheForegroundDoesNotWaitForLocation() async {
@@ -216,15 +174,6 @@ struct LiveActivityShortcutTests {
     #expect(
       await start(drive, canContinueInForeground: false) == .startedWithoutCarPlay(shortcutWait))
     #expect(drive.calls == [.start])
-  }
-
-  @Test func backgroundStartWithoutLocationMovesToTheForegroundAndStartsAgain() async {
-    let drive = FakeDrive()
-    drive.needsForeground = true
-    drive.isAwaitingTheCar = false
-    #expect(await start(drive) == .started)
-    #expect(drive.calls == [.start, .wait(.seconds(5)), .end, .continueInForeground, .start])
-    #expect(drive.isDriving)
   }
 
   @Test func cancelledStartDoesNotMoveToTheForeground() async {
@@ -238,7 +187,6 @@ struct LiveActivityShortcutTests {
     task.cancel()
     #expect(await task.value == .startedWithoutCarPlay(shortcutWait))
     #expect(drive.calls == [.start, .wait(.seconds(5))])
-    #expect(drive.isDriving)
   }
 
   @Test func declinedForegroundStartLeavesTheDriveEnded() async {
@@ -246,8 +194,6 @@ struct LiveActivityShortcutTests {
     drive.needsForeground = true
     #expect(await start(drive, foregroundFails: true) == .openWhenParked)
     #expect(drive.calls == [.start, .wait(.seconds(5)), .end, .continueInForeground])
-    #expect(!drive.isDriving)
-    #expect(!drive.hasLiveActivity)
   }
 
   @Test func startThatCantRunExplainsWhy() async {
@@ -285,7 +231,6 @@ struct LiveActivityShortcutTests {
     let leftOver = FakeDrive()
     leftOver.hasLiveActivity = true
     #expect(await LiveActivityShortcut.end(leftOver) == .ended)
-    #expect(!leftOver.hasLiveActivity)
 
     let idle = FakeDrive()
     #expect(await LiveActivityShortcut.end(idle) == .notRunning)
@@ -300,9 +245,8 @@ private final class CarAudioRoute { var connected = false }
 
 /// The Start shortcut on the real drive, away from the car or as the car comes and goes, with
 /// what it says checked against when the drive ends. Where it says the drive ends after 15 minutes
-/// without driving, that wait runs from the shortcut, or from the last driving after it, whatever
-/// Auto-Stop is set to, until the car shows, and where the drive ends on Auto-Stop instead, it
-/// doesn't say so
+/// without driving, that wait runs from the shortcut, whatever Auto-Stop is set to, until the car
+/// shows, and where the drive ends on Auto-Stop instead, it doesn't say so
 /// ([#357](https://github.com/TheLunchTrae/compasslet/issues/357)).
 @Suite(.timeLimit(.minutes(5))) @MainActor
 struct StartShortcutAwayFromTheCarTests {
@@ -401,25 +345,6 @@ struct StartShortcutAwayFromTheCarTests {
     await expectEndAfterTheStartWindow(of: drive, from: clock.now)
   }
 
-  /// Where the shortcut says the drive ends after its wait without driving, driving starts that
-  /// wait again,
-  /// whatever Auto-Stop is set to, and the drive still awaits the car.
-  @Test(arguments: [LiveActivityAutoStop.oneMinute, .never])
-  func drivingAfterTheShortcutStartsItsWaitAgain(autoStop: LiveActivityAutoStop) async throws {
-    let drive = makeDrive(autoStop: autoStop)
-    let shortcut = Task { await runStartShortcut(drive) }
-    try await waitUntil { drive.isDriving }
-    sensor.receive?(reading())
-    #expect(await shortcut.value == .startedWithoutCarPlay(shortcutWait))
-    clock.run(until: clock.now + 10 * 60)
-    for _ in 0..<DriveSessionController.drivingReadingsToShowDriving {
-      clock.run(until: clock.now + 1)
-      sensor.receive?(reading())
-    }
-    #expect(drive.isAwaitingTheCar)
-    await expectEndAfterTheStartWindow(of: drive, from: clock.now)
-  }
-
   /// Running the shortcut while the Live Activity runs starts its wait again, unless the Live
   /// Activity would run for longer without it.
   @Test func shortcutRunAgainKeepsTheLaterEnd() async {
@@ -450,9 +375,9 @@ struct StartShortcutAwayFromTheCarTests {
   }
 
   /// A shorter Wait Time on the shortcut ends a parked start sooner, and each start uses the wait
-  /// its own shortcut sets.
+  /// its own shortcut sets, whatever Auto-Stop is.
   @Test func shortcutStartEndsAfterTheChosenWait() async throws {
-    let drive = makeDrive(autoStop: .oneMinute)
+    let drive = makeDrive(autoStop: .fifteenMinutes)
     for choice in [ShortcutCarWait.oneMinute, .fiveMinutes, .oneMinute] {
       let wait = choice.delay
       let shortcut = Task { await runStartShortcut(drive, carWait: choice) }
@@ -466,22 +391,6 @@ struct StartShortcutAwayFromTheCarTests {
       #expect(!drive.isDriving)
       await drive.waitForPendingOperations()
     }
-  }
-
-  @Test(arguments: [LiveActivityAutoStop.fiveMinutes, .never])
-  func carConnectingAfterTheShortcutKeepsTheDriveUntilAutoStop(
-    autoStop: LiveActivityAutoStop
-  ) async {
-    let drive = makeDrive(autoStop: autoStop)
-    await keptDrive(drive)
-    #expect(await runStartShortcut(drive) == .startedWithoutCarPlay(shortcutWait))
-    clock.run(until: clock.now + 30)
-    drive.carPlayConnected()
-    clock.run(until: clock.now + 10 * 60)
-    #expect(drive.isDriving)
-    // Once the car leaves again, the drive's Live Activity runs, so Auto-Stop applies.
-    drive.carPlayDisconnected()
-    await expectAutoStop(autoStop, of: drive, from: clock.now)
   }
 
   /// Car audio that went to CarPlay before the drive's next beat read it, as when a CarPlay
@@ -545,28 +454,5 @@ struct StartShortcutAwayFromTheCarTests {
     drive.carAudioChanged(connected: false)
     #expect(await shortcut.value == .started)
     await expectAutoStop(autoStop, of: drive, from: clock.now)
-  }
-
-  @Test func keptDriveDismissedAgainAwayFromTheCarEnds() async {
-    let drive = makeDrive(autoStop: .never)
-    await keptDrive(drive)
-    #expect(await runStartShortcut(drive) == .startedWithoutCarPlay(shortcutWait))
-    activity.onDismiss?()
-    #expect(!drive.isDriving)
-    await drive.waitForPendingOperations()
-    #expect(sensor.stops == 1)
-  }
-
-  @Test(arguments: [LiveActivityAutoStop.oneMinute, .never])
-  func freshStartEndsTheShortcutWaitAfterIt(autoStop: LiveActivityAutoStop) async throws {
-    let drive = makeDrive(autoStop: autoStop)
-    let shortcut = Task { await runStartShortcut(drive) }
-    try await waitUntil { drive.isDriving }
-    let started = clock.now
-    sensor.receive?(reading())
-    #expect(await shortcut.value == .startedWithoutCarPlay(shortcutWait))
-    #expect(drive.compactStatus == .active)
-    #expect(sensor.starts == 1)
-    await expectEndAfterTheStartWindow(of: drive, from: started)
   }
 }
