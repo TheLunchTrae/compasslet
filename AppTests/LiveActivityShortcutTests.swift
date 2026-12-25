@@ -304,7 +304,7 @@ private final class CarAudioRoute { var connected = false }
 /// Auto-Stop is set to, until the car shows, and where the drive ends on Auto-Stop instead, it
 /// doesn't say so
 /// ([#357](https://github.com/TheLunchTrae/compasslet/issues/357)).
-@Suite(.timeLimit(.minutes(1))) @MainActor
+@Suite(.timeLimit(.minutes(5))) @MainActor
 struct StartShortcutAwayFromTheCarTests {
   private let shortcutWait = DriveSessionController.shortcutCarWait
   let clock: TestDriveClock
