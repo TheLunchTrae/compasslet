@@ -76,7 +76,10 @@ final class HeadingController {
   private(set) var hasSample = false
   private let sensor: any HeadingSensor
   private let now: () -> Date
-  @ObservationIgnored private var smoother = CompassSmoother(fraction: 0.25)
+  /// The sensor reports only changes, so nothing moves the shown heading once the phone is held
+  /// still. Tracking fully from 8° leaves it at most a quarter of that, 2°, from the last reading.
+  @ObservationIgnored private var smoother = CompassSmoother(
+    fraction: 0.25, fullTrackingDelta: 8)
   @ObservationIgnored private var active = false
   @ObservationIgnored private var reducedMotion = false
   @ObservationIgnored private var session: UUID?
