@@ -254,6 +254,16 @@ final class PhoneLocationControllerTests: XCTestCase {
 }
 
 @MainActor
+struct PhoneLocationReadoutTests {
+  @Test(arguments: [false, true])
+  func elevationThatRoundsToZeroHasNoSign(spoken: Bool) {
+    #expect(
+      PhoneLocationReadout.formattedElevation(-0.1, spoken: spoken)
+        == PhoneLocationReadout.formattedElevation(0, spoken: spoken))
+  }
+}
+
+@MainActor
 final class LastFoundCityTests {
   enum Loss: CaseIterable {
     case access, precision
@@ -348,7 +358,53 @@ final class LastFoundCityTests {
     lookup.completions[1]("Second City")
     #expect(controller.city == "Second City")
     receiveFix(metersNorth: 1_100)
+    #expect(controller.city == "Second City")
+  }
+
+  @Test func staysWhileMovingUntilTheNextLookupAnswers() throws {
+    findFirstCity()
+    now += 20
+    receiveFix(metersNorth: 550)
+    #expect(lookup.lookups == 1)
+    #expect(controller.city == "First City")
+    now += 40
+    receiveFix(metersNorth: 1_100)
+    #expect(controller.city == "First City")
+    try #require(lookup.completions.count == 2)
+    lookup.completions[1]("Second City")
+    #expect(controller.city == "Second City")
+  }
+
+  @Test(arguments: [false, true])
+  func clearsWhenTheNextLookupElsewhereFailsOrIsOvertaken(overtaken: Bool) throws {
+    findFirstCity()
+    now += 60
+    receiveFix(metersNorth: 550)
+    #expect(controller.city == "First City")
+    try #require(lookup.completions.count == 2)
+    if overtaken {
+      receiveFix(metersNorth: 1_100)
+    } else {
+      lookup.completions[1](nil)
+    }
     #expect(controller.city == nil)
+    receiveFix()
+    #expect(controller.city == "First City")
+    #expect(lookup.lookups == 2)
+  }
+
+  @Test func staysAgainAfterALookupSucceedsOnceOneHasFailed() throws {
+    findFirstCity()
+    now += 60
+    receiveFix(metersNorth: 550)
+    try #require(lookup.completions.count == 2)
+    lookup.completions[1](nil)
+    now += 60
+    receiveFix(metersNorth: 550)
+    try #require(lookup.completions.count == 3)
+    lookup.completions[2]("Second City")
+    receiveFix(metersNorth: 1_100)
+    #expect(controller.city == "Second City")
   }
 
   @Test func outlastsAFailedRefreshOnlyNearWhereItWasFound() throws {

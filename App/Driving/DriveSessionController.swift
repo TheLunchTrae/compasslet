@@ -490,7 +490,8 @@ final class DriveSessionController {
   /// With no drive running, it starts one. During a drive whose Live Activity was dismissed or
   /// couldn't start, it starts only the Live Activity again. Either way, started away from the
   /// car, the drive ends once `carWait` passes without driving unless CarPlay connects: the
-  /// absence limit, or the Wait Time from the Start shortcut.
+  /// absence limit, or the Wait Time from the Start shortcut. A Live Activity already running
+  /// away from the car gets that wait from now, unless it already ends later.
   /// Call it from the foreground app or a Live Activity intent, because ActivityKit only starts
   /// activities there.
   func startLiveActivity(carWait: TimeInterval = DriveSessionController.carPlayAbsenceLimit) async {
@@ -508,6 +509,7 @@ final class DriveSessionController {
       return
     }
     guard session.liveActivity == .dismissed || session.liveActivity == .unavailable else {
+      awaitCarLonger(session, carWait: carWait)
       return
     }
     // Location already runs for this drive, so a report it has since recovered from belongs to
@@ -527,6 +529,14 @@ final class DriveSessionController {
     guard !isCarPlayConnected, !isCarAudioConnected else { return }
     session.car = .awaited(since: clock.now, limit: carWait)
     armDeadline(for: session)
+  }
+
+  private func awaitCarLonger(_ session: DriveSession, carWait: TimeInterval) {
+    refreshCarAudio()
+    guard let absence = carAbsence(of: session),
+      absence.since.addingTimeInterval(absence.limit) < clock.now.addingTimeInterval(carWait)
+    else { return }
+    awaitCarIfAway(session, carWait: carWait)
   }
 
   private func beginDrive(carWait: TimeInterval = DriveSessionController.carPlayAbsenceLimit) async
@@ -873,10 +883,10 @@ final class DriveSessionController {
   }
 
   /// Ends the drive when the car has been away too long, or when location stopped because the
-  /// app isn't in use and no newer reading came, and reports whether it did. A car's absence that
-  /// starts ahead of the clock counts from the clock's time first.
+  /// app isn't in use and no newer reading came, and reports whether it did. A wait that starts
+  /// ahead of the clock counts from the clock's time first.
   private func endsAtLimit(_ session: DriveSession) -> Bool {
-    countCarAbsenceWithinTheClock(of: session)
+    countWaitsWithinTheClock(of: session)
     if let absence = carAbsence(of: session), hasPassed(absence.limit, since: absence.since) {
       stopDrive()
       return true
@@ -968,8 +978,9 @@ final class DriveSessionController {
   /// A clock set back to before the car's absence began would put the absence past its limit at
   /// once (`hasPassed`). Driving sets that time on every reading, so even a small correction to
   /// the clock would end a drive that is being driven. The absence counts from the clock's new
-  /// time instead; a clock set back to before the drive began still ends it (`beat`).
-  private func countCarAbsenceWithinTheClock(of session: DriveSession) {
+  /// time instead, and so does the wait for a reading after a not-in-use report; a clock set back
+  /// to before the drive began still ends it (`beat`).
+  private func countWaitsWithinTheClock(of session: DriveSession) {
     let now = clock.now
     switch session.car {
     case .awaited(let since, let limit) where since > now:
@@ -980,6 +991,10 @@ final class DriveSessionController {
     }
     if case .onFoot(let since) = session.motion, since > now {
       session.motionReading = .read(.onFoot(since: now))
+    }
+    if let since = session.notInUseSince, since > now { session.notInUseSince = now }
+    if let reportedAt = session.notInUseReportedAt, reportedAt > now {
+      session.notInUseReportedAt = now
     }
   }
 

@@ -220,7 +220,10 @@ struct PhoneLocationReadout: View {
   /// Rounded elevation in the locale's unit; the spoken form names the unit in full.
   static func formattedElevation(_ meters: Double, spoken: Bool = false) -> String {
     let unit: UnitLength = Locale.current.measurementSystem == .us ? .feet : .meters
-    let value = Measurement(value: meters, unit: UnitLength.meters).converted(to: unit)
+    let converted = Measurement(value: meters, unit: UnitLength.meters).converted(to: unit)
+    let rounded = converted.value.rounded()
+    // Just below sea level rounds to negative zero, which would show as "-0".
+    let value = Measurement(value: rounded == 0 ? 0 : rounded, unit: unit)
     let formatter = MeasurementFormatter()
     formatter.unitOptions = .providedUnit
     formatter.unitStyle = spoken ? .long : .medium
