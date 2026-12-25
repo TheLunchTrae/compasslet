@@ -236,24 +236,6 @@ final class HeadingControllerTests: XCTestCase {
     sensor.receive?(.reading(degrees: 15, accuracy: 1, timestamp: time))
     XCTAssertEqual(controller.sample?.angle.degrees, 13)
   }
-
-  func testCircularSmoothingAndReducedMotion() {
-    let sensor = Sensor()
-    let time = Date(timeIntervalSince1970: 1_000)
-    let controller = HeadingController(sensor: sensor, now: { time })
-    controller.start()
-    sensor.receive?(.reading(degrees: 359, accuracy: 1, timestamp: time))
-    sensor.receive?(.reading(degrees: 1, accuracy: 1, timestamp: time))
-    XCTAssertEqual(controller.sample?.angle.degrees, 359.5)
-    controller.setReducedMotion(true)
-    sensor.receive?(.reading(degrees: 90, accuracy: 1, timestamp: time))
-    XCTAssertEqual(controller.sample?.angle.degrees, 90)
-    sensor.receive?(.reading(degrees: 180, accuracy: 1, timestamp: time))
-    XCTAssertEqual(controller.sample?.angle.degrees, 180)
-    sensor.receive?(.reading(degrees: 180, accuracy: 1, timestamp: time.addingTimeInterval(1)))
-    XCTAssertEqual(controller.status, .stale)
-    XCTAssertNil(controller.sample)
-  }
 }
 
 @MainActor

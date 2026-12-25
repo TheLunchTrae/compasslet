@@ -393,11 +393,10 @@ final class CompassActivityController: CompassActivityPresenting {
   }
 
   /// Changes only presentation, serialized with course updates and teardown.
-  @discardableResult
-  func updateAppearance(_ value: AppearanceValues) -> Task<Void, Never>? {
+  func updateAppearance(_ value: AppearanceValues) {
     appearance = value.requiringReadout()
     directionShownAt = now()
-    return rewriteLastContent()
+    rewriteLastContent()
   }
 
   /// Writes a held reading once its refresh interval has passed. Otherwise rewrites the current
@@ -438,12 +437,11 @@ final class CompassActivityController: CompassActivityPresenting {
 
   /// Writes the last content again with the current appearance and a new stale date. The
   /// retained content keeps its original sample time, because a rewrite is not a new sample.
-  @discardableResult
-  private func rewriteLastContent() -> Task<Void, Never>? {
-    guard let handle else { return nil }
+  private func rewriteLastContent() {
+    guard let handle else { return }
     let token = generation
     let validityToken = validity
-    return enqueue { [weak self] in
+    enqueue { [weak self] in
       guard let self, self.generation == token, self.validity == validityToken else { return }
       await self.rewrite(on: handle)
     }

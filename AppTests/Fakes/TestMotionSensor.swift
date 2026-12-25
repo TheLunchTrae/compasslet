@@ -5,7 +5,7 @@ import CompassCore
 /// drive asks of it.
 @MainActor
 final class TestMotionSensor: MotionActivitySensor {
-  var isAvailable: Bool
+  var isAvailable = true
   var authorization: MotionAuthorization
   var receive: ((MotionActivityReading) -> Void)?
   /// What access becomes when it is asked for while undecided.
@@ -20,10 +20,7 @@ final class TestMotionSensor: MotionActivitySensor {
   /// Whether the drive is reading motion: started and not stopped since.
   var isRunning = false
 
-  init(authorization: MotionAuthorization = .authorized, isAvailable: Bool = true) {
-    self.authorization = authorization
-    self.isAvailable = isAvailable
-  }
+  init(authorization: MotionAuthorization = .authorized) { self.authorization = authorization }
 
   func requestAuthorization() async {
     requests += 1

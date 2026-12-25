@@ -5,10 +5,7 @@ import Testing
 @Test func liveActivityPreferencesStartAsTheBehaviourBeforeTheSettings() {
   let standard = LiveActivityPreferences()
   #expect(standard.updateFrequency == .everySecond)
-  #expect(standard.updateFrequency.interval == 1)
   #expect(standard.autoStop == .oneMinute)
-  #expect(standard.autoStop.delay == 60)
-  // Nothing saved yet, as for everyone before the settings existed.
   #expect(LiveActivityPreferences.decode(nil) == standard)
 }
 

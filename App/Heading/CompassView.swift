@@ -4,14 +4,6 @@ import TipKit
 import UIKit
 
 struct CompassView: View {
-  /// The screenshot tests replace these with fixed readings; the app always uses the device.
-  static var makeHeadingController: @MainActor () -> HeadingController = {
-    HeadingController(sensor: DeviceHeadingSensor())
-  }
-  static var makeLocationController: @MainActor () -> PhoneLocationController = {
-    PhoneLocationController()
-  }
-
   let drive: DriveSessionController
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.openURL) private var openURL
@@ -19,8 +11,8 @@ struct CompassView: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   /// Only the dial, readout and accuracy views read its sample, so heading-rate updates redraw
   /// them without the screen around them.
-  @State private var compass = CompassView.makeHeadingController()
-  @State private var location = CompassView.makeLocationController()
+  @State private var compass: HeadingController
+  @State private var location: PhoneLocationController
   private let appearanceStore = AppearanceStore.shared
   @State private var onboarding: OnboardingState
   @State private var showingSettings: Bool
@@ -43,11 +35,15 @@ struct CompassView: View {
 
   init(
     drive: DriveSessionController,
+    // Only the screenshots pass the rest, for fixed readings and a chosen starting screen.
+    heading: HeadingController = HeadingController(sensor: DeviceHeadingSensor()),
+    location: PhoneLocationController = PhoneLocationController(),
     onboarding: OnboardingState = OnboardingState(),
-    // Only the screenshots open the screen with Settings already presented.
     showingSettings: Bool = false
   ) {
     self.drive = drive
+    _compass = State(initialValue: heading)
+    _location = State(initialValue: location)
     _onboarding = State(initialValue: onboarding)
     _showingSettings = State(initialValue: showingSettings)
     _settingsOnScreen = State(initialValue: showingSettings)

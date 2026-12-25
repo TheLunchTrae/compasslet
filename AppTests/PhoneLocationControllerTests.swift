@@ -386,7 +386,7 @@ final class LastFoundCityTests {
     reopen(after: 20)
     receiveFix(metersNorth: 450)
     #expect(controller.city == "First City")
-    #expect(lookup.lookups == 1)
+    #expect(lookup.completions.count == 1)
   }
 
   @Test func returnsAfterAPoorFixOrALocationFailure() {
@@ -404,17 +404,17 @@ final class LastFoundCityTests {
     #expect(controller.city == nil)
     receiveFix()
     #expect(controller.city == "First City")
-    #expect(lookup.lookups == 1)
+    #expect(lookup.completions.count == 1)
   }
 
   @Test func refreshesTenMinutesAfterTheLastLookup() {
     findFirstCity()
     reopen(after: 599)
     receiveFix()
-    #expect(lookup.lookups == 1)
+    #expect(lookup.completions.count == 1)
     now += 1
     receiveFix()
-    #expect(lookup.lookups == 2)
+    #expect(lookup.completions.count == 2)
     #expect(controller.city == "First City")
     lookup.completions[1]("Renamed City")
     #expect(controller.city == "Renamed City")
@@ -425,7 +425,7 @@ final class LastFoundCityTests {
     reopen(after: 20)
     receiveFix(metersNorth: 550)
     #expect(controller.city == nil)
-    #expect(lookup.lookups == 1)
+    #expect(lookup.completions.count == 1)
     now += 40
     receiveFix(metersNorth: 550)
     #expect(controller.city == nil)
@@ -441,7 +441,7 @@ final class LastFoundCityTests {
     findFirstCity()
     now += 20
     receiveFix(metersNorth: 550)
-    #expect(lookup.lookups == 1)
+    #expect(lookup.completions.count == 1)
     #expect(controller.city == "First City")
     now += 40
     receiveFix(metersNorth: 1_100)
@@ -466,7 +466,7 @@ final class LastFoundCityTests {
     #expect(controller.city == nil)
     receiveFix()
     #expect(controller.city == "First City")
-    #expect(lookup.lookups == 2)
+    #expect(lookup.completions.count == 2)
   }
 
   @Test func staysAgainAfterALookupSucceedsOnceOneHasFailed() throws {

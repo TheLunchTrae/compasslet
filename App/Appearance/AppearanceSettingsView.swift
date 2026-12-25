@@ -60,12 +60,12 @@ struct AppearanceDetailView: View {
         // No header: the card is the first thing on the page, and reads as the Live Activity.
         // Only the Lock Screen card is shown; CarPlay's is the same reading in a smaller card.
         Section {
-          LiveActivityExample(
-            presentation: .lockScreen,
+          CompassActivityCard(
             state: .init(
               bearing: 45, status: .usable, sampleTime: sampleTime, expiry: nil,
               appearance: value)
           )
+          .exampleCard()
           // With no header to say so, VoiceOver reads "Example" before the card's reading.
           .accessibilityElement(children: .combine)
           .accessibilityLabel { reading in
@@ -420,60 +420,9 @@ struct AppearancePreview: View {
   }
 }
 
-/// A Live Activity card in the shape the system gives it, following Apple's Live Activity
-/// specifications: the Lock Screen card fills the width it is given (on the Lock Screen, the
-/// screen less 22 points) and stays between 84 and 160 points tall, and the CarPlay card is 240 by
-/// 78 points, one of CarPlay Dashboard's sizes, growing taller only if even its shrunk status
-/// needs more height.
-struct LiveActivityExample: View {
-  enum Presentation {
-    case lockScreen, carPlay
-  }
-
-  let presentation: Presentation
-  let state: CompassActivityAttributes.ContentState
-  var title: String? = nil
-
-  var body: some View {
-    VStack(spacing: 8) {
-      if let title {
-        Text(title).font(.caption).foregroundStyle(.secondary)
-      }
-      card.exampleCard()
-    }
-  }
-
-  @ViewBuilder private var card: some View {
-    switch presentation {
-    case .lockScreen:
-      CompassActivityCard(state: state)
-    case .carPlay:
-      CarPlayCardLayout { CompassActivityCard(state: state, isSmall: true) }
-    }
-  }
-}
-
-/// Lays the small card out at CarPlay's 240 by 78 points, so it picks the layout CarPlay would,
-/// and grows taller only when even that layout needs more height.
-private struct CarPlayCardLayout: Layout {
-  private let size = ProposedViewSize(width: 240, height: 78)
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let measured = subviews.first?.sizeThatFits(size) ?? .zero
-    return CGSize(width: 240, height: max(78, measured.height))
-  }
-
-  func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    subviews.first?.place(
-      at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: size)
-  }
-}
-
 extension View {
   /// The rounded card each example sits on, outlined so it stands apart from the background.
-  fileprivate func exampleCard() -> some View {
+  func exampleCard() -> some View {
     let shape = RoundedRectangle(cornerRadius: 20)
     return background(.background, in: shape)
       .overlay(shape.strokeBorder(Color(uiColor: .separator)))
