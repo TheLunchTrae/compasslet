@@ -81,8 +81,7 @@ struct CompassActivityControllerTests {
     try await controller.start()
     system.handle.suspendNextUpdate = true
     controller.invalidateReading()
-    let deadline = ContinuousClock.now + .seconds(5)
-    while system.handle.resumeUpdate == nil, ContinuousClock.now < deadline { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     let resume = try #require(system.handle.resumeUpdate)
     var appearance = AppearanceValues()
     appearance.showDegrees = false
@@ -192,18 +191,12 @@ struct CompassActivityControllerTests {
     try await controller.start()
     await controller.waitForPendingOperations()
     #expect(system.handle.updates.isEmpty)
-    // The observation delivers changes after the change itself, so wait for the rewrite.
-    func waitForRewrite(after count: Int) async {
-      let deadline = ContinuousClock.now + .seconds(5)
-      while system.handle.updates.count <= count, ContinuousClock.now < deadline {
-        try? await Task.sleep(for: .milliseconds(10))
-      }
-      await controller.waitForPendingOperations()
-    }
     var values = AppearanceValues()
     values.showDegrees = false
     store.update { $0.setValues(values, for: .activity) }
-    await waitForRewrite(after: 0)
+    // The observation delivers changes after the change itself, so wait for the rewrite.
+    try await waitUntil { system.handle.updates.count > 0 }
+    await controller.waitForPendingOperations()
     #expect(system.handle.updates.count == 1)
     #expect(system.handle.updates.last?.appearance?.showDegrees == false)
     // A change that leaves the activity's appearance as it was doesn't rewrite it.
@@ -213,7 +206,8 @@ struct CompassActivityControllerTests {
     #expect(system.handle.updates.count == 1)
     values.showDegrees = true
     store.update { $0.setValues(values, for: .activity) }
-    await waitForRewrite(after: 1)
+    try await waitUntil { system.handle.updates.count > 1 }
+    await controller.waitForPendingOperations()
     #expect(system.handle.updates.count == 2)
     #expect(system.handle.updates.last?.appearance?.showDegrees == true)
     await controller.end().value
@@ -231,13 +225,8 @@ struct CompassActivityControllerTests {
       dropped = controller
       try await controller.start()
     }
-    // The observation holds the controller weakly, so it goes once nothing else holds it. Wait
-    // for that with a deadline rather than a fixed time, so a busy runner can't fail the test.
-    let deadline = ContinuousClock.now + .seconds(5)
-    while dropped != nil, ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(dropped == nil)
+    // The observation holds the controller weakly, so it goes once nothing else holds it.
+    try await waitUntil { dropped == nil }
     var values = AppearanceValues()
     values.showDegrees = false
     store.update { $0.setValues(values, for: .activity) }
@@ -255,7 +244,7 @@ struct CompassActivityControllerTests {
       degrees: 42, source: .vehicleCourse, reference: .trueNorth,
       accuracyDegrees: 1, timestamp: time)
     controller.show(.init(sample: sample, status: .usable))
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     var appearance = AppearanceValues()
     appearance.showDegrees = false
     let cosmetic = controller.updateAppearance(appearance)
@@ -323,7 +312,7 @@ struct CompassActivityControllerTests {
     system.suspend = true
     let controller = CompassActivityController(system: system)
     let startup = Task { try await controller.start() }
-    while system.resume == nil { await Task.yield() }
+    try await waitUntil { system.resume != nil }
     // The end joins the queue behind the request, which it overtakes.
     let ending = controller.end()
     system.resume?.resume()
@@ -340,7 +329,7 @@ struct CompassActivityControllerTests {
     let controller = CompassActivityController(system: system)
     let cleanup = controller.end()
     let startup = Task { try await controller.start() }
-    while system.resumeCleanup == nil { await Task.yield() }
+    try await waitUntil { system.resumeCleanup != nil }
     // The start joins the queue behind the suspended cleanup, and the end joins behind it.
     for _ in 0..<10 { await Task.yield() }
     let ending = controller.end()
@@ -360,7 +349,7 @@ struct CompassActivityControllerTests {
     let controller = CompassActivityController(system: system)
     let ending = controller.end()
     let startup = Task { try await controller.start() }
-    while system.resumeCleanup == nil { await Task.yield() }
+    try await waitUntil { system.resumeCleanup != nil }
     for _ in 0..<10 { await Task.yield() }
     #expect(system.requests == 0)
     system.suspendCleanup = false
@@ -378,7 +367,7 @@ struct CompassActivityControllerTests {
     let time = Date(timeIntervalSince1970: 100)
     let controller = CompassActivityController(system: system, now: { time })
     let startup = Task { try await controller.start() }
-    while system.resume == nil { await Task.yield() }
+    try await waitUntil { system.resume != nil }
     controller.show(.init(sample: nil, status: .slow))
     let sample = CompassSample(
       degrees: 42, source: .vehicleCourse, reference: .trueNorth,
@@ -419,7 +408,7 @@ struct CompassActivityControllerTests {
     }
     system.handle.suspendNextUpdate = true
     controller.show(reading(42))
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     time += 2
     controller.show(reading(90))
     controller.invalidateReading()
@@ -662,7 +651,7 @@ struct CompassActivityControllerTests {
 
     system.handle.suspendNextUpdate = true
     controller.show(reading(300))
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     time = time.addingTimeInterval(1)
     controller.show(reading(270))
     // The first write is still suspended, and only the latest reading waits behind it.
@@ -679,7 +668,7 @@ struct CompassActivityControllerTests {
     system.handle.suspendNextUpdate = true
     time = time.addingTimeInterval(1)
     controller.show(reading(10))
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     time = time.addingTimeInterval(1)
     for degrees in [20.0, 30, 40] { controller.show(reading(degrees)) }
     system.handle.resumeUpdate?.resume()
@@ -884,7 +873,7 @@ struct CompassActivityControllerTests {
     let sensor = TestTravelSensor()
     let drive = DriveSessionController(sensor: sensor, activity: activity, clock: clock)
     let startup = Task { await drive.carPlayActivated() }
-    while system.resume == nil { await Task.yield() }
+    try await waitUntil { system.resume != nil }
     sensor.receive?(.interrupted)
     sensor.receive?(
       .reading(
@@ -919,7 +908,7 @@ struct CompassActivityControllerTests {
     system.handle.suspendNextUpdate = true
     sensor.receive?(.interrupted)
     send(90)
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     let countBeforeSecondInterruption = system.handle.updates.count
     sensor.receive?(.interrupted)
     system.handle.resumeUpdate?.resume()
@@ -949,7 +938,7 @@ struct CompassActivityControllerTests {
     }
     system.handle.suspendNextUpdate = true
     send(20)
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     for course in 30...100 { send(Double(course)) }
     sensor.receive?(.interrupted)
     system.handle.resumeUpdate?.resume()
@@ -979,7 +968,7 @@ struct CompassActivityControllerTests {
     }
     system.handle.suspendNextUpdate = true
     send(20)
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     sensor.receive?(.interrupted)
     // Past the rate limit, so a reading after the clear can be written.
     clock.now += 2
@@ -1026,7 +1015,7 @@ struct CompassActivityControllerTests {
     }
     system.handle.suspendNextUpdate = true
     controller.show(reading(42))
-    while system.handle.resumeUpdate == nil { await Task.yield() }
+    try await waitUntil { system.handle.resumeUpdate != nil }
     time += 1
     controller.show(reading(90))
     time += 60
@@ -1313,7 +1302,7 @@ struct CompassActivityControllerTests {
     let controller = CompassActivityController(
       system: system, observeDiagnostics: { observed.values.append($0) })
     let startup = Task { try await controller.start() }
-    while system.resume == nil { await Task.yield() }
+    try await waitUntil { system.resume != nil }
     let ending = controller.end()
     system.resume?.resume()
     await #expect(throws: CompassActivityController.Failure.self) { try await startup.value }
@@ -1384,7 +1373,7 @@ struct CompassActivityControllerTests {
     let drive = DriveSessionController(
       sensor: TestTravelSensor(), activity: activity, clock: clock)
     let activation = Task { await drive.carPlayActivated() }
-    while system.resume == nil { await Task.yield() }
+    try await waitUntil { system.resume != nil }
     // The activity shows just after the first beat, so the next beat renews it under 1 s later.
     clock.run(until: start + 1.25)
     system.resume?.resume()

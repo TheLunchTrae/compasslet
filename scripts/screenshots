@@ -769,12 +769,13 @@ def capture(arguments):
             else:
                 device_passes = [capture_pass for capture_pass in passes
                                  if capture_pass.device == device["name"]]
-            prepare_device(device["udid"], app)
-            HINGE_ANGLES[device["udid"]] = 0
-            displays = find_displays(device["udid"])
-            if displays and hinge_tool is None:
-                hinge_tool = build_hinge_tool(derived_data)
+            displays = []
             try:
+                prepare_device(device["udid"], app)
+                HINGE_ANGLES[device["udid"]] = 0
+                displays = find_displays(device["udid"])
+                if displays and hinge_tool is None:
+                    hinge_tool = build_hinge_tool(derived_data)
                 for capture_pass in device_passes:
                     for display in displays or [None]:
                         entries, pass_failed = run_pass(xcodebuild, device, capture_pass,
