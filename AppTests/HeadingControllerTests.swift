@@ -1,7 +1,5 @@
 import CompassCore
-import CoreLocation
 import Observation
-import QuartzCore
 import XCTest
 @testable import Compass
 
@@ -274,70 +272,4 @@ func notifies(_ read: () -> Void, when change: () -> Void) -> Bool {
 final class ObservationFlag: @unchecked Sendable {
   private(set) var raised = false
   func raise() { raised = true }
-}
-
-/// Temporary: times the questions a launch asks iOS about location, and fails to show them.
-@MainActor
-final class ALocationQuestionTimings: XCTestCase {
-  func testLocationQuestions() async {
-    var lines = ["launch: \(launchTimings.prefix(6).joined(separator: ", "))"]
-    func milliseconds(_ work: () -> Void) -> Double {
-      let start = CACurrentMediaTime()
-      work()
-      return (CACurrentMediaTime() - start) * 1_000
-    }
-    func add(_ name: String, _ values: [Double]) {
-      let mean = values.reduce(0, +) / Double(max(1, values.count))
-      let list = values.map { String(format: "%.2f", $0) }.joined(separator: " ")
-      lines.append("\(name): mean \(String(format: "%.2f", mean)) of \(values.count): \(list)")
-    }
-    var create: [Double] = [], status: [Double] = [], accuracy: [Double] = []
-    var again: [Double] = []
-    var managers: [CLLocationManager] = []
-    func round() {
-      var manager: CLLocationManager?
-      create.append(milliseconds { manager = CLLocationManager() })
-      guard let manager else { return }
-      managers.append(manager)
-      status.append(milliseconds { _ = manager.authorizationStatus })
-      accuracy.append(milliseconds { _ = manager.accuracyAuthorization })
-      again.append(milliseconds { _ = manager.authorizationStatus })
-    }
-    for _ in 0..<30 { round() }
-    add("back to back, create", create)
-    add("back to back, first status", status)
-    add("back to back, first accuracy", accuracy)
-    add("back to back, second status", again)
-    create = []
-    status = []
-    accuracy = []
-    again = []
-    for _ in 0..<8 {
-      try? await Task.sleep(for: .seconds(1))
-      round()
-    }
-    add("a second apart, create", create)
-    add("a second apart, first status", status)
-    add("a second apart, first accuracy", accuracy)
-    add("a second apart, second status", again)
-    lines.append("access \(managers.last?.authorizationStatus.rawValue ?? -1)")
-    var services: [Double] = []
-    for _ in 0..<30 {
-      services.append(milliseconds { _ = CLLocationManager.locationServicesEnabled() })
-    }
-    add("Location Services, back to back", services)
-    services = []
-    for _ in 0..<12 {
-      try? await Task.sleep(for: .seconds(1))
-      services.append(milliseconds { _ = CLLocationManager.locationServicesEnabled() })
-    }
-    add("Location Services, a second apart", services)
-    services = []
-    for _ in 0..<4 {
-      try? await Task.sleep(for: .seconds(10))
-      services.append(milliseconds { _ = CLLocationManager.locationServicesEnabled() })
-    }
-    add("Location Services, ten seconds apart", services)
-    XCTFail("TIMINGS location questions\n" + lines.joined(separator: "\n"))
-  }
 }

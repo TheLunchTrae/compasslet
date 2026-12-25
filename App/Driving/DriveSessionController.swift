@@ -323,8 +323,8 @@ final class DriveSessionController {
     self.holdBackgroundTime = backgroundTime
     self.autoStop = autoStop
     self.motionSensor = motionSensor
-    timeLaunch("location questions") { refreshSetupStatus() }
-    timeLaunch("motion questions") { refreshMotionAccess() }
+    refreshSetupStatus()
+    refreshMotionAccess()
     observeAuthorization()
   }
 

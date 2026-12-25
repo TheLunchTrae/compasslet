@@ -9,7 +9,7 @@ struct CompassApp: App {
 
   init() {
     // Without a datastore, the Live Activity button tip never shows; the app works without it.
-    timeLaunch("tips") { try? Tips.configure() }
+    try? Tips.configure()
   }
 
   var body: some Scene {
