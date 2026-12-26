@@ -6,9 +6,9 @@ code and correct the text.
 ## Checks
 
 Run `bash scripts/check` from the repository root. It names what this machine had to skip; the
-[Development](wiki/Developer-Development.md#checks) wiki page has the toolchain. Simulator tests
-inject heading and location input, so physical sensors, CarPlay and Live Activity rendering need
-the [device checks](wiki/Developer-Development.md#device-validation).
+[Development](docs/development.md#checks) page has the toolchain. Simulator tests inject
+heading and location input, so physical sensors, CarPlay and Live Activity rendering need the
+[device checks](docs/development.md#device-validation).
 
 When you report results, name the Xcode version and simulator used and list what was skipped or
 still needs a device.
@@ -24,8 +24,8 @@ by name: renaming one leaves pull requests waiting for a check that never report
   reason, constraint or workaround that the code can't show. Leave useful existing comments.
 - Leave the version, build number, signing settings and `dev.lunchbox-labs` identifiers alone
   unless the task is to change them. The app is registered with Apple under those identifiers.
-- In the app, `app-store/`, `website/` and the user wiki pages, say what people will see Compasslet
-  do, not how the code does it.
+- In the app, `app-store/` and `website/`, say what people will see Compasslet do, not how the code
+  does it.
 
 ## Tests
 
@@ -36,13 +36,12 @@ by name: renaming one leaves pull requests waiting for a check that never report
 - Write new app tests with Swift Testing. Configure the fakes in `AppTests/Fakes` instead of adding
   private copies.
 - Don't add automatic retries or repeated test runs to Check. To look into a flaky test, repeat it
-  locally as the [Development](wiki/Developer-Development.md#checks) page describes.
+  locally as the [Development](docs/development.md#checks) page describes.
 
 ## Documentation
 
-- Keep the README a short introduction. Put user, developer and maintainer documentation in
-  `wiki/`, with every page directly in that folder. The website keeps its own shortcuts, support
-  and privacy pages.
+- Keep the README a short introduction. Put user documentation on the website, in
+  `website/docs/`, and developer and maintainer documentation in `docs/`.
 - Give each topic one home and link to it. Put plans and progress in the issue, not in
   documentation.
 

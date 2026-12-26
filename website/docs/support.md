@@ -2,8 +2,8 @@
 
 ## Get Help
 
-Read the [User Guide](https://github.com/lunchbox-labs/compasslet/wiki/User-Guide) for
-how Compasslet works on iPhone, with CarPlay and in the Live Activity.
+Read the [User Guide](user-guide.md) for how Compasslet works on iPhone, with CarPlay and in
+the Live Activity.
 
 To report a problem or ask a question, use the form below. Include your iPhone model,
 iOS version and the steps that cause the problem. Don't include your location, and add
@@ -37,12 +37,22 @@ Live Activity › Auto-Stop. Started from Siri or Shortcuts when Compasslet does
 it ends after 15 minutes without driving by default. With Motion & Fitness access, a stop in the
 car can keep it running for at least 5 minutes. To end it yourself, tap the stop button on the
 compass screen or run End Live Activity in the Shortcuts app. The
-[User Guide](https://github.com/lunchbox-labs/compasslet/wiki/User-Guide#using-carplay) covers
-the other ways it ends.
+[User Guide](user-guide.md#using-carplay) covers the other ways it ends.
 
 ## Diagnostics
 
-If you are asked for diagnostics, follow
-[Collect Diagnostics for Support](https://github.com/lunchbox-labs/compasslet/wiki/User-Diagnostics).
-Diagnostics contain timing events with dates and times, not your location. See the
-[Privacy Policy](privacy.md).
+If you are asked for diagnostics:
+
+1. In Compasslet's Settings › Diagnostics, turn on **Debug Mode**.
+2. Reproduce the problem.
+3. Go back to Settings › Diagnostics and tap **Export Diagnostics**. The share sheet opens with
+   a JSON log.
+
+**Clear Logs** deletes the current log without turning Debug Mode off. Turning Debug Mode off
+stops collection, clears stored logs and hides both buttons, so export first if you want to keep
+a copy.
+
+Logs stay on your iPhone until you export them. They contain timing events, with dates and times,
+for the Live Activity and Compasslet on CarPlay, not your location or direction. Compasslet
+deletes its own copy of an exported log when the share sheet closes. Files already saved or
+shared elsewhere are outside the app's control. See the [Privacy Policy](privacy.md).

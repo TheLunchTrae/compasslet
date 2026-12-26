@@ -11,9 +11,9 @@ MODULE = runpy.run_path(str(SCRIPTS / "ci-scope"))
 
 DOCUMENTATION = ["README.md", "AGENTS.md", ".github/CODEOWNERS",
                  "app-store/en-US/description.txt", "website/docs/privacy.md",
-                 "wiki/Developer-Development.md"]
+                 "docs/development.md"]
 CODE = ["App/Heading/CompassView.swift", ".github/workflows/check.yml",
-        "scripts/test-ios", ".swift-format", "wiki-old/index.md", "README.md.bak"]
+        "scripts/test-ios", ".swift-format", "docs-old/index.md", "README.md.bak"]
 
 
 class ClassificationTests(unittest.TestCase):

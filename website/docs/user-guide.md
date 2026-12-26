@@ -1,4 +1,4 @@
-# Compasslet
+# User Guide
 
 Requires iOS 27 or later. The phone compass points relative to magnetic north;
 nearby magnets and metal can affect accuracy. CarPlay shows travel relative to
@@ -12,8 +12,9 @@ are not included.
 While parked, open Compasslet on iPhone and allow While Using location access with Precise
 Location. Use Settings to repair permissions if needed; Always access is not required. Open
 Compasslet from the CarPlay launcher to start the Live Activity; connecting to CarPlay alone
-doesn't start it. Settings › Help › Live Activity Shortcuts opens the website's page of
-shortcuts that start it when CarPlay connects and end it when CarPlay disconnects.
+doesn't start it. The [Live Activity Shortcuts](shortcuts.md) start it when CarPlay connects and
+end it when CarPlay disconnects. Compasslet's Settings › Help › Live Activity Shortcuts opens
+that page too.
 
 Switching to Maps keeps the Live Activity running with the background location indicator. If
 Compasslet can't keep reading location after you switch, the Live Activity ends about 15 seconds

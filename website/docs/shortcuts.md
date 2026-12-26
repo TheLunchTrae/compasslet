@@ -79,7 +79,6 @@ you to unlock your iPhone if it needs to.
   15 minutes after you stop driving, even while CarPlay is still connected. To change that, edit
   the shortcut or automation in the Shortcuts app and tap the time in Start Live Activity.
 
-The User Guide explains
-[these times](https://github.com/lunchbox-labs/compasslet/wiki/User-Guide#while-you-drive).
+The User Guide explains [these times](user-guide.md#while-you-drive).
 
 If the shortcuts don't help, use the [support form](support.md#get-help).
