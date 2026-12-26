@@ -770,7 +770,7 @@ final class DriveSessionController {
 
   /// Without Compasslet's CarPlay scene the car shows only through the audio route, which iOS often
   /// doesn't report while nothing plays
-  /// ([#374](https://github.com/TheLunchTrae/compasslet/issues/374)), so driving counts as a sign
+  /// ([#374](https://github.com/lunchbox-labs/compasslet/issues/374)), so driving counts as a sign
   /// of the car. Driving on after a disconnect makes the next stop a guess again. A drive whose
   /// Live Activity isn't running shows no travel, so its limit runs on.
   private func countCarAbsenceFromNow(for session: DriveSession, drivingShows: Bool) {

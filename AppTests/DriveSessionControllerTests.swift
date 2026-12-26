@@ -1483,7 +1483,7 @@ struct CarWaitTests {
 }
 
 /// A drive that reads motion activity, which tells a vehicle, moving or stopped, from walking away,
-/// while the car doesn't show ([#391](https://github.com/TheLunchTrae/compasslet/issues/391)).
+/// while the car doesn't show ([#391](https://github.com/lunchbox-labs/compasslet/issues/391)).
 @Suite @MainActor
 struct MotionDetectionTests {
   @MainActor final class Choices {

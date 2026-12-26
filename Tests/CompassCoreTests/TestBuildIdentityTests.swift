@@ -19,7 +19,7 @@ private let commit = "0123456789abcdef0123456789abcdef01234567"
   let identity = try #require(TestBuildIdentity(version: "1.0.1", build: "42.1", commit: commit))
   #expect(
     identity.commitURL.absoluteString
-      == "https://github.com/TheLunchTrae/compasslet/commit/\(commit)")
+      == "https://github.com/lunchbox-labs/compasslet/commit/\(commit)")
 }
 
 @Test func buildsWithoutARecordedCommitShowNothing() {

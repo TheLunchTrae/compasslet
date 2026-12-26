@@ -80,6 +80,6 @@ you to unlock your iPhone if it needs to.
   the shortcut or automation in the Shortcuts app and tap the time in Start Live Activity.
 
 The User Guide explains
-[these times](https://github.com/TheLunchTrae/compasslet/wiki/User-Guide#while-you-drive).
+[these times](https://github.com/lunchbox-labs/compasslet/wiki/User-Guide#while-you-drive).
 
 If the shortcuts don't help, use the [support form](support.md#get-help).
