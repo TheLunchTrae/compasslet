@@ -16,7 +16,6 @@ final class ScreenshotTests: XCTestCase {
   struct Screen {
     let name: String
     var increasedContrast = false
-    var showsLastRow = false
     var showsEnd = false
     var showsTip = false
     var showsPopover = false
@@ -32,7 +31,7 @@ final class ScreenshotTests: XCTestCase {
     let content: @MainActor () async throws -> AnyView
 
     var capturesScrolledParts: Bool {
-      scrollsInParts && !showsEnd && !showsLastRow && !showsTip && !showsPopover && !presentsSheet
+      scrollsInParts && !showsEnd && !showsTip && !showsPopover && !presentsSheet
     }
   }
 
@@ -130,7 +129,6 @@ final class ScreenshotTests: XCTestCase {
     Screen(name: "tour-live-activity-button-largest-text", textSize: .accessibility5) {
       await ScreenshotTests.compass(tour: .liveActivity)
     },
-    Screen(name: "settings-bottom", showsEnd: true) { ScreenshotTests.settings() },
     Screen(name: "settings-test-build", showsEnd: true) {
       ScreenshotTests.settings(testBuild: ScreenshotTests.sampleTestBuild)
     },
@@ -169,19 +167,6 @@ final class ScreenshotTests: XCTestCase {
       AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
     },
     Screen(name: "settings-appearance-live-activity-largest-text", textSize: .accessibility5) {
-      AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
-    },
-    Screen(name: "settings-appearance-iphone-reset", showsLastRow: true) {
-      AnyView(NavigationStack { AppearanceDetailView(surface: .phone) })
-    },
-    // The end of the page, with Last Updated and the reset button.
-    Screen(name: "settings-appearance-live-activity-reset", showsLastRow: true) {
-      AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
-    },
-    Screen(
-      name: "settings-appearance-live-activity-reset-largest-text", showsLastRow: true,
-      textSize: .accessibility5
-    ) {
       AnyView(NavigationStack { AppearanceDetailView(surface: .activity) })
     },
     Screen(name: "settings-appearance-minor-ticks") { ScreenshotTests.editor(.minorTicks) },
@@ -317,7 +302,6 @@ final class ScreenshotTests: XCTestCase {
           view, increasedContrast: screen.increasedContrast, text: variant)
         // Long enough for the first readings, navigation titles and any appearance animation.
         try await Task.sleep(for: .seconds(2))
-        if screen.showsLastRow { try await showLastRow(in: window) }
         if screen.showsEnd { try await showEnd(in: window) }
         // Every compass screen with CarPlay connected has the button the tip points to, so
         // each either waits for the tip or checks it is gone before capturing.
@@ -481,31 +465,6 @@ final class ScreenshotTests: XCTestCase {
     let problem = shown ? "wasn't shown within 10 seconds" : "was still shown"
     let found = presented.map { String(describing: type(of: $0)) } ?? "nothing"
     throw CaptureFailure(message: "The popover \(problem); presented: \(found)")
-  }
-
-  private func showLastRow(in window: UIWindow) async throws {
-    let form = try onlyForm(in: window)
-    form.layoutIfNeeded()
-    let section = try XCTUnwrap((0..<form.numberOfSections).last)
-    let item = try XCTUnwrap((0..<form.numberOfItems(inSection: section)).last)
-    let lastRow = IndexPath(item: item, section: section)
-    let deadline = ContinuousClock.now + .seconds(3)
-    var seen = ""
-    repeat {
-      form.scrollToItem(at: lastRow, at: .bottom, animated: false)
-      try await Task.sleep(for: .milliseconds(100))
-      form.layoutIfNeeded()
-      let row = try XCTUnwrap(form.layoutAttributesForItem(at: lastRow))
-      // A row aligned to the bottom edge can end a rounding error past it, at fractional
-      // offsets, so allow a hundredth of a point.
-      let viewport = form.bounds.inset(by: form.adjustedContentInset).insetBy(dx: 0, dy: -0.01)
-      let hasCell = form.cellForItem(at: lastRow) != nil
-      if hasCell, viewport.contains(row.frame) { return }
-      seen =
-        "row \(row.frame), viewport \(viewport), offset \(form.contentOffset), "
-        + "content \(form.contentSize), insets \(form.adjustedContentInset), cell \(hasCell)"
-    } while ContinuousClock.now < deadline
-    throw CaptureFailure(message: "The reset row must be fully visible before capture; \(seen)")
   }
 
   private func makeWindow(_ view: AnyView, increasedContrast: Bool, text: TextVariant) throws

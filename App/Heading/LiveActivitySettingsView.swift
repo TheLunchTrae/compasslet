@@ -19,7 +19,7 @@ struct LiveActivitySettingsView: View {
   var body: some View {
     Form {
       Section {
-        choices(LiveActivityUpdateFrequency.allCases, keyPath: \.updateFrequency, title: \.title)
+        choices("Update Frequency", keyPath: \.updateFrequency, choiceTitle: \.title)
       } header: {
         Text("Update Frequency")
       } footer: {
@@ -28,7 +28,7 @@ struct LiveActivitySettingsView: View {
         )
       }
       Section {
-        choices(LiveActivityAutoStop.allCases, keyPath: \.autoStop, title: \.title)
+        choices("Auto-Stop", keyPath: \.autoStop, choiceTitle: \.title)
       } header: {
         HStack {
           Text("Auto-Stop")
@@ -79,29 +79,22 @@ struct LiveActivitySettingsView: View {
     .padding(.vertical, 20)
   }
 
-  /// One row per choice, with a checkmark on the selected one, as on the appearance editors.
-  private func choices<Value: Hashable>(
-    _ choices: [Value], keyPath: WritableKeyPath<LiveActivityPreferences, Value>,
-    title: KeyPath<Value, String>
+  private func choices<Value: Hashable & CaseIterable & Sendable>(
+    _ title: String, keyPath: WritableKeyPath<LiveActivityPreferences, Value>,
+    choiceTitle: KeyPath<Value, String>
   ) -> some View {
-    ForEach(choices, id: \.self) { choice in
-      let selected = store.preferences[keyPath: keyPath] == choice
-      Button {
-        store.update { $0[keyPath: keyPath] = choice }
-      } label: {
-        HStack {
-          Text(choice[keyPath: title])
-            .foregroundStyle(Color.primary)
-          Spacer()
-          if selected {
-            Image(systemName: "checkmark").accessibilityHidden(true)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+    Picker(
+      title,
+      selection: Binding(
+        get: { store.preferences[keyPath: keyPath] },
+        set: { choice in store.update { $0[keyPath: keyPath] = choice } })
+    ) {
+      ForEach(Array(Value.allCases), id: \.self) { choice in
+        Text(choice[keyPath: choiceTitle]).tag(choice)
       }
-      .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
+    .pickerStyle(.inline)
+    .labelsHidden()
   }
 }
 

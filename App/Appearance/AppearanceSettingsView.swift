@@ -312,24 +312,13 @@ struct AppearanceOptionEditor: View {
   private func choices<Value: Hashable>(
     _ choices: [Value], keyPath: WritableKeyPath<AppearanceValues, Value>
   ) -> some View {
-    ForEach(choices, id: \.self) { choice in
-      let selected = value[keyPath: keyPath] == choice
-      Button {
-        binding(keyPath).wrappedValue = choice
-      } label: {
-        HStack {
-          Text(choiceTitle(choice, keyPath: keyPath))
-            .foregroundStyle(Color.primary)
-          Spacer()
-          if selected {
-            Image(systemName: "checkmark").accessibilityHidden(true)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+    Picker(option.title, selection: binding(keyPath)) {
+      ForEach(choices, id: \.self) { choice in
+        Text(choiceTitle(choice, keyPath: keyPath)).tag(choice)
       }
-      .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
+    .pickerStyle(.inline)
+    .labelsHidden()
   }
 
   private func choiceTitle<Value>(
