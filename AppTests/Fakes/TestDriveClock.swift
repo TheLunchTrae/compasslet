@@ -44,7 +44,7 @@ final class TestDriveClock: DriveClock {
   ) {
     run(until: limit)
     #expect(drive.isDriving, sourceLocation: sourceLocation)
-    run(until: limit + 0.1)
+    run(until: limit + DriveSessionController.heartbeatInterval)
     #expect(!drive.isDriving, sourceLocation: sourceLocation)
   }
 

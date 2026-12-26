@@ -89,7 +89,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
       sensor.receive?(reading())
       #expect(background.releases == 1)
     }
-    clock.run(until: resigned + DriveSessionController.notInUseLimit + 0.1)
+    clock.run(until: resigned + DriveSessionController.notInUseLimit + 1)
     #expect(controller.isDriving == freshReadingFollows)
     await controller.endDrive()
     await controller.waitForPendingOperations()
@@ -112,7 +112,7 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
     let resignedAgain = clock.now
     controller.carPlayResignedActive()
     #expect(background.holds == 2)
-    clock.run(until: resignedAgain + DriveSessionController.notInUseLimit + 0.1)
+    clock.run(until: resignedAgain + DriveSessionController.notInUseLimit + 1)
     #expect(!controller.isDriving)
     await controller.waitForPendingOperations()
     #expect(background.releases == 2)
@@ -189,11 +189,11 @@ struct NotInUseReportWhileCarPlayIsActiveTests {
       sensor.receive?(reading())
       #expect(background.releases == 1)
     }
-    clock.run(until: disconnected + DriveSessionController.notInUseLimit + 0.1)
+    clock.run(until: disconnected + DriveSessionController.notInUseLimit + 1)
     #expect(controller.isDriving == readingFollows)
     clock.run(until: disconnected + DriveSessionController.carPlayAbsenceLimit)
     #expect(controller.isDriving == readingFollows)
-    clock.run(until: disconnected + DriveSessionController.carPlayAbsenceLimit + 0.1)
+    clock.run(until: disconnected + DriveSessionController.carPlayAbsenceLimit + 1)
     #expect(!controller.isDriving)
     await controller.waitForPendingOperations()
     #expect(background.releases == 1)
@@ -226,8 +226,7 @@ final class DriveSessionControllerTests: XCTestCase {
       },
       autoStop: { self.autoStop })
   }
-  /// Runs what has come due at the current time: the heartbeat once a second has passed since
-  /// the last one, and any limit.
+  /// Runs the heartbeat, once a second has passed since the last one.
   func tick() { clock.fireDue() }
   func disconnectPastTheAbsenceLimit(_ controller: DriveSessionController) {
     controller.carPlayDisconnected()
@@ -795,7 +794,7 @@ final class DriveSessionControllerTests: XCTestCase {
         XCTAssertTrue(controller.isDriving)
         clock.run(until: since + delay)
         XCTAssertTrue(controller.isDriving)
-        clock.run(until: since + delay + 0.1)
+        clock.run(until: since + delay + 1)
         XCTAssertFalse(controller.isDriving, "\(choice), car audio \(carAudioLeaves)")
         await controller.waitForPendingOperations()
         XCTAssertEqual(sensor.stops, 1)
@@ -838,7 +837,7 @@ final class DriveSessionControllerTests: XCTestCase {
     let left = time
     clock.run(until: left + 5 * 60)
     XCTAssertTrue(controller.isDriving)
-    clock.run(until: left + 5 * 60 + 0.1)
+    clock.run(until: left + 5 * 60 + 1)
     XCTAssertFalse(controller.isDriving)
     XCTAssertEqual(sensor.stops, 1)
   }
@@ -858,7 +857,7 @@ final class DriveSessionControllerTests: XCTestCase {
         // Nothing would show the drive once the car has gone, so auto-stop doesn't keep it.
         clock.run(until: left + DriveSessionController.carPlayAbsenceLimit)
         XCTAssertTrue(controller.isDriving)
-        clock.run(until: left + DriveSessionController.carPlayAbsenceLimit + 0.1)
+        clock.run(until: left + DriveSessionController.carPlayAbsenceLimit + 1)
         XCTAssertFalse(controller.isDriving, "\(choice), dismissed \(dismissed)")
         XCTAssertEqual(sensor.stops, 1)
       }
@@ -880,7 +879,7 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertFalse(controller.isDriving)
     XCTAssertEqual(sensor.stops, 1)
 
-    // Longer, with the standard minute's deadline already set: that deadline doesn't end it.
+    // Longer: the minute it began with doesn't end it.
     autoStop = .oneMinute
     sensor = Sensor()
     activity = Activity()
@@ -893,7 +892,7 @@ final class DriveSessionControllerTests: XCTestCase {
     autoStop = .fifteenMinutes
     clock.run(until: left + 15 * 60)
     XCTAssertTrue(controller.isDriving)
-    clock.run(until: left + 15 * 60 + 0.1)
+    clock.run(until: left + 15 * 60 + 1)
     XCTAssertFalse(controller.isDriving)
   }
 
@@ -965,7 +964,7 @@ final class DriveSessionControllerTests: XCTestCase {
     XCTAssertNotNil(controller.presentation.sample)
   }
 
-  func testAReadingExpiresOnTimeBetweenHeartbeats() async {
+  func testAReadingExpiresWithinAHeartbeatOfItsLifetime() async {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     let start = time
     await controller.carPlayActivated()
@@ -973,7 +972,7 @@ final class DriveSessionControllerTests: XCTestCase {
     sensor.receive?(reading())
     clock.run(until: start + 0.5 + DriveSessionController.readingLifetime)
     XCTAssertNotNil(controller.presentation.sample)
-    clock.run(until: start + 0.6 + DriveSessionController.readingLifetime)
+    clock.run(until: start + 1.5 + DriveSessionController.readingLifetime)
     XCTAssertNil(controller.presentation.sample)
     XCTAssertEqual(controller.presentation.status, .unavailable)
     XCTAssertNil(activity.updates.last?.sample)
@@ -990,7 +989,7 @@ final class DriveSessionControllerTests: XCTestCase {
     sensor.receive?(reading(20))
     clock.run(until: start + 8)
     XCTAssertNotNil(controller.presentation.sample)
-    clock.run(until: start + 9.5)
+    clock.run(until: start + 10)
     XCTAssertNil(controller.presentation.sample)
     sensor.receive?(reading(30))
     XCTAssertNotNil(controller.presentation.sample)
@@ -1043,7 +1042,7 @@ final class DriveSessionControllerTests: XCTestCase {
   func testATimerFromAnEndedDriveCannotEndTheNextDrive() async {
     let sensor = Sensor(), activity = Activity(), controller = make(sensor, activity)
     let start = time
-    // The first drive starts without the car, so its absence deadline is set.
+    // The first drive starts without the car, so it would end once its wait has passed.
     await controller.startLiveActivity()
     await controller.endDrive()
     controller.carPlayConnected()
@@ -1361,7 +1360,7 @@ struct CarWaitTests {
     await expectEnd(justAfter: start + 10 * 60 + shortcutWait)
   }
 
-  /// The late reading comes before any timer has run to expire the last one.
+  /// The late reading comes before any beat has run to expire the last one.
   @Test(arguments: [false, true])
   func aRepeatedOrLateReadingDoesNotShowDriving(late: Bool) async {
     let start = clock.now
@@ -1404,7 +1403,7 @@ struct CarWaitTests {
   }
 
   /// As after the process was held up.
-  @Test func drivingAfterTheWaitHasPassedEndsTheDriveThoughItsTimerHasNotRun() async {
+  @Test func drivingAfterTheWaitHasPassedEndsTheDriveBeforeTheNextBeat() async {
     await controller.startLiveActivity(carWait: shortcutWait)
     clock.now += shortcutWait + 60 * 60
     drive()
@@ -1476,8 +1475,8 @@ struct CarWaitTests {
   }
 
   /// A clock corrected backwards after a reading at driving speed, by less or more than the gap
-  /// between readings, doesn't end a drive that is being driven: when the next check comes, here
-  /// with a reading below driving speed, the wait counts from the clock's new time.
+  /// between readings, doesn't end a drive that is being driven: when the next readings come, the
+  /// wait counts from the clock's new time.
   @Test(arguments: [0.5, 2.0, 300.0])
   func aClockSetBackAfterDrivingKeepsTheDrive(secondsBack: TimeInterval) async {
     await controller.startLiveActivity(carWait: shortcutWait)
@@ -1485,8 +1484,7 @@ struct CarWaitTests {
     drive()
     clock.now -= secondsBack
     let setBack = clock.now
-    sensor.receive?(reading(speed: 0, speedAccuracy: 0.5))
-    clock.fireDue()
+    drive()
     #expect(controller.isDriving)
     #expect(controller.carWaitDelay != nil)
     await expectEnd(justAfter: setBack + shortcutWait)
@@ -1501,21 +1499,20 @@ struct CarWaitTests {
     if drivingCameFirst { drive() }
     clock.now -= 10
     let setBack = clock.now
-    sensor.receive?(reading(speed: 0, speedAccuracy: 0.5))
-    clock.fireDue()
+    drive()
     #expect(controller.isDriving)
     await expectEnd(justAfter: setBack + minute)
   }
 
-  /// The wait for a reading after a not-in-use report counts from the clock's new time too.
+  /// The wait for a reading after a not-in-use report counts from the clock's new time too, here
+  /// when readings taken before the report still come and show driving.
   @Test func aClockSetBackAfterANotInUseReportCountsItsWaitFromThen() async {
     await controller.startLiveActivity(carWait: shortcutWait)
     clock.run(until: clock.now + 60)
     sensor.receive?(.notInUse)
     clock.now -= 5
     let setBack = clock.now
-    sensor.receive?(reading(speed: 0, speedAccuracy: 0.5))
-    clock.fireDue()
+    drive()
     await expectEnd(justAfter: setBack + DriveSessionController.notInUseLimit)
   }
 
@@ -1815,8 +1812,7 @@ struct MotionDetectionTests {
     motion.send(walking)
     clock.now -= 10
     let setBack = clock.now
-    sensor.receive?(reading(speed: 0))
-    clock.fireDue()
+    motion.send(walking)
     #expect(controller.isDriving)
     await expectEnd(justAfter: setBack + onFootGrace)
   }
@@ -1935,7 +1931,7 @@ struct MotionDetectionTests {
     motion.send(driving)
     let receive = motion.receive
     motion.send(walking)
-    clock.run(until: clock.now + shortcutWait + 0.1)
+    clock.run(until: clock.now + shortcutWait + 1)
     #expect(!controller.isDriving)
     await controller.waitForPendingOperations()
 

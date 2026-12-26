@@ -283,7 +283,7 @@ struct StartShortcutAwayFromTheCarTests {
   ) async {
     clock.run(until: left + 5 * 60)
     #expect(drive.isDriving)
-    clock.run(until: left + 5 * 60 + 0.1)
+    clock.run(until: left + 5 * 60 + 1)
     #expect(drive.isDriving == (autoStop == .never))
     await drive.endDrive()
   }

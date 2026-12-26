@@ -7,7 +7,6 @@ import Observation
 protocol CompassActivityHandle: AnyObject {
   var onDismiss: (() -> Void)? { get set }
   func update(_ state: CompassActivityAttributes.ContentState) async
-  func end(_ finalState: CompassActivityAttributes.ContentState) async
 }
 
 @MainActor
@@ -15,7 +14,7 @@ protocol CompassActivitySystem: AnyObject {
   var enabled: Bool { get }
   func request(_ state: CompassActivityAttributes.ContentState) async throws
     -> any CompassActivityHandle
-  func endSurvivors(_ finalState: CompassActivityAttributes.ContentState) async
+  func endAll(_ finalState: CompassActivityAttributes.ContentState) async
   var hasActivities: Bool { get }
 }
 
@@ -148,10 +147,8 @@ final class CompassActivityController: CompassActivityPresenting {
       initial.appearance = appearance
       initial = stamped(initial)
       let created = try await system.request(initial)
-      guard generation == token else {
-        await created.end(.init(bearing: nil, status: .unavailable))
-        throw Failure.cancelled
-      }
+      // An end called during the request waits in the queue behind it, and ends what it created.
+      guard generation == token else { throw Failure.cancelled }
       handle = created
       lastContent = initial
       observeDiagnostics(true)
@@ -415,14 +412,11 @@ final class CompassActivityController: CompassActivityPresenting {
 
   @discardableResult
   func end() -> Task<Void, Never> {
-    let owned = handle
     forgetActivity()
     starting = false
     let system = system
     return enqueue {
-      let finalState = CompassActivityAttributes.ContentState(bearing: nil, status: .unavailable)
-      await owned?.end(finalState)
-      await system.endSurvivors(finalState)
+      await system.endAll(.init(bearing: nil, status: .unavailable))
     }
   }
 
@@ -480,7 +474,7 @@ private final class LocalCompassActivitySystem: CompassActivitySystem {
       attributes: CompassActivityAttributes(),
       content: ActivityContent(state: state, staleDate: state.expiry), pushType: nil)
   }
-  func endSurvivors(_ finalState: CompassActivityAttributes.ContentState) async {
+  func endAll(_ finalState: CompassActivityAttributes.ContentState) async {
     for activity in Activity<CompassActivityAttributes>.activities {
       await activity.end(
         ActivityContent(state: finalState, staleDate: nil), dismissalPolicy: .immediate)
@@ -510,13 +504,9 @@ private final class LocalCompassActivityHandle: CompassActivityHandle {
   func update(_ state: CompassActivityAttributes.ContentState) async {
     await Self.update(activityID: activityID, state: state)
   }
-  func end(_ finalState: CompassActivityAttributes.ContentState) async {
-    observer?.cancel()
-    await Self.end(activityID: activityID, finalState: finalState)
-  }
 
   // Resolve the SDK handle locally so a retained main-actor value never crosses
-  // into ActivityKit's concurrent update/end operations.
+  // into ActivityKit's concurrent update operation.
   nonisolated private static func update(
     activityID: String, state: CompassActivityAttributes.ContentState
   ) async {
@@ -540,17 +530,5 @@ private final class LocalCompassActivityHandle: CompassActivityHandle {
       _ = try? diagnostics?.record(
         .activity, kind: .updateCompleted, matchingSession: recordingSession)
     }
-  }
-
-  nonisolated private static func end(
-    activityID: String, finalState: CompassActivityAttributes.ContentState
-  ) async {
-    guard
-      let activity = Activity<CompassActivityAttributes>.activities.first(where: {
-        $0.id == activityID
-      })
-    else { return }
-    await activity.end(
-      ActivityContent(state: finalState, staleDate: nil), dismissalPolicy: .immediate)
   }
 }
