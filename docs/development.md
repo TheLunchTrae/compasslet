@@ -86,11 +86,4 @@ Invalid input or a stale gap must not be presented as a new reading. See the pub
 API documentation and behavioral tests in `Sources` and `Tests` when changing these
 contracts.
 
-Release maintainers use [Publishing](Developer-Publishing).
-
-## Editing this wiki
-
-These pages live in the repository's
-[`wiki` folder](https://github.com/lunchbox-labs/compasslet/tree/main/wiki). Change them there
-in a pull request; the Wiki workflow publishes the folder when the change merges to `main`, and
-replaces any edit made directly on the wiki.
+Release maintainers use [Publishing](publishing.md).

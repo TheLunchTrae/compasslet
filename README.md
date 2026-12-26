@@ -12,9 +12,9 @@ Requires iOS 27 or later.
 
 ## Documentation
 
-- [User guide and CarPlay setup](https://github.com/lunchbox-labs/compasslet/wiki/User-Guide)
-- [Support diagnostics](https://github.com/lunchbox-labs/compasslet/wiki/User-Diagnostics)
-- [Developer documentation](https://github.com/lunchbox-labs/compasslet/wiki/Developer-Development)
+- [User guide and CarPlay setup](https://compasslet.traejks.dev/user-guide/)
+- [Support diagnostics](https://compasslet.traejks.dev/support/#diagnostics)
+- [Development](docs/development.md) and [publishing](docs/publishing.md)
 
 ## License
 

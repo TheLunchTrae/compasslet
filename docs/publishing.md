@@ -1,6 +1,6 @@
 # Publishing
 
-For maintainers preparing App Store and TestFlight builds. [Publish](https://github.com/lunchbox-labs/compasslet/blob/main/.github/workflows/publish.yml)
+For maintainers preparing App Store and TestFlight builds. [Publish](../.github/workflows/publish.yml)
 runs only manually from `main`. Publishing a GitHub Release or merging a PR does
 not run it. Configure both environments to allow only `main`, with the required
 approvals, before running Publish; release tags do not need access. The workflow

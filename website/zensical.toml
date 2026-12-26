@@ -6,6 +6,7 @@ repo_url = "https://github.com/lunchbox-labs/compasslet"
 repo_name = "lunchbox-labs/compasslet"
 nav = [
   "index.md",
+  "user-guide.md",
   "support.md",
   "shortcuts.md",
   "privacy.md",
@@ -44,6 +45,6 @@ accent = "custom"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to System Preference"
 
-# The site has four short pages, so search adds nothing.
+# The site has only a few pages, so search adds nothing.
 [project.plugins.search]
 enabled = false

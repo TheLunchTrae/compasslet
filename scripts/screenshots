@@ -111,7 +111,7 @@ ACCESSIBILITY_SET = (
     # Last on its simulator: the prompt stays up until the run ends.
     CapturePass(CURRENT_PHONE, "dark", ("compass-location-prompt",), undecided_location=True),
 )
-# wiki/Developer-Publishing.md explains which displays Apple asks for and the file names.
+# docs/publishing.md explains which displays Apple asks for and the file names.
 LISTING_SET = tuple(CapturePass(device, appearance, ("compass",))
                     for device in ("iPhone 17", "iPhone Duo") for appearance in APPEARANCES)
 SETS = {"accessibility": ACCESSIBILITY_SET, "listing": LISTING_SET}
