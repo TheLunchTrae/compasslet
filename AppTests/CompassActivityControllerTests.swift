@@ -728,10 +728,6 @@ struct CompassActivityControllerTests {
     #expect(custom.bearing == "180°")
     #expect(custom.bearingCandidates == ["180°"])
     #expect(custom.spokenDescription.hasPrefix("180 degrees, south,"))
-    var hidden = AppearanceValues()
-    hidden.showDirection = false
-    hidden.showDegrees = false
-    #expect(presentation(.usable, bearing: 270, appearance: hidden).bearing == "W")
   }
 
   @Test func compactDynamicIslandShowsOneField() {

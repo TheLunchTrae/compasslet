@@ -93,30 +93,17 @@ public struct AppearanceValues: Codable, Hashable, Sendable {
     reducedMotionDial = try saved(.reducedMotionDial, reducedMotionDial)
     lastUpdated = try saved(.lastUpdated, lastUpdated)
     shortReadout = try saved(.shortReadout, shortReadout)
+    if !showDirection && !showDegrees { showDirection = true }
   }
 
-  public var hasReadout: Bool { showDirection || showDegrees }
-
-  /// A hidden legacy phone readout has no selected visible mode.
-  public var readoutMode: ReadoutMode? {
-    switch (showDirection, showDegrees) {
-    case (true, false): .direction
-    case (false, true): .degrees
-    case (true, true): .both
-    case (false, false): nil
-    }
+  public var readoutMode: ReadoutMode {
+    if showDirection && showDegrees { return .both }
+    return showDegrees ? .degrees : .direction
   }
 
   public mutating func setReadoutMode(_ mode: ReadoutMode) {
     showDirection = mode != .degrees
     showDegrees = mode != .direction
-  }
-
-  /// Recovers direction-only presentation if both fields were disabled.
-  public func requiringReadout() -> Self {
-    var value = self
-    if !value.hasReadout { value.showDirection = true }
-    return value
   }
 }
 
@@ -136,12 +123,9 @@ public struct AppearancePreferences: Codable, Hashable, Sendable {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     let shared =
       try decoder.container(keyedBy: EarlierCodingKeys.self)
-      .decodeIfPresent(AppearanceValues.self, forKey: .global)?.requiringReadout()
-      ?? AppearanceValues()
+      .decodeIfPresent(AppearanceValues.self, forKey: .global) ?? AppearanceValues()
     phone = try values.decodeIfPresent(AppearanceValues.self, forKey: .phone) ?? shared
-    activity =
-      (try values.decodeIfPresent(AppearanceValues.self, forKey: .activity) ?? shared)
-      .requiringReadout()
+    activity = try values.decodeIfPresent(AppearanceValues.self, forKey: .activity) ?? shared
     theme = try values.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .system
   }
 
@@ -152,11 +136,10 @@ public struct AppearancePreferences: Codable, Hashable, Sendable {
     }
   }
 
-  /// Stores a surface's values, keeping a reading on the text-only Live Activity.
   public mutating func setValues(_ value: AppearanceValues, for surface: AppearanceSurface) {
     switch surface {
     case .phone: phone = value
-    case .activity: activity = value.requiringReadout()
+    case .activity: activity = value
     }
   }
 
@@ -175,6 +158,6 @@ public struct PhoneCompassPresentation: Sendable {
 
   public init(appearance: AppearanceValues, reduceMotion: Bool) {
     showsDial = !(reduceMotion && appearance.reducedMotionDial == .steadyReadout)
-    self.appearance = showsDial ? appearance : appearance.requiringReadout()
+    self.appearance = appearance
   }
 }

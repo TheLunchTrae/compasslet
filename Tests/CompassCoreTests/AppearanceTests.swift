@@ -24,19 +24,6 @@ import Testing
   #expect(preferences.values(for: .activity) == AppearanceValues())
 }
 
-@Test func thePhoneCanHideItsReadoutButTheActivityKeepsAReading() {
-  var preferences = AppearancePreferences()
-  var hidden = AppearanceValues()
-  hidden.showDirection = false
-  hidden.showDegrees = false
-  preferences.setValues(hidden, for: .phone)
-  #expect(!preferences.values(for: .phone).hasReadout)
-  preferences.setValues(hidden, for: .activity)
-  #expect(preferences.values(for: .activity) == hidden.requiringReadout())
-  #expect(preferences.values(for: .activity).showDirection)
-  #expect(!preferences.values(for: .activity).showDegrees)
-}
-
 @Test func surfacesSavedFollowingSharedValuesKeepTheirLook() throws {
   // Earlier versions saved shared values under "global", and a surface's own values only once
   // it stopped following them.
@@ -55,18 +42,15 @@ import Testing
   #expect(preferences.values(for: .phone).cardinalLabels == .inside)
   #expect(!preferences.values(for: .activity).showDegrees)
   #expect(preferences.values(for: .activity).cardinalLabels == .outside)
-  // Shared values with the readout hidden showed a direction on every surface that followed them.
-  let hidden = AppearancePreferences.decode(
-    Data(#"{"global":{"showDirection":false,"showDegrees":false}}"#.utf8))
-  for surface in AppearanceSurface.allCases {
-    #expect(hidden.values(for: surface).showDirection)
-    #expect(!hidden.values(for: surface).showDegrees)
+  // Test builds before 1.0.0 could save neither field. Wherever that was saved, it shows the
+  // direction.
+  for neitherField in [
+    #"{"global":{"showDirection":false,"showDegrees":false}}"#,
+    #"{"phone":{"showDirection":false,"showDegrees":false}}"#,
+  ] {
+    let recovered = AppearancePreferences.decode(Data(neitherField.utf8))
+    #expect(recovered.values(for: .phone).readoutMode == .direction)
   }
-  // A phone that had hidden its own readout keeps it hidden.
-  let hiddenPhone = AppearancePreferences.decode(
-    Data(#"{"global":{},"phone":{"showDirection":false,"showDegrees":false}}"#.utf8))
-  #expect(!hiddenPhone.values(for: .phone).hasReadout)
-  #expect(hiddenPhone.values(for: .activity) == AppearanceValues())
   // Saved again, each surface keeps what it showed.
   let saved = try JSONEncoder().encode(preferences)
   #expect(AppearancePreferences.decode(saved) == preferences)
@@ -121,7 +105,7 @@ import Testing
   // Keep a structurally valid stored document so normalization, not decoder fallback, is tested.
   let normalized = AppearancePreferences.decode(
     Data(#"{"activity":{"showDirection":false,"showDegrees":false,"minorTicks":8}}"#.utf8))
-  #expect(normalized.values(for: .activity).hasReadout)
+  #expect(normalized.values(for: .activity).readoutMode == .direction)
   #expect(normalized.values(for: .activity).minorTicks == .eight)
 }
 
@@ -146,25 +130,12 @@ import Testing
 @Test func phonePresentationOnlyHidesDialForSteadyReadingWithReduceMotion() {
   for reduceMotion in [false, true] {
     for mode in ReducedMotionDial.allCases {
-      for direction in [false, true] {
-        for degrees in [false, true] {
-          var appearance = AppearanceValues()
-          appearance.reducedMotionDial = mode
-          appearance.showDirection = direction
-          appearance.showDegrees = degrees
-          appearance.minorTicks = .five
-          appearance.cardinalLabels = .outside
-          appearance.rotation = .arrow
-          let state = PhoneCompassPresentation(appearance: appearance, reduceMotion: reduceMotion)
-          let steady = reduceMotion && mode == .steadyReadout
-          #expect(state.showsDial == !steady)
-          #expect(state.appearance.showDirection == (direction || (steady && !degrees)))
-          #expect(state.appearance.showDegrees == degrees)
-          #expect(state.appearance.minorTicks == .five)
-          #expect(state.appearance.cardinalLabels == .outside)
-          #expect(state.appearance.rotation == .arrow)
-        }
-      }
+      var appearance = AppearanceValues()
+      appearance.reducedMotionDial = mode
+      appearance.rotation = .arrow
+      let state = PhoneCompassPresentation(appearance: appearance, reduceMotion: reduceMotion)
+      #expect(state.showsDial == !(reduceMotion && mode == .steadyReadout))
+      #expect(state.appearance == appearance)
     }
   }
 }
@@ -181,11 +152,6 @@ import Testing
     #expect(value.rotation == .arrow)
     #expect(value.cardinalLabels == .hidden)
   }
-  var hidden = AppearanceValues()
-  hidden.showDirection = false
-  hidden.showDegrees = false
-  #expect(hidden.readoutMode == nil)
-  #expect(!hidden.hasReadout)
 }
 
 @Test func separateLockScreenAndCarPlayChoicesBecomeTheLockScreenChoice() {

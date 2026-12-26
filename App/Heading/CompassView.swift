@@ -306,7 +306,7 @@ struct CompassView: View {
   /// wide for the screen still moves to a smaller layout.
   private func information(details: Bool, width: CGFloat) -> some View {
     VStack(spacing: details ? 16 : 8) {
-      if compass.hasSample, appearance.hasReadout {
+      if compass.hasSample {
         HeadingReadout(compass: compass, appearance: appearance, textSize: readoutTextSize)
       }
       statusAndLocation(details: details)
@@ -319,9 +319,7 @@ struct CompassView: View {
   private func statusAndLocation(details: Bool) -> some View {
     VStack(spacing: details ? 16 : 8) {
       if compass.hasSample {
-        // The readout already speaks its accuracy. With both center readouts hidden,
-        // this line becomes the single VoiceOver stop for the heading instead.
-        HeadingAccuracy(compass: compass, hiddenFromVoiceOver: appearance.hasReadout)
+        HeadingAccuracy(compass: compass)
         if !presentation.showsDial {
           Text("Dial hidden while Reduce Motion is on")
             .font(.caption2).foregroundStyle(.secondary)
@@ -469,10 +467,9 @@ private struct HeadingReadout: View {
   }
 }
 
-/// The reading's accuracy, and the heading's VoiceOver stop when no readout shows.
+/// Hidden from VoiceOver, because the readout already speaks its accuracy.
 private struct HeadingAccuracy: View {
   let compass: HeadingController
-  let hiddenFromVoiceOver: Bool
 
   var body: some View {
     if let sample = compass.sample {
@@ -480,8 +477,7 @@ private struct HeadingAccuracy: View {
         "\(compass.status == .inactive ? "Last reading · " : "")Accuracy ±\(Int(min(sample.accuracyDegrees, 360).rounded()))°"
       )
       .font(.subheadline).foregroundStyle(.secondary)
-      .accessibilityHidden(hiddenFromVoiceOver)
-      .accessibilityLabel(compass.accessibilitySummary)
+      .accessibilityHidden(true)
     }
   }
 }

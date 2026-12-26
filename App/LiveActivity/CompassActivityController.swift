@@ -356,7 +356,7 @@ final class CompassActivityController: CompassActivityPresenting {
 
   /// Changes only presentation, serialized with course updates and teardown.
   func updateAppearance(_ value: AppearanceValues) {
-    appearance = value.requiringReadout()
+    appearance = value
     directionShownAt = now()
     rewriteLastContent()
   }

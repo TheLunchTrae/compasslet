@@ -6,11 +6,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   private var interfaceController: CPInterfaceController?
   private var compass: CarPlayCompassTemplate?
   private var updates: CarPlayTemplateUpdates?
-  private var styleCheck: CarPlayStyleCheck?
   private var bridge: CarPlayLifecycleBridge?
   private var sceneActive = false
-  /// The next full-screen diagnostics observation between template passes.
-  private var diagnosticsTick: Task<Void, Never>?
+  private var activeSceneChecks: Task<Void, Never>?
 
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene,
@@ -23,8 +21,6 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     WithdrawnCarPlayDisplaySummary.remove()
     let screen = CarPlayCompassTemplate()
     compass = screen
-    styleCheck = CarPlayStyleCheck { [weak self] in self?.refreshStyle() }
-    if sceneActive { styleCheck?.activate() }
     let updates = CarPlayTemplateUpdates(drive: coordinator) { [weak self] next in
       self?.render(next)
     }
@@ -42,13 +38,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     // Does nothing after sceneWillEnterForeground. If that never came, an active scene would
     // otherwise keep an old bearing.
     updates?.resume()
-    styleCheck?.activate()
+    refreshStyle()
     observeDiagnostics()
+    checkEverySecondWhileActive()
     bridge?.activate()
   }
   func sceneWillResignActive(_ scene: UIScene) {
     sceneActive = false
-    styleCheck?.resign()
+    stopActiveSceneChecks()
     observeDiagnostics()
     bridge?.resign()
   }
@@ -65,18 +62,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   /// Apple doesn't say whether the car's traits have changed yet, so this checks on a later turn.
   /// The content style isn't the traits' interface style, as with Always Show Dark Map.
   func contentStyleDidChange(_ contentStyle: UIUserInterfaceStyle) {
-    Task { [weak self] in self?.styleCheck?.check() }
+    Task { [weak self] in self?.refreshStyle() }
   }
 
   private func disconnect() {
     sceneActive = false
+    stopActiveSceneChecks()
     observeDiagnostics()
     bridge?.disconnect()
     bridge = nil
     updates?.stop()
     updates = nil
-    styleCheck?.resign()
-    styleCheck = nil
     compass = nil
     interfaceController = nil
   }
@@ -84,13 +80,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   private func render(_ next: CarPlayPresentation?) {
     guard let compass, let interfaceController else { return }
     observeDiagnostics()
+    let traits = interfaceController.carTraitCollection
     if let next {
-      compass.update(next, traits: interfaceController.carTraitCollection)
+      compass.update(next, traits: traits)
       _ = try? CompassDiagnostics.shared?.record(.fullscreen, kind: .templateUpdated)
+    } else {
+      compass.refresh(traits: traits)
     }
-    // After a new value, this finds the style it was just drawn in and only restarts the wait
-    // before the next check of its own.
-    styleCheck?.check()
   }
 
   private func refreshStyle() {
@@ -98,23 +94,28 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     compass.refresh(traits: interfaceController.carTraitCollection)
   }
 
-  /// Observes whether a drive shows on the active scene. Diagnostics count a gap over 2 seconds
-  /// as a new session, and passes come only with changes, so while one shows with Debug Mode on,
-  /// this observes again a second later, through stretches with nothing new to show.
   private func observeDiagnostics() {
     let active = sceneActive && CompassAppDelegate.sharedDrive.isDriving
     try? CompassDiagnostics.shared?.observe(.fullscreen, active: active)
-    guard active, CompassDiagnostics.shared?.isEnabled == true else {
-      diagnosticsTick?.cancel()
-      diagnosticsTick = nil
-      return
+  }
+
+  /// CarPlay doesn't tell a non-navigation app when the car's light or dark style or display scale
+  /// changes, and passes come only with drive changes, so without this an idle scene would keep
+  /// the dial's old style. Diagnostics count a gap over 2 seconds as a new session.
+  private func checkEverySecondWhileActive() {
+    stopActiveSceneChecks()
+    activeSceneChecks = Task { [weak self] in
+      while true {
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        guard let self, !Task.isCancelled else { return }
+        self.refreshStyle()
+        self.observeDiagnostics()
+      }
     }
-    guard diagnosticsTick == nil else { return }
-    diagnosticsTick = Task { [weak self] in
-      do { try await Task.sleep(for: .seconds(1)) } catch { return }
-      guard let self, !Task.isCancelled else { return }
-      self.diagnosticsTick = nil
-      self.observeDiagnostics()
-    }
+  }
+
+  private func stopActiveSceneChecks() {
+    activeSceneChecks?.cancel()
+    activeSceneChecks = nil
   }
 }
