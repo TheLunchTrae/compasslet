@@ -75,8 +75,7 @@ iOS controls rendering; simulator success cannot establish in-car update cadence
 
 Appearance and Live Activity settings are saved in the `group.dev.lunchbox-labs.carplay-compass`
 App Group's defaults suite, which only the app reads and writes. Moving them to standard defaults
-would need a one-time migration. The extension's App Group entitlement is unused but kept, since
-dropping it is a provisioning change best made alongside another entitlements change.
+would need a one-time migration.
 
 ## CompassCore
 

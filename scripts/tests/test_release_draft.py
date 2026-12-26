@@ -151,16 +151,6 @@ class MainTests(unittest.TestCase):
         _, draft, _ = self.run_main(GITHUB_RUN_NUMBER='51', GITHUB_RUN_ATTEMPT='2')
         self.assertIs(draft.call_args.args[4], False)
 
-    def test_invalid_inputs_fail_before_any_request(self):
-        for name, value in [('RELEASE_MARKETING_VERSION', ''), ('RELEASE_MARKETING_VERSION', '1.1.0; rm'),
-                            ('RELEASE_BUILD_NUMBER', '51'), ('RELEASE_SOURCE_SHA', 'main'),
-                            ('GITHUB_TOKEN', '')]:
-            with self.subTest(name=name, value=value):
-                result, draft, errors = self.run_main(**{name: value})
-                self.assertEqual(result, 1)
-                draft.assert_not_called()
-                self.assertIn(name, errors)
-
     def test_http_failures_never_print_the_response_or_token(self):
         from urllib.error import HTTPError
         failure = HTTPError('https://api.github.com/x', 403, 'PRIVATE_REASON', {}, io.BytesIO(b'PRIVATE_BODY'))

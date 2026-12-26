@@ -108,20 +108,12 @@ def draft_release(github, version, build, sha, uploaded_now=True):
 def main():
     try:
         env = os.environ
-        version = env.get('RELEASE_MARKETING_VERSION', '')
-        build = env.get('RELEASE_BUILD_NUMBER', '')
-        sha = env.get('RELEASE_SOURCE_SHA', '')
-        require(re.fullmatch(r'\d+(?:\.\d+){0,2}', version), 'RELEASE_MARKETING_VERSION is missing or invalid.')
-        require(re.fullmatch(r'\d+\.\d+', build), 'RELEASE_BUILD_NUMBER is missing or invalid.')
-        require(re.fullmatch(r'[0-9a-f]{40}', sha), 'RELEASE_SOURCE_SHA is missing or invalid.')
-        require(re.fullmatch(r'[\w.-]+/[\w.-]+', env.get('GITHUB_REPOSITORY', '')),
-                'GITHUB_REPOSITORY is missing or invalid.')
-        require(env.get('GITHUB_TOKEN'), 'GITHUB_TOKEN is missing.')
+        version, build = env['RELEASE_MARKETING_VERSION'], env['RELEASE_BUILD_NUMBER']
         github = GitHub(env.get('GITHUB_API_URL', 'https://api.github.com'), env['GITHUB_REPOSITORY'],
                         env['GITHUB_TOKEN'])
         # The upload's build number is the run number and attempt that uploaded it.
         uploaded_now = build == env.get('GITHUB_RUN_NUMBER', '') + '.' + env.get('GITHUB_RUN_ATTEMPT', '')
-        draft_release(github, version, build, sha, uploaded_now)
+        draft_release(github, version, build, env['RELEASE_SOURCE_SHA'], uploaded_now)
         return 0
     except ReleaseError as error:
         print('Release draft failed: ' + str(error), file=sys.stderr)

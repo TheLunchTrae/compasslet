@@ -55,8 +55,6 @@ jobs:
           persist-credentials: false
       - name: Sync supplied listing and TestFlight metadata
         env:
-          METADATA_SOURCE_SHA: ${{ github.sha }}
-          METADATA_BUILD_NUMBER: ${{ needs.publish.outputs.build_number }}
           METADATA_MARKETING_VERSION: ${{ needs.publish.outputs.marketing_version }}
           METADATA_RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
           ASC_METADATA_API_KEY_ID: ${{ vars.ASC_METADATA_API_KEY_ID }}

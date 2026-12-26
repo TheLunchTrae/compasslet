@@ -118,7 +118,6 @@
 		D61327A3FD18FBBDF030A402 /* OnboardingState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingState.swift; sourceTree = "<group>"; };
 		AB1310000000000000000003 /* CompassActivityCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompassActivityCard.swift; sourceTree = "<group>"; };
 		00E111F986E110C7D82BA48C /* PhoneLocationController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneLocationController.swift; sourceTree = "<group>"; };
-		00F237C285337B5CFA6907E4 /* CompassActivity.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = CompassActivity.entitlements; sourceTree = "<group>"; };
 		014D8AD2FF2B324887AF606C /* CompassDial.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CompassDial.swift; sourceTree = "<group>"; };
 		E444BD4051C64FCD9D2B2876 /* ReadoutTextSize+DynamicType.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "ReadoutTextSize+DynamicType.swift"; sourceTree = "<group>"; };
 		10A9C1012AD54E0AA0676C02 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -222,7 +221,6 @@
 				DB938C90D20A4B90A9A33003 /* PrivacyInfo.xcprivacy */,
 				381DFC8C59216D52B9C5D31F /* CompassActivityWidget.swift */,
 				B1164CC266C944D46C5EAD7D /* Info.plist */,
-				00F237C285337B5CFA6907E4 /* CompassActivity.entitlements */,
 			);
 			name = CompassActivity;
 			path = CompassActivity;
@@ -621,24 +619,19 @@
 				CODE_SIGN_ENTITLEMENTS = App/Compass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				EXECUTABLE_NAME = Compass;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "dev.lunchbox-labs.carplay-compass";
-				PRODUCT_MODULE_NAME = Compass;
-				PRODUCT_NAME = Compasslet;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				WRAPPER_NAME = Compass.app;
 			};
 			name = Debug;
 		};
 		4F7742E317FEBC5DA0AE9AC7 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = CompassActivity/CompassActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = CompassActivity/Info.plist;
@@ -652,7 +645,6 @@
 		9D49DDD463CB61E7111D0A10 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = CompassActivity/CompassActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = CompassActivity/Info.plist;
@@ -710,17 +702,13 @@
 				CODE_SIGN_ENTITLEMENTS = App/Compass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				EXECUTABLE_NAME = Compass;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "dev.lunchbox-labs.carplay-compass";
-				PRODUCT_MODULE_NAME = Compass;
-				PRODUCT_NAME = Compasslet;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				WRAPPER_NAME = Compass.app;
 			};
 			name = Release;
 		};
