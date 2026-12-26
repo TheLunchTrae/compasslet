@@ -214,7 +214,7 @@ struct LiveActivityShortcutTests {
 private final class CarAudioRoute { var connected = false }
 
 /// The Start shortcut on the real drive, checking what it says against when the drive ends
-/// ([#357](https://github.com/TheLunchTrae/compasslet/issues/357)).
+/// ([#357](https://github.com/lunchbox-labs/compasslet/issues/357)).
 @Suite(.timeLimit(.minutes(5))) @MainActor
 struct StartShortcutAwayFromTheCarTests {
   private let shortcutWait = ShortcutCarWait.fifteenMinutes.delay

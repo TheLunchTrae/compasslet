@@ -51,7 +51,7 @@ struct StartLiveActivityIntent: LiveActivityIntent {
 /// or car audio, or for driving, before it ends. Raw values are stored in users' shortcuts, so
 /// they stay as they are. There is no unlimited wait, so a drive that the car never joins doesn't
 /// keep using location in the background without CarPlay or driving
-/// ([#334](https://github.com/TheLunchTrae/compasslet/issues/334)).
+/// ([#334](https://github.com/lunchbox-labs/compasslet/issues/334)).
 enum ShortcutCarWait: String, AppEnum, CaseIterable {
   case oneMinute
   case fiveMinutes
