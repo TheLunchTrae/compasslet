@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		25ADC9DE2475197810F86FB0 /* SetupStatusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78E8F7DF1DA199233119AA4F /* SetupStatusTests.swift */; };
+		A2C61D7E4F0B4B8E9D3512A1 /* AppNameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C61D7E4F0B4B8E9D3512A2 /* AppNameTests.swift */; };
 		CA4D10A0000000000000B002 /* DeviceMotionActivitySensor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4D10A0000000000000B001 /* DeviceMotionActivitySensor.swift */; };
 		605E0D7F022D50FF323D21AC /* SetupStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7CB47ABC0B5A97169BB792F /* SetupStatus.swift */; };
 		A5BEEE9D3A6E97EDC26FBCB5 /* OnboardingStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D91B4E0D371503B99ECD765 /* OnboardingStateTests.swift */; };
@@ -108,6 +109,7 @@
 
 /* Begin PBXFileReference section */
 		78E8F7DF1DA199233119AA4F /* SetupStatusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupStatusTests.swift; sourceTree = "<group>"; };
+		A2C61D7E4F0B4B8E9D3512A2 /* AppNameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNameTests.swift; sourceTree = "<group>"; };
 		CA4D10A0000000000000B001 /* DeviceMotionActivitySensor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceMotionActivitySensor.swift; sourceTree = "<group>"; };
 		E7CB47ABC0B5A97169BB792F /* SetupStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupStatus.swift; sourceTree = "<group>"; };
 		8D91B4E0D371503B99ECD765 /* OnboardingStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingStateTests.swift; sourceTree = "<group>"; };
@@ -364,6 +366,7 @@
 				8D91B4E0D371503B99ECD765 /* OnboardingStateTests.swift */,
 				E3C7D38FA0A3F689C02EB557 /* LiveActivityShortcutTests.swift */,
 				78E8F7DF1DA199233119AA4F /* SetupStatusTests.swift */,
+				A2C61D7E4F0B4B8E9D3512A2 /* AppNameTests.swift */,
 			);
 			name = AppTests;
 			path = AppTests;
@@ -520,6 +523,7 @@
 				A5BEEE9D3A6E97EDC26FBCB5 /* OnboardingStateTests.swift in Sources */,
 				91541F5E1181E1B51374D9D6 /* LiveActivityShortcutTests.swift in Sources */,
 				25ADC9DE2475197810F86FB0 /* SetupStatusTests.swift in Sources */,
+				A2C61D7E4F0B4B8E9D3512A1 /* AppNameTests.swift in Sources */,
 				29D6B7B8A0067DFD42EA7CB5 /* CompassActivityControllerTests.swift in Sources */,
 				7D2734D738F62A57FBC0C728 /* CarPlayPresentationTests.swift in Sources */,
 				774742633DD35133F9D14ED8 /* CompassDiagnosticsTests.swift in Sources */,
@@ -615,13 +619,17 @@
 				CODE_SIGN_ENTITLEMENTS = App/Compass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				EXECUTABLE_NAME = Compass;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "dev.lunchbox-labs.carplay-compass";
+				PRODUCT_MODULE_NAME = Compass;
+				PRODUCT_NAME = Compasslet;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				WRAPPER_NAME = Compass.app;
 			};
 			name = Debug;
 		};
@@ -698,13 +706,17 @@
 				CODE_SIGN_ENTITLEMENTS = App/Compass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				EXECUTABLE_NAME = Compass;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "dev.lunchbox-labs.carplay-compass";
+				PRODUCT_MODULE_NAME = Compass;
+				PRODUCT_NAME = Compasslet;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				WRAPPER_NAME = Compass.app;
 			};
 			name = Release;
 		};
