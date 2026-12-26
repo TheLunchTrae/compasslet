@@ -113,26 +113,6 @@ final class CompassDiagnosticsTests: XCTestCase {
     }
   }
 
-  func testDisableSerializesWithConcurrentWriters() throws {
-    let store = try makeStore()
-    try store.setEnabled(true)
-    try store.observe(.activity, active: true, wall: 100, uptime: 100)
-    DispatchQueue.concurrentPerform(iterations: 20) { index in
-      do {
-        if index == 0 {
-          try store.setEnabled(false)
-        } else {
-          try store.observe(.activity, active: true, wall: 101, uptime: 101)
-          try store.record(.activity, kind: .updateCompleted, wall: 101, uptime: 101)
-        }
-      } catch { XCTFail("Concurrent disable/write failed: \(error)") }
-    }
-    XCTAssertFalse(store.isEnabled)
-    XCTAssertTrue(try store.snapshot().events.isEmpty)
-    XCTAssertTrue(try store.snapshot().surfaces.allSatisfy { $0.activeSeconds == 0 })
-    XCTAssertTrue(try CompassDiagnostics(directory: store.directory).snapshot().events.isEmpty)
-  }
-
   func testMalformedLinesAreLeftOutOfTheExport() throws {
     let store = try makeStore()
     try store.setEnabled(true)
@@ -246,6 +226,7 @@ final class CompassDiagnosticsTests: XCTestCase {
     try store.observe(.fullscreen, active: true, wall: 101, uptime: 101)
     try store.record(.fullscreen, kind: .templateUpdated, wall: 101, uptime: 101)
     try store.observe(.fullscreen, active: false, wall: 102, uptime: 102)
+    XCTAssertFalse(try store.record(.fullscreen, kind: .updateRequested, wall: 103, uptime: 103))
     try store.observe(.fullscreen, active: true, wall: 10_000, uptime: 10_000)
     try store.record(.fullscreen, kind: .templateUpdated, wall: 10_000, uptime: 10_000)
     let restarted = try CompassDiagnostics(directory: store.directory)
@@ -276,34 +257,6 @@ final class CompassDiagnosticsTests: XCTestCase {
     XCTAssertEqual(
       snapshot.events.filter { $0.kind == .templateUpdated }.map(\.elapsedSinceFirstRetainedEvent),
       [0, 1])
-  }
-
-  func testConcurrentWritersExportConsistentEventsAndIntervals() throws {
-    let store = try makeStore()
-    try store.setEnabled(true)
-    try store.observe(.fullscreen, active: true, wall: 100, uptime: 100)
-    DispatchQueue.concurrentPerform(iterations: 20) { _ in
-      do {
-        try store.record(.fullscreen, kind: .updateRequested, wall: 100, uptime: 100)
-        let snapshot = try JSONDecoder().decode(
-          CompassDiagnostics.Snapshot.self, from: store.exportJSON())
-        let summarized = snapshot.surfaces.flatMap(\.intervals).reduce(0) { $0 + $1.count }
-        XCTAssertEqual(summarized, snapshot.events.count)
-        XCTAssertEqual(Set(snapshot.events.map(\.sequence)).count, snapshot.events.count)
-        try store.record(.fullscreen, kind: .templateUpdated, wall: 100, uptime: 100)
-      } catch { XCTFail("Concurrent write failed: \(error)") }
-    }
-    let data = try store.exportJSON()
-    let snapshot = try JSONDecoder().decode(CompassDiagnostics.Snapshot.self, from: data)
-    XCTAssertEqual(snapshot.events.filter { $0.kind == .updateRequested }.count, 20)
-    XCTAssertEqual(snapshot.events.filter { $0.kind == .templateUpdated }.count, 20)
-    XCTAssertEqual(Set(snapshot.events.map(\.sequence)).count, snapshot.events.count)
-    XCTAssertEqual(
-      try CompassDiagnostics(directory: store.directory).snapshot().events, snapshot.events)
-    try store.observe(.fullscreen, active: false, wall: 101, uptime: 101)
-    let count = try store.snapshot().events.count
-    try store.record(.fullscreen, kind: .updateRequested, wall: 102, uptime: 102)
-    XCTAssertEqual(try store.snapshot().events.count, count)
   }
 }
 

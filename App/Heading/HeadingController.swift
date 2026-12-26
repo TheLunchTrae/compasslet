@@ -90,36 +90,33 @@ final class HeadingController {
   }
 
   func start() {
-    stop()
+    sensor.stop()
     active = true
     guard sensor.available else {
-      status = .unavailable
+      clear(.unavailable)
       return
     }
-    status = .waiting
+    clear(.waiting)
     sensor.start()
   }
 
-  func stop(preservingLastReading: Bool = false) {
-    if preservingLastReading { tick() }
+  /// Keeps the last reading, if it is still fresh, to show while the app is inactive.
+  func stop() {
+    tick()
     active = false
     sensor.stop()
-    if preservingLastReading {
-      smoother.reset()
-      if sample != nil || status == .waiting { status = .inactive }
-    } else {
-      clear(.inactive)
-    }
+    smoother.reset()
+    if sample != nil || status == .waiting { status = .inactive }
   }
 
-  func run(preservingLastReadingOnStop: Bool = false) async {
+  func run() async {
     guard !Task.isCancelled else { return }
     let token = UUID()
     session = token
     start()
     defer {
       if session == token {
-        stop(preservingLastReading: preservingLastReadingOnStop)
+        stop()
         session = nil
       }
     }

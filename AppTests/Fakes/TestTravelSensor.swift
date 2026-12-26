@@ -4,8 +4,6 @@ import CoreLocation
 
 @MainActor
 final class TestTravelSensor: TravelLocationSensor {
-  enum Failure: Error { case unavailable }
-
   /// The app's own access, which the system reports as denied while Location Services is off,
   /// unless `reportsAccessLoss` is false.
   var authorization: TravelAuthorization {
@@ -33,12 +31,10 @@ final class TestTravelSensor: TravelLocationSensor {
   private(set) var servicesEnabledReads = 0
   /// Set false for the moment when location has failed but access still reads as authorized.
   var reportsAccessLoss = true
-  var available: Bool
   var receive: ((TravelSensorEvent) -> Void)?
   /// Whether `requestAuthorization()` also asks the system while access is undecided, so the
   /// simulator shows its prompt.
   var showsSystemPrompt: Bool
-  var fails = false
   var requests = 0
   var starts = 0
   var stops = 0
@@ -49,12 +45,11 @@ final class TestTravelSensor: TravelLocationSensor {
 
   init(
     authorization: TravelAuthorization = .authorized, fullAccuracy: Bool = true,
-    servicesEnabled: Bool = true, available: Bool = true, showsSystemPrompt: Bool = false
+    servicesEnabled: Bool = true, showsSystemPrompt: Bool = false
   ) {
     chosenAccess = authorization
     preciseLocationOn = fullAccuracy
     locationServicesOn = servicesEnabled
-    self.available = available
     self.showsSystemPrompt = showsSystemPrompt
   }
 
@@ -66,10 +61,7 @@ final class TestTravelSensor: TravelLocationSensor {
     manager.requestWhenInUseAuthorization()
   }
 
-  func start() throws {
-    if fails { throw Failure.unavailable }
-    starts += 1
-  }
+  func start() { starts += 1 }
 
   func stop() { stops += 1 }
 }

@@ -135,8 +135,8 @@ struct CompassView: View {
       // tour, so they don't cover it.
       async let activation: Void = drive.phoneBecameActive(
         requestingPermission: !onboarding.isTouring)
-      async let heading: Void = compass.run(preservingLastReadingOnStop: true)
-      async let phoneLocation: Void = location.run(preservingLastReadingOnStop: true)
+      async let heading: Void = compass.run()
+      async let phoneLocation: Void = location.run()
       _ = await activation
       _ = await heading
       _ = await phoneLocation

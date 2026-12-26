@@ -128,7 +128,7 @@ extension DriveSessionController: ShortcutDrive {}
 @MainActor
 enum LiveActivityShortcut {
   enum StartOutcome: Equatable {
-    case alreadyRunning, openWhenParked, unavailable, needsPreciseLocation, couldNotStart
+    case alreadyRunning, openWhenParked, needsPreciseLocation, couldNotStart
     /// Started away from the car, so the drive ends after this many seconds unless CarPlay
     /// connects or driving starts the wait again.
     case startedWithoutCarPlay(TimeInterval)
@@ -174,11 +174,7 @@ enum LiveActivityShortcut {
   }
 
   private static func outcome(of drive: some ShortcutDrive) -> StartOutcome {
-    switch drive.setupStatus {
-    case .ready: break
-    case .unavailable: return .unavailable
-    default: return .needsPreciseLocation
-    }
+    guard drive.setupStatus == .ready else { return .needsPreciseLocation }
     guard drive.isDriving, drive.compactStatus != .unavailable else { return .couldNotStart }
     // Read when the run ends, since the car can come or go while it runs. A drive whose car left
     // during the run ends on Auto-Stop, which the wait would misstate.
@@ -194,7 +190,6 @@ extension LiveActivityShortcut.StartOutcome {
     switch self {
     case .alreadyRunning: "The Live Activity is already running."
     case .openWhenParked: "Open Compasslet when you’re parked to start the Live Activity."
-    case .unavailable: "Travel direction is unavailable on this iPhone right now."
     case .needsPreciseLocation:
       "Allow precise location for Compasslet in the Settings app, then try again."
     case .couldNotStart:

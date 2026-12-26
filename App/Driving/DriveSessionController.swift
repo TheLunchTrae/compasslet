@@ -292,7 +292,7 @@ final class DriveSessionController {
       refreshCarAudio()
       guard !isCarPlayConnected, !isCarAudioConnected else { return }
       askForMotionAccess()
-    case .denied, .restricted, .servicesDisabled, .unavailable:
+    case .denied, .restricted, .servicesDisabled:
       break
     }
   }
@@ -426,14 +426,7 @@ final class DriveSessionController {
       guard let self, let session else { return }
       self.receive(event, for: session)
     }
-    do { try sensor.start() } catch {
-      sensor.stop()
-      // No drive follows, so a permission change must still refresh the status set here.
-      observeAuthorization()
-      setupStatus = .unavailable
-      state = .idle(liveActivityFailed: false)
-      return
-    }
+    sensor.start()
     awaitCarIfAway(session, carWait: carWait)
     presentation = TravelPresentation(sample: nil, status: .waiting)
     state = .driving(session)
@@ -694,8 +687,7 @@ final class DriveSessionController {
   }
 
   /// Sets the next beat an interval after now, so each gap is at least the interval and a late
-  /// beat brings no burst of catch-up beats. Diagnostics don't write a renewal under 1 s after the
-  /// last one written, but still measure their 2 s gap from it.
+  /// beat brings no burst of catch-up beats.
   private func scheduleHeartbeat(for session: DriveSession) {
     let date = clock.now.addingTimeInterval(Self.heartbeatInterval)
     session.heartbeat = clock.timer(at: date) { [weak self, weak session] in

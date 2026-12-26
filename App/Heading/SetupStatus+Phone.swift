@@ -8,7 +8,6 @@ extension DriveSessionController.SetupStatus {
     case .restricted: "Location access is restricted"
     case .servicesDisabled: "Location Services is off"
     case .preciseLocationRequired: "Approximate location · Enable Precise Location"
-    case .unavailable: "CarPlay travel direction unavailable"
     }
   }
 
@@ -19,7 +18,6 @@ extension DriveSessionController.SetupStatus {
     case .restricted: "Location restricted"
     case .servicesDisabled: "Location Services off"
     case .preciseLocationRequired: "Approximate location"
-    case .unavailable: "CarPlay unavailable"
     }
   }
 
@@ -32,7 +30,6 @@ extension DriveSessionController.SetupStatus {
     case .restricted: "Restricted"
     case .servicesDisabled: "Off"
     case .preciseLocationRequired: "Approximate"
-    case .unavailable: "Unavailable"
     }
   }
 
@@ -46,7 +43,6 @@ extension DriveSessionController.SetupStatus {
     // Says where, since Open Settings opens Compasslet's page, not the switch for the iPhone.
     case .servicesDisabled: "Turn on Location Services in Privacy & Security"
     case .preciseLocationRequired: "CarPlay direction needs Precise Location"
-    case .unavailable: "Travel direction isn’t available on this device"
     }
   }
 }

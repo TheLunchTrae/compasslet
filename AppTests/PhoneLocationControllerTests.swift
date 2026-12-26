@@ -73,7 +73,7 @@ final class PhoneLocationAccessCheckTests {
     receiveFix()
     lookup.completions[0]("Sample City")
     sensor.authorized = false
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     #expect(controller.location == nil)
     #expect(controller.city == nil)
   }
@@ -147,8 +147,7 @@ final class PhoneLocationControllerTests: XCTestCase {
     XCTAssertEqual(controller.city, "Current City")
     controller.stop()
     lookup.completions[1]("Late City")
-    XCTAssertNil(controller.city)
-    XCTAssertNil(controller.location)
+    XCTAssertEqual(controller.city, "Current City")
     controller.start()
     sensor.receive?(.location(distant))
     XCTAssertEqual(lookup.completions.count, 2)
@@ -179,20 +178,6 @@ final class PhoneLocationControllerTests: XCTestCase {
     XCTAssertEqual(sensor.stops, 1)
   }
 
-  func testStopRejectsLateCallbacksAndNextStartRequiresFreshFix() {
-    let sensor = Sensor()
-    let controller = PhoneLocationController(
-      sensor: sensor, cityLookup: CityLookup(), now: { self.time })
-    controller.start()
-    sensor.receive?(.location(fix(at: time)))
-    controller.stop()
-    sensor.receive?(.location(fix(at: time)))
-    XCTAssertNil(controller.location)
-    controller.start()
-    XCTAssertNil(controller.location)
-    XCTAssertEqual(sensor.starts, 2)
-  }
-
   func testSnapshotRetainsLocationAndCityButRejectsLateCallbacks() {
     let sensor = Sensor()
     let lookup = CityLookup()
@@ -200,16 +185,17 @@ final class PhoneLocationControllerTests: XCTestCase {
     controller.start()
     sensor.receive?(.location(fix(at: time)))
     lookup.completions[0]("Sample City")
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertEqual(sensor.stops, 1)
     XCTAssertNotNil(controller.location)
     XCTAssertEqual(controller.city, "Sample City")
     lookup.completions[0]("Late City")
     sensor.receive?(.unavailable)
     XCTAssertEqual(controller.city, "Sample City")
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertNotNil(controller.location)
     controller.start()
+    XCTAssertEqual(sensor.starts, 2)
     XCTAssertNil(controller.location)
     XCTAssertNil(controller.city)
   }
@@ -223,7 +209,7 @@ final class PhoneLocationControllerTests: XCTestCase {
       controller.start()
       sensor.receive?(.location(fix(at: time)))
       lookup.completions[0]("Sample City")
-      controller.stop(preservingLastReading: true)
+      controller.stop()
       if change == 0 { sensor.authorized = false }
       if change == 1 { sensor.precise = false }
       sensor.receive?(.authorizationChanged)
@@ -238,17 +224,17 @@ final class PhoneLocationControllerTests: XCTestCase {
     var now = time
     let controller = PhoneLocationController(sensor: sensor, cityLookup: CityLookup(), now: { now })
     controller.start()
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertNil(controller.location)
     controller.start()
     sensor.receive?(.location(fix(at: time)))
     now += 31
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertNil(controller.location)
     controller.start()
     sensor.receive?(.location(fix(at: now)))
     sensor.receive?(.unavailable)
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertNil(controller.location)
   }
 
@@ -257,8 +243,8 @@ final class PhoneLocationControllerTests: XCTestCase {
     let controller = PhoneLocationController(sensor: sensor, cityLookup: CityLookup())
     controller.start()
     sensor.receive?(.location(fix(at: .now)))
-    controller.stop(preservingLastReading: true)
-    let task = Task { await controller.run(preservingLastReadingOnStop: true) }
+    controller.stop()
+    let task = Task { await controller.run() }
     task.cancel()
     await task.value
     XCTAssertEqual(sensor.starts, 1)
@@ -268,7 +254,7 @@ final class PhoneLocationControllerTests: XCTestCase {
   func testCancellationRetainsLocationAndResumeClearsIt() async {
     let sensor = Sensor()
     let controller = PhoneLocationController(sensor: sensor, cityLookup: CityLookup())
-    let task = Task { await controller.run(preservingLastReadingOnStop: true) }
+    let task = Task { await controller.run() }
     for _ in 0..<100 where sensor.starts == 0 { await Task.yield() }
     XCTAssertEqual(sensor.starts, 1)
     sensor.receive?(.location(fix(at: .now)))
@@ -375,7 +361,7 @@ final class LastFoundCityTests {
   }
 
   private func reopen(after seconds: Double) {
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     now += seconds
     controller.start()
     #expect(controller.city == nil)
@@ -497,7 +483,7 @@ final class LastFoundCityTests {
   @Test(arguments: Loss.allCases, [true, false])
   func isForgottenWhenAccessOrPrecisionIsLost(_ loss: Loss, whileOpen: Bool) {
     findFirstCity()
-    if !whileOpen { controller.stop(preservingLastReading: true) }
+    if !whileOpen { controller.stop() }
     loss.set(false, on: sensor)
     #expect(controller.city == nil)
     loss.set(true, on: sensor)

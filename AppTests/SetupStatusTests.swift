@@ -5,7 +5,6 @@ import Testing
 
 struct SetupCase: Sendable {
   var services = true
-  var available = true
   var authorization = TravelAuthorization.authorized
   var precise = true
   var expected: DriveSessionController.SetupStatus
@@ -15,7 +14,6 @@ private let setupCases: [SetupCase] = [
   // Each status with every earlier check passing.
   SetupCase(expected: .ready),
   SetupCase(services: false, expected: .servicesDisabled),
-  SetupCase(available: false, expected: .unavailable),
   SetupCase(authorization: .notDetermined, expected: .permissionRequired),
   SetupCase(authorization: .denied, expected: .denied),
   SetupCase(authorization: .restricted, expected: .restricted),
@@ -23,11 +21,7 @@ private let setupCases: [SetupCase] = [
   // An earlier check wins over every later one that also fails.
   SetupCase(services: false, authorization: .notDetermined, expected: .servicesDisabled),
   SetupCase(services: false, authorization: .restricted, expected: .servicesDisabled),
-  SetupCase(
-    services: false, available: false, authorization: .denied, precise: false,
-    expected: .servicesDisabled),
-  SetupCase(
-    available: false, authorization: .notDetermined, precise: false, expected: .unavailable),
+  SetupCase(services: false, authorization: .denied, precise: false, expected: .servicesDisabled),
   SetupCase(authorization: .notDetermined, precise: false, expected: .permissionRequired),
   SetupCase(authorization: .denied, precise: false, expected: .denied),
   SetupCase(authorization: .restricted, precise: false, expected: .restricted),
@@ -39,7 +33,7 @@ struct SetupStatusTests {
   func derivesTheFirstFailingCheck(_ setup: SetupCase) {
     let sensor = TestTravelSensor(
       authorization: setup.authorization, fullAccuracy: setup.precise,
-      servicesEnabled: setup.services, available: setup.available)
+      servicesEnabled: setup.services)
     #expect(DriveSessionController.SetupStatus(sensor: sensor) == setup.expected)
   }
 

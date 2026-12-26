@@ -18,7 +18,6 @@ struct CarPlayPresentation: Equatable {
     case .restricted: status = "Location access is restricted on iPhone."
     case .servicesDisabled: status = "Turn on Location Services on iPhone while parked."
     case .preciseLocationRequired: status = "Enable Precise Location on iPhone while parked."
-    case .unavailable: status = "Travel direction unavailable on this device."
     case .ready where !driving: status = "Reopen Compasslet on CarPlay to show your direction."
     case .ready:
       switch presentation.status {

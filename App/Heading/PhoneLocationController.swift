@@ -23,46 +23,33 @@ final class DevicePhoneLocationSensor: NSObject, PhoneLocationSensor,
 {
   /// Made on first use, when the controller starts and reads authorization, so a sensor that
   /// never starts, such as one a view builds and discards, allocates no manager.
-  private lazy var authorizationManager: CLLocationManager = {
+  private lazy var manager: CLLocationManager = {
     let manager = CLLocationManager()
     manager.delegate = self
     return manager
   }()
-  private var manager: CLLocationManager?
   var receive: ((PhoneLocationEvent) -> Void)?
 
   /// Whether the app has access, which Location Services being off also denies.
   var authorized: Bool {
-    [.authorizedWhenInUse, .authorizedAlways].contains(authorizationManager.authorizationStatus)
+    [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus)
   }
-  var precise: Bool { authorizationManager.accuracyAuthorization == .fullAccuracy }
+  var precise: Bool { manager.accuracyAuthorization == .fullAccuracy }
 
-  func start() {
-    guard manager == nil, authorized else { return }
-    let manager = CLLocationManager()
-    manager.delegate = self
-    self.manager = manager
-    manager.startUpdatingLocation()
-  }
+  func start() { manager.startUpdatingLocation() }
 
-  func stop() {
-    manager?.stopUpdatingLocation()
-    manager?.delegate = nil
-    manager = nil
-  }
+  func stop() { manager.stopUpdatingLocation() }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    guard manager === authorizationManager || manager === self.manager else { return }
     receive?(.authorizationChanged)
   }
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-    guard manager === self.manager, let location = locations.last else { return }
+    guard let location = locations.last else { return }
     receive?(.location(location))
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
-    guard manager === self.manager else { return }
     receive?(.unavailable)
   }
 }
@@ -148,30 +135,25 @@ final class PhoneLocationController {
     refreshAuthorization()
   }
 
-  func stop(preservingLastReading: Bool = false) {
-    if preservingLastReading {
-      // The reading outlasts the checks, so keep it only if access still holds now.
-      accessCheckedAt = nil
-      tick()
-    }
+  /// Keeps the last location, if it is still recent, to show while the app is inactive.
+  func stop() {
+    // The reading outlasts the checks, so keep it only if access still holds now.
+    accessCheckedAt = nil
+    tick()
     session = nil
     active = false
     if acquiring { sensor.stop() }
     acquiring = false
     cancelCityLookup()
-    if !preservingLastReading {
-      hideLocation()
-      approximate = false
-    }
   }
 
-  func run(preservingLastReadingOnStop: Bool = false) async {
+  func run() async {
     guard !Task.isCancelled else { return }
     let token = UUID()
     session = token
     start()
     defer {
-      if session == token { stop(preservingLastReading: preservingLastReadingOnStop) }
+      if session == token { stop() }
     }
     while !Task.isCancelled, session == token {
       tick()

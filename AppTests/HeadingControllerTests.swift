@@ -77,23 +77,6 @@ final class HeadingControllerTests: XCTestCase {
     XCTAssertEqual(controller.status, .interrupted)
   }
 
-  func testStopClearsAndIgnoresLateCallbacks() {
-    let sensor = Sensor()
-    let time = Date(timeIntervalSince1970: 1_000)
-    let controller = HeadingController(sensor: sensor, now: { time })
-    controller.start()
-    sensor.receive?(.reading(degrees: 90, accuracy: 1, timestamp: time))
-    let priorStops = sensor.stops
-    controller.stop()
-    XCTAssertEqual(sensor.stops, priorStops + 1)
-    sensor.receive?(.reading(degrees: 180, accuracy: 1, timestamp: time))
-    XCTAssertEqual(controller.status, .inactive)
-    XCTAssertNil(controller.sample)
-    controller.start()
-    sensor.receive?(.reading(degrees: 180, accuracy: 1, timestamp: time))
-    XCTAssertEqual(controller.sample?.angle.degrees, 180)
-  }
-
   func testInactiveSnapshotStopsSensingAndResumeRequiresFreshReading() {
     let sensor = Sensor()
     var time = Date(timeIntervalSince1970: 1_000)
@@ -101,12 +84,12 @@ final class HeadingControllerTests: XCTestCase {
     controller.start()
     sensor.receive?(.reading(degrees: 90, accuracy: 1, timestamp: time))
     let stops = sensor.stops
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertEqual(sensor.stops, stops + 1)
     XCTAssertEqual(controller.status, .inactive)
     XCTAssertEqual(controller.sample?.angle.degrees, 90)
     time += 60
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     controller.tick()
     sensor.receive?(.reading(degrees: 180, accuracy: 1, timestamp: time))
     XCTAssertEqual(controller.sample?.angle.degrees, 90)
@@ -132,7 +115,7 @@ final class HeadingControllerTests: XCTestCase {
       sensor.receive?(.reading(degrees: 90, accuracy: 1, timestamp: time))
       sensor.receive?(event)
       let status = controller.status
-      controller.stop(preservingLastReading: true)
+      controller.stop()
       XCTAssertNil(controller.sample)
       XCTAssertEqual(controller.status, status)
     }
@@ -140,12 +123,12 @@ final class HeadingControllerTests: XCTestCase {
     var now = time
     let controller = HeadingController(sensor: sensor, now: { now })
     controller.start()
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertNil(controller.sample)
     controller.start()
     sensor.receive?(.reading(degrees: 90, accuracy: 1, timestamp: time))
     now += 6
-    controller.stop(preservingLastReading: true)
+    controller.stop()
     XCTAssertNil(controller.sample)
     XCTAssertEqual(controller.status, .stale)
   }
@@ -155,8 +138,8 @@ final class HeadingControllerTests: XCTestCase {
     let controller = HeadingController(sensor: sensor)
     controller.start()
     sensor.receive?(.reading(degrees: 90, accuracy: 1, timestamp: .now))
-    controller.stop(preservingLastReading: true)
-    let task = Task { await controller.run(preservingLastReadingOnStop: true) }
+    controller.stop()
+    let task = Task { await controller.run() }
     task.cancel()
     await task.value
     XCTAssertEqual(sensor.starts, 1)
@@ -166,7 +149,7 @@ final class HeadingControllerTests: XCTestCase {
   func testCancellationRetainsSnapshotAndDenialClearsIt() async {
     let sensor = Sensor()
     let controller = HeadingController(sensor: sensor)
-    let task = Task { await controller.run(preservingLastReadingOnStop: true) }
+    let task = Task { await controller.run() }
     for _ in 0..<100 where sensor.starts == 0 { await Task.yield() }
     XCTAssertEqual(sensor.starts, 1)
     sensor.receive?(.reading(degrees: 90, accuracy: 1, timestamp: .now))
