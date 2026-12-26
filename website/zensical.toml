@@ -14,6 +14,7 @@ nav = [
 extra_css = ["stylesheets/brand.css"]
 
 [project.theme]
+favicon = "images/favicon.png"
 font = false
 icon.repo = "fontawesome/brands/github"
 features = [
