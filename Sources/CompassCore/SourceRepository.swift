@@ -1,7 +1,7 @@
 import Foundation
 
 public enum SourceRepository {
-  private static let address = "https://github.com/lunchbox-labs/compasslet"
+  private static let address = "https://github.com/TheLunchTrae/compasslet"
 
   public static var url: URL? { URL(string: address) }
 
