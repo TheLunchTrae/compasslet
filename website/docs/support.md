@@ -14,7 +14,7 @@ contact details only if you want a reply.
 If the form doesn't load, open the
 [support form on Google Forms](https://docs.google.com/forms/d/e/1FAIpQLSd8dvQVngBTSC7XOndH6JI4uzHme1XR95hCu_PJRfu_T0MOxA/viewform).
 If you have a GitHub account, you can also
-[open an issue on GitHub](https://github.com/lunchbox-labs/compasslet/issues/new).
+[open an issue on GitHub](https://github.com/TheLunchTrae/compasslet/issues/new).
 GitHub issues are public, so don't include your location or other personal details there.
 
 ## Common Questions
